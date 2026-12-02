@@ -19,6 +19,7 @@ import { applyTheme } from './lib/themeTokens'
 import { installEditMode } from './lib/editMode'
 import { SOLUTIONS_LINKS } from './pages/public/solutionsLinks'
 import { withLanding } from './pages/public/landing/Routed'
+import { COMPARE_ORDER } from './pages/public/landing/compare'
 import { fetchStoreRow, fetchStoreRows } from './lib/storeColumns'
 import { getCachedOrders, saveOrdersBulk, upsertOrder, getMeta, setMeta, clearCache, getCachedPeriod, setCachedPeriod, clearStoreOrders } from './ordersCache'
 import { clearViewCache } from './viewCache'
@@ -184,6 +185,8 @@ const PUBLIC_ROUTES = {
   '/solutions/finance': withLanding(null, 'p:finance'),
   '/solutions/returns': withLanding(null, 'p:returns'),
   '/solutions/team': withLanding(null, 'p:team'),
+  // comparison pages (SEO, Dec 2026): eNeezam vs Shopify / courier portals / ad agency / web developer, dropshipping
+  ...Object.fromEntries(COMPARE_ORDER.map((s) => [`/compare/${s}`, withLanding(null, `p:${s}`)])),
   '/pricing': PublicPricing,
   '/tracking': PublicTracking,
   '/about': withLanding(PublicAbout, 'about'),
