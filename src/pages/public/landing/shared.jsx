@@ -9,6 +9,7 @@ import { useLanguage } from "../../../i18n";
 import { isDevEnv } from "../../../App";
 import { CONTENT, PLANS, COMPARE } from "./content";
 import { PAGES, PAGE_ORDER, PAGE_ICONS, PAGE_PATH } from "./pages";
+import { COMPARE_ORDER } from "./compare.js";
 import Neezi from "./Neezi";
 import { LEGAL } from "../legal";
 import "./landing.css";
@@ -263,8 +264,13 @@ export function LPNav({ c, lang, setLang, className = "", logoDark = false, onPr
   );
 }
 
-export function LPFooter({ c, logoDark = false }) {
+// real links (crawlers follow href), client-side navigation for people
+function FootLink({ to, children }) {
   const navigate = useNavigate();
+  return <a href={to} onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey || e.button) return; e.preventDefault(); navigate(to); }}>{children}</a>;
+}
+
+export function LPFooter({ c, logoDark = false }) {
   const year = new Date().getFullYear();
   return (
     <footer className="lp-foot">
@@ -277,21 +283,24 @@ export function LPFooter({ c, logoDark = false }) {
           <p className="lp-foot-contact">{LEGAL.address}</p>
         </div>
         <div><h4>{c.footer.product}</h4>
-          {PAGE_ORDER.slice(0, 8).map((s) => <button key={s} onClick={() => navigate(PAGE_PATH[s])}>{PAGES[c === CONTENT.en ? "en" : "ur"][s].nav}</button>)}
-          <button onClick={() => navigate("/pricing")}>{c.nav.pricing}</button>
+          {PAGE_ORDER.slice(0, 8).map((s) => <FootLink key={s} to={PAGE_PATH[s]}>{PAGES[c === CONTENT.en ? "en" : "ur"][s].nav}</FootLink>)}
+          <FootLink to="/pricing">{c.nav.pricing}</FootLink>
+        </div>
+        <div><h4>{c === CONTENT.en ? "Compare" : "Muqabla"}</h4>
+          {COMPARE_ORDER.map((s) => <FootLink key={s} to={PAGE_PATH[s]}>{PAGES[c === CONTENT.en ? "en" : "ur"][s].nav}</FootLink>)}
         </div>
         <div><h4>{c.footer.company}</h4>
-          <button onClick={() => navigate("/about")}>{c.footer.about}</button>
-          <button onClick={() => navigate("/contact")}>{c.nav.contact}</button>
-          <button onClick={() => navigate("/tracking")}>{c.nav.tracking}</button>
+          <FootLink to="/about">{c.footer.about}</FootLink>
+          <FootLink to="/contact">{c.nav.contact}</FootLink>
+          <FootLink to="/tracking">{c.nav.tracking}</FootLink>
         </div>
         <div><h4>{c.footer.legal}</h4>
-          <button onClick={() => navigate("/terms")}>{c.footer.terms}</button>
-          <button onClick={() => navigate("/privacy")}>{c.footer.privacy}</button>
-          <button onClick={() => navigate("/refund-policy")}>{c === CONTENT.en ? "Refund & Return Policy" : "Refund aur Return Policy"}</button>
-          <button onClick={() => navigate("/shipping-policy")}>{c === CONTENT.en ? "Shipping & Delivery" : "Shipping aur Delivery"}</button>
-          <button onClick={() => navigate("/faq")}>FAQ</button>
-          <button onClick={() => navigate("/data-deletion")}>{c.footer.deletion}</button>
+          <FootLink to="/terms">{c.footer.terms}</FootLink>
+          <FootLink to="/privacy">{c.footer.privacy}</FootLink>
+          <FootLink to="/refund-policy">{c === CONTENT.en ? "Refund & Return Policy" : "Refund aur Return Policy"}</FootLink>
+          <FootLink to="/shipping-policy">{c === CONTENT.en ? "Shipping & Delivery" : "Shipping aur Delivery"}</FootLink>
+          <FootLink to="/faq">FAQ</FootLink>
+          <FootLink to="/data-deletion">{c.footer.deletion}</FootLink>
         </div>
       </div>
       <div className="lp-foot-bot">© {year} eNeezam. {c.footer.rights}</div>

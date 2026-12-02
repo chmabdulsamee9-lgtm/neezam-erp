@@ -27,6 +27,11 @@
       (function () { try { var h = location.hostname; if (h !== 'eneezam.com' && h !== 'www.eneezam.com') {
         var r = document.querySelector('meta[name="robots"]'); if (r) r.setAttribute('content', 'noindex,nofollow');
         var c = document.querySelector('link[rel="canonical"]'); if (c) c.parentNode.removeChild(c);
+      } else {
+        // pages without their own prerendered HTML get the SPA fallback: point the canonical at the page, not at "/"
+        var p = location.pathname.replace(/\/+$/, '') || '/'; var u = 'https://eneezam.com' + (p === '/' ? '/' : p);
+        var k = document.querySelector('link[rel="canonical"]'); if (k) k.setAttribute('href', u);
+        var o = document.querySelector('meta[property="og:url"]'); if (o) o.setAttribute('content', u);
       } } catch (e) {} })();
     </script>
     <script type="application/ld+json">{"@context": "https://schema.org", "@type": "Organization", "name": "eNeezam", "url": "https://eneezam.com/", "logo": "https://eneezam.com/eneezam-icon.png", "email": "support@eneezam.com"}</script>

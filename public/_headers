@@ -1,0 +1,9 @@
+# one build serves the public site (eneezam.com) and the app hosts: only eneezam.com may be indexed
+https://portal.eneezam.com/*
+  X-Robots-Tag: noindex, nofollow
+https://partners.eneezam.com/*
+  X-Robots-Tag: noindex, nofollow
+https://:project.pages.dev/*
+  X-Robots-Tag: noindex, nofollow
+https://:version.:project.pages.dev/*
+  X-Robots-Tag: noindex, nofollow

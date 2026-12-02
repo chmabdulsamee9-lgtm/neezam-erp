@@ -1,3 +1,5 @@
+import { COMPARE_PAGES, COMPARE_ICONS, COMPARE_PATH } from "./compare.js";
+
 // Detailed content for every product page of the public site (Nov 2026, today's eNeezam).
 // Each page: title, sub, screen (AppUI screen shown), problem, features, steps, faq. ur + en.
 
@@ -428,6 +430,12 @@ const aboutEn = {
   values: [{ t: "Built for Pakistan", d: "COD, couriers, Roman Urdu: what business here really needs." }, { t: "Real profit", d: "Not sales, profit. Every feature ends there." }, { t: "Simple", d: "What took 10 clicks now takes one." }],
   missionT: "Mission", mission: "Give every Pakistani brand an enterprise-grade system without enterprise complexity or cost.",
 };
+
+// comparison pages (compare.js) render with the same product-page layout but stay out of PAGE_ORDER (menus)
+Object.assign(ur, COMPARE_PAGES.ur);
+Object.assign(en, COMPARE_PAGES.en);
+Object.assign(PAGE_ICONS, COMPARE_ICONS);
+Object.assign(PAGE_PATH, COMPARE_PATH);
 
 export const PAGES = { ur, en };
 export const ABOUT = { ur: aboutUr, en: aboutEn };
