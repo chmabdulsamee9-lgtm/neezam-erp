@@ -1642,6 +1642,8 @@ export default function Orders({ ordersStore, setOrdersStore, cfUrl, fetcher, li
     }
     const { error } = await supabase.from("order_statuses").upsert({
       order_id: String(itemsModal.id),
+      // RLS on order_statuses checks the row's store (stage4c3): every browser upsert must carry store_id
+      store_id: (store || ordersStore)?.id,
       line_items_override: itemsList,
       shipping: itemsShippingFee,
       updated_at: now,
