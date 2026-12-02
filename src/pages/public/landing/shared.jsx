@@ -293,6 +293,7 @@ export function LPFooter({ c, logoDark = false }) {
           <FootLink to="/about">{c.footer.about}</FootLink>
           <FootLink to="/contact">{c.nav.contact}</FootLink>
           <FootLink to="/tracking">{c.nav.tracking}</FootLink>
+          <a href="/blog">Blog</a>
         </div>
         <div><h4>{c.footer.legal}</h4>
           <FootLink to="/terms">{c.footer.terms}</FootLink>
