@@ -48,7 +48,7 @@ const HOME_DESC = 'Orders, WhatsApp confirmation, courier booking, returns, Meta
 
 function navHtml() {
   const link = (href, t) => `<li><a href="${href}">${esc(t)}</a></li>`;
-  return `<nav aria-label="Site"><ul>${link('/', 'Home')}${PAGE_ORDER.map((s) => link(PAGE_PATH[s], en[s].nav)).join('')}${COMPARE_ORDER.map((s) => link(PAGE_PATH[s], en[s].nav)).join('')}${link('/pricing', 'Pricing')}${link('/about', 'About')}${link('/contact', 'Contact')}${link('/faq', 'FAQ')}</ul></nav>`;
+  return `<nav aria-label="Site"><ul>${link('/', 'Home')}${PAGE_ORDER.map((s) => link(PAGE_PATH[s], en[s].nav)).join('')}${COMPARE_ORDER.map((s) => link(PAGE_PATH[s], en[s].nav)).join('')}${link('/pricing', 'Pricing')}${link('/about', 'About')}${link('/contact', 'Contact')}${link('/faq', 'FAQ')}${link('/blog', 'Blog')}</ul></nav>`;
 }
 
 function productBody(p) {
@@ -141,6 +141,7 @@ ${COMPARE_ORDER.map((s) => `- [${en[s].nav}](${SITE}${PAGE_PATH[s]}): ${(SEO[s] 
 - [About](${SITE}/about)
 - [Contact](${SITE}/contact)
 - [FAQ](${SITE}/faq)
+- [Blog: guides for Pakistani online sellers](${SITE}/blog)
 `;
 writeFileSync(join(DIST, 'llms.txt'), llms);
 console.log(`prerender: ${routes.length} pages, sitemap.xml, llms.txt`);

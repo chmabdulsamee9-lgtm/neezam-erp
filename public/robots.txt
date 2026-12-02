@@ -2,3 +2,4 @@ User-agent: *
 Allow: /
 
 Sitemap: https://eneezam.com/sitemap.xml
+Sitemap: https://eneezam.com/blog-sitemap.xml
