@@ -46,7 +46,7 @@ export default function PlanCheckout({ storeId, locked, onExit, onSignOut, onAct
       const want = signupChoice().plan;
       return d.billing?.plan_id || d.plans.find((p) => p.name.toLowerCase() === want)?.id || d.plans.find((p) => p.name === "Grow")?.id || d.plans[0]?.id || "";
     });
-    setMethod((cur) => cur || (d.methods.rapid && !d.methods.rapid_test ? "rapid" : d.methods.bank ? "bank" : ""));
+    setMethod((cur) => cur || (d.methods.alfalah && !d.methods.alfalah_test ? "alfalah" : d.methods.rapid && !d.methods.rapid_test ? "rapid" : d.methods.bank ? "bank" : ""));
   }, [storeId]);
   useEffect(() => { load(); }, [load]);
 
@@ -105,7 +105,7 @@ export default function PlanCheckout({ storeId, locked, onExit, onSignOut, onAct
   };
   const payOnline = async () => {
     setBusy("pay"); setError("");
-    const d = await billingApi("pay-rapid", { store_id: sid, plan_id: planId, code });
+    const d = await billingApi(method === "alfalah" ? "pay-alfalah" : "pay-rapid", { store_id: sid, plan_id: planId, code });
     if (d.error) { setBusy(""); setError(d.error); return; }
     window.location.href = d.redirect_url;
   };
@@ -209,7 +209,13 @@ export default function PlanCheckout({ storeId, locked, onExit, onSignOut, onAct
                     ) : (
                       <>
                         <b style={{ fontSize: 16 }}>Payment ka tareeqa</b>
-                        {!state.methods.rapid && !bank && <p style={muted}>Payment abhi band hai. Trial code ho to lagayein, warna support@eneezam.com par likhein.</p>}
+                        {state.methods.alfalah && (
+                          <label style={{ ...card, padding: 14, cursor: "pointer", display: "flex", gap: 10, borderColor: method === "alfalah" ? "var(--ne-accent)" : "var(--ne-border)" }}>
+                            <input type="radio" name="method" checked={method === "alfalah"} onChange={() => setMethod("alfalah")} />
+                            <span><b style={{ fontSize: 14 }}>Card / Bank Alfalah {state.methods.alfalah_test && "(TEST)"}</b><span style={{ ...muted, display: "block" }}>Visa, Mastercard, Alfa wallet ya Alfalah account. Plan foran active.</span></span>
+                          </label>
+                        )}
+                        {!state.methods.rapid && !state.methods.alfalah && !bank && <p style={muted}>Payment abhi band hai. Trial code ho to lagayein, warna support@eneezam.com par likhein.</p>}
                         {state.methods.rapid && (
                           <label style={{ ...card, padding: 14, cursor: "pointer", display: "flex", gap: 10, borderColor: method === "rapid" ? "var(--ne-accent)" : "var(--ne-border)" }}>
                             <input type="radio" name="method" checked={method === "rapid"} onChange={() => setMethod("rapid")} />
@@ -239,7 +245,7 @@ export default function PlanCheckout({ storeId, locked, onExit, onSignOut, onAct
                             <input style={input} maxLength={80} placeholder="Transaction ID (optional)" value={reference} onChange={(e) => setReference(e.target.value)} />
                           </div>
                         )}
-                        {method === "rapid" && state.methods.rapid && <button style={btn(true, busy)} disabled={Boolean(busy)} onClick={payOnline}>{busy === "pay" ? "Payment page khul raha hai..." : `${rs(amount)} pay karein`}</button>}
+                        {((method === "rapid" && state.methods.rapid) || (method === "alfalah" && state.methods.alfalah)) && <button style={btn(true, busy)} disabled={Boolean(busy)} onClick={payOnline}>{busy === "pay" ? "Payment page khul raha hai..." : `${rs(amount)} pay karein`}</button>}
                         {method === "bank" && bank && <button style={btn(true, busy)} disabled={Boolean(busy)} onClick={submitBank}>{busy === "bank" ? "Bhej rahe hain..." : "Screenshot bhejein"}</button>}
                       </>
                     )}
