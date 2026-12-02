@@ -78,7 +78,7 @@ export default function BillingAdmin({ onExit }) {
               <div key={p.id} style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap", alignItems: "center", borderTop: "1px solid var(--ne-border)", paddingTop: 10 }}>
                 <div style={{ fontSize: 13 }}>
                   <b>{p.stores?.store_name}</b> · {p.plans?.name} · <b>{rs(p.amount)}</b>{p.discount > 0 && ` (${p.promo_code}, - ${rs(p.discount)})`}
-                  <div style={muted}>{dayText(p.created_at)} · {p.method === "bank" ? "Bank transfer" : `Rapid ${p.environment}`} · {STATUS[p.status]}{p.reference && ` · Ref: ${p.reference}`}{p.gateway_ref && ` · ${p.gateway_ref}`}{p.note && ` · ${p.note}`}</div>
+                  <div style={muted}>{dayText(p.created_at)} · {p.method === "bank" ? "Bank transfer" : `${p.method === "alfalah" ? "Bank Alfalah" : "Rapid"} ${p.environment}`} · {STATUS[p.status]}{p.reference && ` · Ref: ${p.reference}`}{p.gateway_ref && ` · ${p.gateway_ref}`}{p.note && ` · ${p.note}`}</div>
                 </div>
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                   {p.proof_path && <button style={btn(false)} onClick={() => showProof(p.id)}><Icon name="eye" size={13} /> Screenshot</button>}
@@ -103,6 +103,21 @@ export default function BillingAdmin({ onExit }) {
                   {[["Client secret (LIVE)", sec.rapid_client], ["Webhook secret (LIVE)", sec.rapid_webhook], ["Webhook secret (TEST)", sec.rapid_webhook_test], ["Email (Resend)", sec.email]].map(([k, ok]) => <div key={k} style={{ color: ok ? "var(--ne-success)" : "var(--ne-warning)" }}>{ok ? "✓" : "✕"} {k}</div>)}
                 </div>
                 <p style={{ ...muted, margin: 0 }}>LIVE tab hi merchant ko dikhta hai jab client secret aur webhook secret dono lage hon.</p>
+              </div>
+              <div style={{ ...card, display: "grid", gap: 10 }}>
+                <label style={{ display: "flex", gap: 8, alignItems: "center", fontWeight: 700 }}><input type="checkbox" checked={Boolean(s.alfalah_enabled)} disabled={!("alfalah_enabled" in s)} onChange={(e) => setS({ ...s, alfalah_enabled: e.target.checked })} /> Bank Alfalah (card, Alfa wallet, Alfalah account)</label>
+                {!("alfalah_enabled" in s) && <p style={{ ...muted, margin: 0, color: "var(--ne-warning)" }}>Database update baqi hai (docs/sql/billing-alfalah.sql).</p>}
+                <div className="ba-g">
+                  <Field label="Mode"><select style={input} value={s.alfalah_mode || "TEST"} onChange={(e) => setS({ ...s, alfalah_mode: e.target.value })}><option value="TEST">TEST / sandbox (sirf aap ko dikhega)</option><option value="LIVE">LIVE</option></select></Field>
+                  <Field label="Merchant ID"><input style={input} value={s.alfalah_merchant_id || ""} onChange={(e) => setS({ ...s, alfalah_merchant_id: e.target.value })} /></Field>
+                  <Field label="Store ID"><input style={input} value={s.alfalah_store_id || ""} onChange={(e) => setS({ ...s, alfalah_store_id: e.target.value })} /></Field>
+                </div>
+                <Field label="Return URL (Alfalah portal › Credentials Generator)"><input style={input} readOnly value={data.alfalah_urls?.return_url || ""} onFocus={(e) => e.target.select()} /></Field>
+                <Field label="Listener URL"><input style={input} readOnly value={data.alfalah_urls?.listener_url || ""} onFocus={(e) => e.target.select()} /></Field>
+                <div style={{ display: "grid", gap: 4, fontSize: 12.5 }}>
+                  {[["Keys (LIVE)", sec.alfalah], ["Keys (TEST / sandbox)", sec.alfalah_test]].map(([k, ok]) => <div key={k} style={{ color: ok ? "var(--ne-success)" : "var(--ne-warning)" }}>{ok ? "✓" : "✕"} {k}</div>)}
+                </div>
+                <p style={{ ...muted, margin: 0 }}>Hash, username, password, Key1 aur Key2 yahan nahi, worker secret ALFALAH_SECRETS / ALFALAH_SECRETS_TEST mein lagte hain.</p>
               </div>
               <div style={{ ...card, display: "grid", gap: 10 }}>
                 <label style={{ display: "flex", gap: 8, alignItems: "center", fontWeight: 700 }}><input type="checkbox" checked={s.bank_enabled} onChange={(e) => setS({ ...s, bank_enabled: e.target.checked })} /> Bank transfer</label>
