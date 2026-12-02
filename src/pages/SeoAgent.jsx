@@ -101,13 +101,15 @@ export default function SeoAgent({ onExit }) {
     return r;
   };
 
-  if (!state) return <div style={{ padding: 24 }}>{msg || "Load ho raha hai..."}</div>;
+  // master pages fill the app shell, which does not scroll itself: this wrapper does (same as PartnersAdmin / NexAdmin)
+  const shell = (children) => <div className="ne-app-shell ne-master" style={{ height: "100%", overflow: "auto" }}>{children}</div>;
+  if (!state) return shell(<div style={{ padding: 24, display: "grid", gap: 12 }}><div>{msg || "Load ho raha hai..."}</div><button style={btn(false)} onClick={onExit}>← Master Dashboard</button></div>);
   const posts = state.posts.filter((p) => p.status === tab);
   const count = (s) => state.posts.filter((p) => p.status === s).length;
   const audit = state.settings?.last_audit;
 
-  return (
-    <div style={{ padding: "20px 24px", display: "grid", gap: 16, maxWidth: 1100 }}>
+  return shell(
+    <div style={{ padding: "20px 24px 48px", display: "grid", gap: 16, maxWidth: 1100 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
         <div>
           <h2 style={{ margin: 0, display: "flex", alignItems: "center", gap: 8 }}><Icon name="sparkle" size={18} /> SEO Agent</h2>
