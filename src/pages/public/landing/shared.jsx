@@ -328,7 +328,7 @@ export function PriceCards({ c }) {
 export function PlanNotes({ c }) {
   return (
     <div className="lp-plan-notes" data-rv="up">
-      <div className="lp-brandbox"><img src="/brand/nex-logo.svg" alt="" width="44" height="44" loading="lazy" /><div><b>{c.nexTitle}</b><p>{c.nexBody}</p></div></div>
+      <div className="lp-brandbox"><img src="/brand/nex-logo.svg" alt="Nex (Neezam Express) courier logo" width="44" height="44" loading="lazy" /><div><b>{c.nexTitle}</b><p>{c.nexBody}</p></div></div>
       <div className="lp-brandbox"><Neezi size={46} pose="wave" look={false} /><div><b>{c.neeziTitle}</b><p>{c.neeziBody}</p></div></div>
       <p className="lp-fine">{c.budgetNote}<br />{c.waNote}</p>
     </div>
@@ -354,6 +354,8 @@ export function Faq({ c }) {
   const [open, setOpen] = useState(0);
   return (
     <div className="lp-faq">
+      {/* FAQPage structured data: built from the questions on screen, so it always matches them */}
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify({ "@context": "https://schema.org", "@type": "FAQPage", mainEntity: c.faq.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })) }).replace(/</g, "\\u003c") }} />
       {c.faq.map((f, i) => (
         <div key={f.q} className={`lp-faq-i ${open === i ? "open" : ""}`} data-rv="up" style={{ "--d": `${i * 60}ms` }}>
           <button onClick={() => setOpen(open === i ? -1 : i)}>{f.q}<Icon name="chevronDown" size={14} /></button>

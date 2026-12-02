@@ -42,7 +42,9 @@ export function Story({ c, scroller }) {
         <div className="d2-imagine">
           <div className="d2-echo e1" aria-hidden="true">{c.story.imagine}</div>
           <div className="d2-echo e2" aria-hidden="true">{c.story.imagine}</div>
-          <h1 className="d2-big"><Scramble text={c.story.imagine} /></h1>
+          {/* the page heading for search engines and screen readers: the same words as the visible footer line */}
+          <h1 style={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap", margin: -1, padding: 0, border: 0 }}>eNeezam: {c.footer.blurb}</h1>
+          <p className="d2-big" aria-hidden="true"><Scramble text={c.story.imagine} /></p>
           <p className="d2-imagine-sub">{c.story.imagineSub}</p>
         </div>
         <div className="d2-pieces" aria-hidden="true">
