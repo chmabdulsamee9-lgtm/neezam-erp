@@ -2590,7 +2590,7 @@ export default function Orders({ ordersStore, setOrdersStore, cfUrl, fetcher, li
                     <div style={{ width: 90, minWidth: 90, flexShrink: 0, overflow: "hidden", textAlign: "center" }}>
                       {order.agent_data?.dex_tracking_number ? (
                         <>
-                          <div style={{ marginBottom: 2 }}><CourierMark courierName={order.agent_data?.courier_name} height={14} center /></div>
+                          <div style={{ marginBottom: 2 }}><CourierMark courierName={order.agent_data?.courier_name} height={order.agent_data?.courier_name === "NeX" ? 11 : 14} center /></div>
                           <div style={{ overflow: "hidden" }}>
                             <a href={`https://www.dex.com.pk/tracking?references=${encodeURIComponent(order.agent_data.dex_tracking_number)}`} target="_blank" rel="noreferrer"
                               style={{ fontSize: 10, color: "var(--ne-accent)", textDecoration: "underline", display: "block", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
