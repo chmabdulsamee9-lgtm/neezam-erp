@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useMemo } from "react";
 import { supabase } from "../supabase";
-import dexLogo from "../assets/couriers/dex.png";
+import CourierMark from "../components/CourierMark";
 import { bucketFinalStatus } from "../bookedOrdersData";
 import { addressChipStyle, addressChipMutedStyle } from "../addressChipStyles";
 import Icon from "../components/Icon";
@@ -2590,7 +2590,7 @@ export default function Orders({ ordersStore, setOrdersStore, cfUrl, fetcher, li
                     <div style={{ width: 90, minWidth: 90, flexShrink: 0, overflow: "hidden", textAlign: "center" }}>
                       {order.agent_data?.dex_tracking_number ? (
                         <>
-                          <img src={dexLogo} alt="Dex" style={{ height: 14, width: "auto", display: "block", margin: "0 auto 2px" }} />
+                          <div style={{ marginBottom: 2 }}><CourierMark courierName={order.agent_data?.courier_name} height={14} center /></div>
                           <div style={{ overflow: "hidden" }}>
                             <a href={`https://www.dex.com.pk/tracking?references=${encodeURIComponent(order.agent_data.dex_tracking_number)}`} target="_blank" rel="noreferrer"
                               style={{ fontSize: 10, color: "var(--ne-accent)", textDecoration: "underline", display: "block", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
