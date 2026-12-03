@@ -11,7 +11,8 @@
  * Kill switch: serving a sw.js that only unregisters itself removes this worker from every browser.
  */
 const SHELL = "ne-shell-v1";
-const ASSETS = "ne-assets-v1";
+// v2 (2026-12-03): v1 could hold a broken copy (see rightType), so every browser drops it once
+const ASSETS = "ne-assets-v2";
 const KEEP = [SHELL, ASSETS];
 const MAX_ASSETS = 600;
 const NAV_TIMEOUT_MS = 6000;
@@ -60,12 +61,28 @@ async function trim(cache) {
   for (let i = 0; i < keys.length - MAX_ASSETS; i++) await cache.delete(keys[i]);
 }
 
+/**
+ * Is this response really the file that was asked for? Cloudflare Pages answers a file that does not exist (yet), for
+ * example in the seconds of a deploy, with 200 + the HTML page. Saving that as "/assets/index-x.js" broke the portal in
+ * that browser for good (the app never started, only the loading screen). So: an HTML answer is never a file, and
+ * .js / .css must come with their own type.
+ */
+function rightType(req, res) {
+  const type = (res.headers.get("content-type") || "").toLowerCase();
+  if (type.includes("text/html")) return false;
+  const path = new URL(req.url).pathname;
+  if (path.endsWith(".js") || path.endsWith(".mjs")) return type.includes("javascript");
+  if (path.endsWith(".css")) return type.includes("text/css");
+  return true;
+}
+
 async function cacheFirst(req) {
   const cache = await caches.open(ASSETS);
   const hit = await cache.match(req);
-  if (hit) return hit;
+  if (hit && rightType(req, hit)) return hit;
+  if (hit) await cache.delete(req);
   const res = await fetchRetry(req, 3);
-  if (res.ok && res.type === "basic") {
+  if (res.ok && res.type === "basic" && rightType(req, res)) {
     await cache.put(req, res.clone());
     if (Math.random() < 0.05) trim(cache);
   }
@@ -75,8 +92,9 @@ async function cacheFirst(req) {
 // files whose names don't change between deploys (logos, icons): the saved copy at once, refreshed in the background
 async function staleWhileRevalidate(event, req) {
   const cache = await caches.open(ASSETS);
-  const hit = await cache.match(req);
-  const refresh = fetchRetry(req, 2).then((res) => { if (res.ok && res.type === "basic") cache.put(req, res.clone()); return res; });
+  let hit = await cache.match(req);
+  if (hit && !rightType(req, hit)) { await cache.delete(req); hit = null; }
+  const refresh = fetchRetry(req, 2).then((res) => { if (res.ok && res.type === "basic" && rightType(req, res)) cache.put(req, res.clone()); return res; });
   if (hit) { event.waitUntil(refresh.catch(() => {})); return hit; }
   return refresh;
 }

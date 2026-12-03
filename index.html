@@ -38,6 +38,22 @@
     <script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "eNeezam", "url": "https://eneezam.com/", "applicationCategory": "BusinessApplication", "operatingSystem": "Web", "description": "Orders, WhatsApp confirmation, courier booking, returns, Meta ads aur profit, sab ek system mein. Pakistani COD brands ke liye apna online store bhi."}</script>
     <script>
       try { document.documentElement.setAttribute('data-theme', localStorage.getItem('neezam_theme') || 'light'); } catch (e) {}
+      // rescue: the main script file arrived but the app code never started (a broken saved copy of a file): drop the
+      // saved files once and reload. main.jsx sets window.__neBoot first. A slow download is not a failure: the check
+      // only counts once the main script has fully arrived. Once per tab, so it can never loop.
+      try { var neTries = 0; (function neCheck() {
+        if (window.__neBoot || sessionStorage.getItem('ne_rescued')) return;
+        // every start-up script (the main one and its preloaded parts) must have fully arrived
+        var want = [].slice.call(document.querySelectorAll('script[type="module"][src*="/assets/"], link[rel="modulepreload"][href*="/assets/"]')).map(function (n) { return n.src || n.href; });
+        var got = (performance.getEntriesByType('resource') || []).filter(function (e) { return e.responseEnd > 0; }).map(function (e) { return e.name; });
+        var arrived = want.length > 0 && want.every(function (u) { return got.indexOf(u) !== -1; });
+        if (!arrived || neTries < 2) { if (++neTries < 40) setTimeout(neCheck, 4000); return; }
+        sessionStorage.setItem('ne_rescued', '1');
+        var jobs = [];
+        if (window.caches) jobs.push(caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k.indexOf('ne-') === 0; }).map(function (k) { return caches.delete(k); })); }));
+        if (navigator.serviceWorker) jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }));
+        Promise.all(jobs).then(function () { location.reload(); }, function () { location.reload(); });
+      })(); } catch (e) {}
     </script>
     <style>
       html{background:#070A1A}

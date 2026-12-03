@@ -1,3 +1,5 @@
+// first thing the app does: tells index.html's rescue timer that the code started (see index.html)
+import './lib/bootFlag'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
