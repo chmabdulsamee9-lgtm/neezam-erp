@@ -52,7 +52,7 @@ export default function NexAdmin({ onExit }) {
     <div className="ne-app-shell ne-master" style={{ height: "100%", overflow: "auto" }}>
       <div style={{ padding: "20px 20px 50px", maxWidth: 1000, margin: "0 auto", display: "grid", gap: 16 }}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
-          <div style={{ display: "flex", gap: 10, alignItems: "center" }}><img src={NEX_LOGO} alt="" width={34} height={34} style={{ borderRadius: 8 }} /><div><h1 style={{ margin: 0, fontSize: 20, fontWeight: 800 }}>NeX</h1><p style={{ ...muted, margin: "2px 0 0" }}>Neezam Express: eNeezam ka DEX account aur merchants ki KYC.</p></div></div>
+          <div style={{ display: "flex", gap: 10, alignItems: "center" }}><img src={NEX_LOGO} alt="NeX" width={80} height={30} style={{ boxSizing: "content-box", borderRadius: 8, background: "#fff", padding: "4px 6px", border: "1px solid var(--ne-border)" }} /><div><h1 style={{ margin: 0, fontSize: 20, fontWeight: 800 }}>NeX</h1><p style={{ ...muted, margin: "2px 0 0" }}>Neezam Express: eNeezam ka DEX account aur merchants ki KYC.</p></div></div>
           <button style={btn(false)} onClick={onExit}>Master Dashboard</button>
         </div>
         {msg && <div role="status" style={{ ...card, padding: 10, fontSize: 13 }}>{msg} {!data && <button style={btn(false)} onClick={() => { setMsg(""); load(); }}>Dobara koshish karein</button>}</div>}

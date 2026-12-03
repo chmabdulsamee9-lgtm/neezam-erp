@@ -338,7 +338,7 @@ export function PriceCards({ c }) {
 export function PlanNotes({ c }) {
   return (
     <div className="lp-plan-notes" data-rv="up">
-      <div className="lp-brandbox"><img src="/brand/nex-logo.svg" alt="Nex (Neezam Express) courier logo" width="44" height="44" loading="lazy" /><div><b>{c.nexTitle}</b><p>{c.nexBody}</p></div></div>
+      <div className="lp-brandbox"><img src="/brand/nex-logo.svg" alt="NeX (Neezam Express) courier logo" width="104" height="39" loading="lazy" /><div><b>{c.nexTitle}</b><p>{c.nexBody}</p></div></div>
       <div className="lp-brandbox"><Neezi size={46} pose="wave" look={false} /><div><b>{c.neeziTitle}</b><p>{c.neeziBody}</p></div></div>
       <p className="lp-fine">{c.budgetNote}<br />{c.waNote}</p>
     </div>
