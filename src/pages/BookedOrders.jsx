@@ -5,7 +5,7 @@ import { bucketFinalStatus } from "../bookedOrdersData";
 import { getView, setView } from "../viewCache";
 import { printEneezamLabel, printEneezamLabelsMerged } from "../components/EneezamLabel";
 import { addressChipStyle, addressChipMutedStyle } from "../addressChipStyles";
-import dexLogo from "../assets/couriers/dex.png";
+import CourierMark from "../components/CourierMark";
 import Icon from "../components/Icon";
 import { BookedSkeleton } from "../components/Skeletons";
 import { useLanguage, useTranslation } from "../i18n";
@@ -2136,7 +2136,7 @@ export default function BookedOrders({ storeId, ordersStore, fetcher, liveVersio
                           dex_tracking_number IS NOT NULL rows leta hai) — courier_name to
                           sirf Dex ka last-mile sub-carrier (PK-TRAX/PK-LCS/waghera) batata
                           hai, booking-platform nahi, isliye logo har card pe unconditional */}
-                      <img src={dexLogo} alt="Dex" style={{ height: 16, width: "auto", display: "block" }} />
+                      <CourierMark courierName={ad.courier_name} height={16} />
                     </div>
                     <div style={{ fontSize: 11, color: "var(--ne-muted-2)", marginTop: 3 }}>
                       {fullName || "—"} · {phone || "—"} · {city || "—"}
