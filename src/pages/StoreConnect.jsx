@@ -485,7 +485,7 @@ export default function StoreConnect({ storeId, mode = "shopify" }) {
         return;
       }
       setStores((prev) => prev.map((s) => (
-        s.id === store.id ? { ...s, subdomain: data.subdomain } : s
+        s.id === store.id ? { ...s, subdomain: data.subdomain, ...(data.platform ? { platform: data.platform } : {}) } : s
       )));
       logActivity(store.id, "native_storefront_enabled", { subdomain: data.subdomain });
       setShowEnableNativeInput((prev) => ({ ...prev, [store.id]: false }));
