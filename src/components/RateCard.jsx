@@ -85,7 +85,7 @@ export default function RateCard({ storeId = null, courier, title, onClose, read
                 <tr key={r.region}>
                   <td style={{ ...cell, fontWeight: 700 }}>{r.region === "Local" ? `Local${data.merchant_city ? ` (${data.merchant_city})` : " (merchant ki city)"}` : REGION_LABEL[r.region] || r.region}{r.own && data.store_id && <span style={{ fontSize: 10, color: "var(--ne-accent)", marginLeft: 6 }}>khaas</span>}</td>
                   {FIELDS.map(([f]) => (
-                    <td key={f} style={cell}><input style={inp} type="number" min={0} step="0.01" value={r[f] ?? 0} readOnly={!edit} aria-label={`${r.region} ${f}`} onChange={(e) => set(i, f, e.target.value)} /></td>
+                    <td key={f} style={cell}><input style={inp} type="number" min={0} step="0.01" value={r[f] ?? ""} placeholder={edit ? "—" : ""} readOnly={!edit} aria-label={`${r.region} ${f}`} onChange={(e) => set(i, f, e.target.value)} /></td>
                   ))}
                 </tr>
               ))}</tbody>
