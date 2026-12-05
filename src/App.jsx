@@ -205,6 +205,7 @@ const DevMonitorDetailed = lazyPage(() => import('./pages/DevMonitorDetailed'), 
 const GeminiUsageMonitor = lazyPage(() => import('./pages/GeminiUsageMonitor'), 'master-dashboard/gemini-monitor')
 const UiEditor = lazyPage(() => import('./pages/UiEditor'), 'master-dashboard/ui-editor', { skeleton: false })
 import NeeziJobPill from './components/NeeziJobPill'
+import { nexApi } from './lib/nexApi'
 const AgnesMonitor = lazyPage(() => import('./pages/AgnesMonitor'), 'master-dashboard/agnes-monitor')
 const PlanCheckout = lazyPage(() => import('./pages/PlanCheckout'), 'billing', { skeleton: false })
 const BillingAdmin = lazyPage(() => import('./pages/BillingAdmin'), 'master-dashboard/billing', { skeleton: false })
@@ -1435,6 +1436,8 @@ function App() {
   const t = useTranslation(lang)
   const [profileLoaded, setProfileLoaded] = useState(false)
   const [userStoresList, setUserStoresList] = useState([])
+  // which couriers the selected store has connected: a courier's statement page shows only when it is connected
+  const [courierConn, setCourierConn] = useState(null) // { storeId, dex, nex }
   const [allStores, setAllStores] = useState([])
   const [allPlansList, setAllPlansList] = useState([])
   const [allAddonsList, setAllAddonsList] = useState([])
@@ -1523,6 +1526,17 @@ function App() {
     }
   }, [activeMenu])
   useEffect(() => { selectedStoreIdRef.current = selectedStoreId }, [selectedStoreId])
+
+  // the selected store's couriers (worker /nex/state, store owner and eNeezam only); on any error both pages stay visible
+  useEffect(() => {
+    if (!selectedStoreId || !session) return undefined
+    let alive = true
+    nexApi('state', { store_id: selectedStoreId }).then((d) => {
+      if (!alive || !d?.couriers) return
+      setCourierConn({ storeId: selectedStoreId, dex: !!d.couriers.dex?.connected, nex: !!d.couriers.nex?.enabled && d.couriers.nex?.kyc === 'approved' })
+    })
+    return () => { alive = false }
+  }, [selectedStoreId, session])
   useEffect(() => { if (activeMenu === 'orders') setNotifCount(0) }, [activeMenu])
 
   // TASK 17: naya order aane par simple beep (Web Audio API — koi asset file ki zaroorat nahi)
@@ -2433,8 +2447,10 @@ function App() {
     { id: 'budget', label: t('nav.budget'), parent: 'pnl' },
     // Shopify-style sections: a group is not a page, it opens its pages (inline when one of them is open, flyout otherwise)
     { id: 'group:courier-payments', label: t('nav.group.courierPayments'), isGroup: true },
-    { id: 'finance-statement', label: t('nav.finance-statement'), parent: 'group:courier-payments' },
-    { id: 'nex-statement', label: 'NeX Statement', parent: 'group:courier-payments' },
+    // DEX Statement only with the store's own DEX account connected, NeX Statement only with NeX on and its KYC approved
+    // (unknown yet = shown, so a slow answer never hides a page that should be there)
+    ...(courierConn?.storeId === selectedStoreId && !courierConn.dex ? [] : [{ id: 'finance-statement', label: t('nav.finance-statement'), parent: 'group:courier-payments' }]),
+    ...(courierConn?.storeId === selectedStoreId && !courierConn.nex ? [] : [{ id: 'nex-statement', label: 'NeX Statement', parent: 'group:courier-payments' }]),
     { id: 'group:sales-channels', label: t('nav.group.salesChannels'), isGroup: true },
     { id: 'online-store', label: t('nav.online-store'), parent: 'group:sales-channels' },
     { id: 'online-store/collections', label: 'Collections', parent: 'group:sales-channels' },
