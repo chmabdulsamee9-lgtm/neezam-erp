@@ -1533,7 +1533,7 @@ function App() {
     let alive = true
     nexApi('state', { store_id: selectedStoreId }).then((d) => {
       if (!alive || !d?.couriers) return
-      setCourierConn({ storeId: selectedStoreId, dex: !!d.couriers.dex?.connected, nex: !!d.couriers.nex?.enabled && d.couriers.nex?.kyc === 'approved' })
+      setCourierConn({ storeId: selectedStoreId, dex: !!d.couriers.dex?.connected, nex: d.couriers.nex?.kyc === 'approved' })
     })
     return () => { alive = false }
   }, [selectedStoreId, session])
@@ -2447,7 +2447,7 @@ function App() {
     { id: 'budget', label: t('nav.budget'), parent: 'pnl' },
     // Shopify-style sections: a group is not a page, it opens its pages (inline when one of them is open, flyout otherwise)
     { id: 'group:courier-payments', label: t('nav.group.courierPayments'), isGroup: true },
-    // DEX Statement only with the store's own DEX account connected, NeX Statement only with NeX on and its KYC approved
+    // DEX Statement only with the store's own DEX account connected, NeX Statement only once its NeX KYC is approved
     // (unknown yet = shown, so a slow answer never hides a page that should be there)
     ...(courierConn?.storeId === selectedStoreId && !courierConn.dex ? [] : [{ id: 'finance-statement', label: t('nav.finance-statement'), parent: 'group:courier-payments' }]),
     ...(courierConn?.storeId === selectedStoreId && !courierConn.nex ? [] : [{ id: 'nex-statement', label: 'NeX Statement', parent: 'group:courier-payments' }]),
