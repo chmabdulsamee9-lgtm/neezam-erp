@@ -134,6 +134,8 @@ const STATUS_TAB_MAP = {
   "returned": { tab: "Returned", sub: null },
   "return pending": { tab: "Pending Return", sub: null },
   "canceled": { tab: "Cancel", sub: null },
+  // our own "cancel booking" writes "Cancelled" (two l), DEX sends "Canceled": both are the same tab
+  "cancelled": { tab: "Cancel", sub: null },
   "lost damaged": { tab: "Lost & Damage", sub: null },
 };
 
