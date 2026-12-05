@@ -570,7 +570,12 @@ export default function BookedOrders({ storeId, ordersStore, fetcher, liveVersio
   }, []);
   const [activeTab, setActiveTab] = useState(__deepLink?.tab || "All");
   const [activeSubTab, setActiveSubTab] = useState(__deepLink?.sub || null);
-  const [courierFilter, setCourierFilter] = useState("All");
+  const [courierFilter, setCourierFilter] = useState("All"); // "All" or several couriers, comma separated
+  const pickedCouriers = courierFilter === "All" ? [] : courierFilter.split(",").filter(Boolean);
+  const toggleCourier = (c) => {
+    const next = pickedCouriers.includes(c) ? pickedCouriers.filter((x) => x !== c) : [...pickedCouriers, c];
+    setCourierFilter(next.length ? next.join(",") : "All");
+  };
   const [bookedFilterOpen, setBookedFilterOpen] = useState(false);
   // the filter popover closes on a click outside it
   useEffect(() => {
@@ -1826,7 +1831,7 @@ export default function BookedOrders({ storeId, ordersStore, fetcher, liveVersio
         </div>
         <button type="button" className={`ne-searchfilter-btn${bookedFilterOpen ? " open" : ""}`} onClick={() => setBookedFilterOpen((v) => !v)} aria-expanded={bookedFilterOpen}>
           <Icon name="filter" size={13} /> {t("mobile.filters")}
-          {((courierFilter !== "All" ? 1 : 0) + (dateFrom || dateTo ? 1 : 0)) > 0 && <span className="ne-mfilter-count">{(courierFilter !== "All" ? 1 : 0) + (dateFrom || dateTo ? 1 : 0)}</span>}
+          {(pickedCouriers.length + (dateFrom || dateTo ? 1 : 0)) > 0 && <span className="ne-mfilter-count">{pickedCouriers.length + (dateFrom || dateTo ? 1 : 0)}</span>}
         </button>
         {bookedFilterOpen && (
           <div className="ne-filterpanel">
@@ -1839,10 +1844,19 @@ export default function BookedOrders({ storeId, ordersStore, fetcher, liveVersio
               </div>
             </div>
             <div className="ne-filterpanel-fields">
-              <select value={courierFilter} onChange={(e) => { setCourierFilter(e.target.value); setPage(1); }}
-                style={{ padding: "6px 10px", borderRadius: 9, border: "1px solid var(--ne-border)", background: "var(--ne-surface-2)", color: "var(--ne-text)", fontSize: 12 }}>
-                {availableCouriers.map((c) => <option key={c} value={c}>{c === "All" ? t("booked.allCouriers") : c}</option>)}
-              </select>
+              {/* several couriers can be picked; none picked = all couriers */}
+              <div style={{ display: "grid", gap: 2, maxHeight: 220, overflowY: "auto", border: "1px solid var(--ne-border)", borderRadius: 9, padding: "6px 8px", background: "var(--ne-surface-2)", minWidth: 200 }}>
+                <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "var(--ne-text)", cursor: "pointer", padding: "3px 0", fontWeight: pickedCouriers.length === 0 ? 700 : 400 }}>
+                  <input type="checkbox" checked={pickedCouriers.length === 0} onChange={() => { setCourierFilter("All"); setPage(1); }} />
+                  {t("booked.allCouriers")}
+                </label>
+                {availableCouriers.filter((c) => c !== "All").map((c) => (
+                  <label key={c} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "var(--ne-text)", cursor: "pointer", padding: "3px 0" }}>
+                    <input type="checkbox" checked={pickedCouriers.includes(c)} onChange={() => { toggleCourier(c); setPage(1); }} />
+                    {c}
+                  </label>
+                ))}
+              </div>
             </div>
             <div className="ne-filterpanel-foot">
               <button type="button" onClick={() => { setCourierFilter("All"); setDateFrom(""); setDateTo(""); setPage(1); }}>{t("booked.clear")}</button>
@@ -1854,7 +1868,7 @@ export default function BookedOrders({ storeId, ordersStore, fetcher, liveVersio
       {(courierFilter !== "All" || dateFrom || dateTo) && (
         <div className="ne-filterchips">
           {(dateFrom || dateTo) && <span className="ne-filterchip">{dateFrom || "…"} → {dateTo || "…"}<button type="button" onClick={() => { setDateFrom(""); setDateTo(""); setPage(1); }}><Icon name="close" size={9} /></button></span>}
-          {courierFilter !== "All" && <span className="ne-filterchip">{courierFilter}<button type="button" onClick={() => { setCourierFilter("All"); setPage(1); }}><Icon name="close" size={9} /></button></span>}
+          {pickedCouriers.map((c) => <span key={c} className="ne-filterchip">{c}<button type="button" onClick={() => { toggleCourier(c); setPage(1); }}><Icon name="close" size={9} /></button></span>)}
         </div>
       )}
       <div style={{ display: "flex", gap: 6, marginBottom: "0.6rem", flexWrap: "wrap", justifyContent: "flex-end" }}>
