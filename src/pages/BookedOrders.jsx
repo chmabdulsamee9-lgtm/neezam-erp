@@ -1033,6 +1033,21 @@ export default function BookedOrders({ storeId, ordersStore, fetcher, liveVersio
   // Server-side pagination: ab sirf refetch trigger hota hai (actions ke baad purane call sites chalte rahen)
   const loadBooked = () => setRefreshTick((x) => x + 1);
 
+  // per-order "copy remarks": copies this one order the same way as "Copy for WhatsApp"; with no remark yet it opens the
+  // remark box first and copies right after the remark is added
+  const [copyAfterAddIds, setCopyAfterAddIds] = useState(() => new Set());
+  const [copiedOrderId, setCopiedOrderId] = useState(null);
+  const copyOneOrderRemarks = async (order) => {
+    if (!(order.agent_data?.remarks_log || []).length) {
+      setExpandedRemarksIds((prev) => new Set(prev).add(order.id));
+      setCopyAfterAddIds((prev) => new Set(prev).add(order.id));
+      return;
+    }
+    await copyShipperRemarksForWhatsApp([order], { quiet: true });
+    setCopiedOrderId(order.id);
+    setTimeout(() => setCopiedOrderId((cur) => (cur === order.id ? null : cur)), 2000);
+  };
+
   const toggleRemarks = (id) => {
     setExpandedRemarksIds((prev) => {
       const n = new Set(prev);
@@ -1406,6 +1421,13 @@ export default function BookedOrders({ storeId, ordersStore, fetcher, liveVersio
         ? { ...o, agent_data: { ...o.agent_data, remarks_log: data || o.agent_data.remarks_log } }
         : o
       ));
+      if (copyAfterAddIds.has(order.id)) {
+        setCopyAfterAddIds((prev) => { const n = new Set(prev); n.delete(order.id); return n; });
+        const log = data || [...(order.agent_data.remarks_log || []), optimisticEntry];
+        await copyShipperRemarksForWhatsApp([{ ...order, agent_data: { ...order.agent_data, remarks_log: log } }], { quiet: true });
+        setCopiedOrderId(order.id);
+        setTimeout(() => setCopiedOrderId((cur) => (cur === order.id ? null : cur)), 2000);
+      }
     } catch (err) {
       console.log("Remark save error:", err.message);
     }
@@ -1661,7 +1683,7 @@ export default function BookedOrders({ storeId, ordersStore, fetcher, liveVersio
     setExportHistoryOpen(true);
   };
 
-  const copyShipperRemarksForWhatsApp = async (ordersToExport) => {
+  const copyShipperRemarksForWhatsApp = async (ordersToExport, { quiet = false } = {}) => {
     const rows = await buildShipperRemarksRowData(ordersToExport);
     const lines = rows.map((r, idx) => {
       let text = `${idx + 1}. Tracking: ${r.tracking_number || "-"} | Status: ${r.current_status || "-"}`;
@@ -1675,6 +1697,7 @@ export default function BookedOrders({ storeId, ordersStore, fetcher, liveVersio
     });
     navigator.clipboard.writeText(lines.join("\n\n"));
     logActivity("copy_shipper_remarks_whatsapp", null, { count: rows.length });
+    if (quiet) return;
     setCopyToastVisible(true);
     setTimeout(() => setCopyToastVisible(false), 2000);
   };
@@ -1761,10 +1784,7 @@ export default function BookedOrders({ storeId, ordersStore, fetcher, liveVersio
   }, [totalPages]);
 
   const allMatchingSelected = serverTotal > 0 && orders.length > 0 && orders.every((o) => selectedIds.has(o.id)) && selectedIds.size >= Math.min(serverTotal, 500);
-  const allToShipSelected = allMatchingSelected;
-  const allShipperRemarksSelected = allMatchingSelected;
   const toggleSelectAllToShip = () => { if (allMatchingSelected) setSelectedIds(new Set()); else selectAllMatching(); };
-  const toggleSelectAllShipperRemarks = toggleSelectAllToShip;
 
   // "Ready for Booking" tab ke liye select-all — same pattern jaisa "To Ship" tab ke liye
   // upar hai (koi search/filter is tab pe readyOrders par apply nahi hoti, isliye poora
@@ -1986,42 +2006,6 @@ export default function BookedOrders({ storeId, ordersStore, fetcher, liveVersio
         <div style={{ ...cardStyle, textAlign: "center", color: "var(--ne-muted-2)", fontSize: 12 }}>{t("booked.noBookedInFilter")}</div>
       ) : (
         <div>
-          {activeTab === "To Ship" && (
-            <label style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 10, fontSize: 11.5, color: "var(--ne-muted)", cursor: "pointer", width: "fit-content" }}>
-              <input type="checkbox" checked={allToShipSelected} onChange={toggleSelectAllToShip} style={{ cursor: "pointer" }} />
-              {t("booked.selectAll")}
-            </label>
-          )}
-          {activeTab === "Shipper Remarks" && (
-            <div style={{ display: "flex", gap: 8, marginBottom: 12, padding: "10px 14px", background: "var(--ne-accent-soft)", borderRadius: 10, alignItems: "center", flexWrap: "wrap" }}>
-              <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 600, color: "var(--ne-text)", cursor: "pointer" }}>
-                <input type="checkbox" checked={allShipperRemarksSelected} onChange={toggleSelectAllShipperRemarks} />
-                {t("booked.selectAll")}
-              </label>
-              <button onClick={() => exportShipperRemarksExcel(getSelectedOrders())}
-                disabled={selectedIds.size === 0}
-                style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "7px 16px", borderRadius: 8, border: "none", background: "var(--ne-grad)", color: "#fff", fontSize: 12, fontWeight: 700, cursor: selectedIds.size === 0 ? "not-allowed" : "pointer", opacity: selectedIds.size === 0 ? 0.5 : 1 }}>
-                <Icon name="download" size={13} /> {t("booked.exportShipperRemarks")}
-              </button>
-              <div style={{ position: "relative", display: "inline-block" }}>
-                {copyToastVisible && (
-                  <div style={{ position: "absolute", bottom: "calc(100% + 8px)", left: "50%", transform: "translateX(-50%)", background: "var(--ne-surface-2)", border: "1px solid var(--ne-border)", borderRadius: 8, padding: "6px 12px", fontSize: 12, fontWeight: 600, color: "var(--ne-text)", whiteSpace: "nowrap", boxShadow: "0 4px 12px rgba(0,0,0,0.2)", zIndex: 10 }}>
-                    {t("booked.copiedForWhatsapp")}
-                  </div>
-                )}
-                <button onClick={() => copyShipperRemarksForWhatsApp(getSelectedOrders())}
-                  disabled={selectedIds.size === 0}
-                  style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "7px 16px", borderRadius: 8, border: "1px solid var(--ne-border)", background: "transparent", color: "var(--ne-text)", fontSize: 12, fontWeight: 700, cursor: selectedIds.size === 0 ? "not-allowed" : "pointer", opacity: selectedIds.size === 0 ? 0.5 : 1 }}>
-                  <Icon name="comment" size={13} /> {t("booked.copyForWhatsapp")}
-                </button>
-              </div>
-              <button onClick={() => setImportModalOpen(true)}
-                style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "7px 16px", borderRadius: 8, border: "1px solid var(--ne-border)", background: "transparent", color: "var(--ne-text)", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>
-                <Icon name="upload" size={13} /> {t("booked.importCourierFeedback")}
-              </button>
-            </div>
-          )}
-
           {exportHistoryOpen && (
             <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.6)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000000 }}>
               <div style={{ background: "var(--ne-surface-2)", border: "1px solid var(--ne-border)", borderRadius: 16, width: 600, maxWidth: "92vw", maxHeight: "80vh", overflowY: "auto", padding: 20 }}>
@@ -2077,35 +2061,60 @@ export default function BookedOrders({ storeId, ordersStore, fetcher, liveVersio
               </div>
             </div>
           )}
-          {selectedIds.size > 0 && (
-            <div style={{ display: "flex", gap: 8, marginBottom: 12, padding: "10px 14px", background: "var(--ne-accent-soft)", borderRadius: 10, alignItems: "center", flexWrap: "wrap" }}>
-              <span style={{ fontSize: 12, color: "var(--ne-text)", fontWeight: 600 }}>{selectedIds.size} {t("booked.selected")}</span>
-              <button onClick={handleBulkPrintAwb} disabled={printingAwb}
-                style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "7px 16px", borderRadius: 8, border: "none", background: "var(--ne-grad)", color: "#fff", fontSize: 12, fontWeight: 700, cursor: printingAwb ? "default" : "pointer", opacity: printingAwb ? 0.7 : 1 }}>
-                <Icon name="printer" size={13} /> {printingAwb ? t("booked.printing") : t("booked.printAwb")}
-              </button>
-              <button onClick={handleBulkPrintEneezamLabel} disabled={printingLabel}
-                style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "7px 16px", borderRadius: 8, border: "1px solid var(--ne-border)", background: "transparent", color: "var(--ne-text)", fontSize: 12, fontWeight: 700, cursor: printingLabel ? "default" : "pointer", opacity: printingLabel ? 0.7 : 1 }}>
-                <Icon name="printer" size={13} /> {printingLabel ? t("booked.printing") : t("booked.printEneezamLabel")}
-              </button>
-              {activeTab === "To Ship" && (
-                <button onClick={handleBulkCancelBooking} disabled={bulkCancelling}
-                  style={{ display: "inline-flex", alignItems: "center", gap: 6, padding: "7px 16px", borderRadius: 8, border: "1px solid var(--ne-danger)", background: "transparent", color: "var(--ne-danger)", fontSize: 12, fontWeight: 700, cursor: bulkCancelling ? "default" : "pointer", opacity: bulkCancelling ? 0.7 : 1 }}>
-                  <Icon name="close" size={13} /> {bulkCancelling ? t("booked.cancelling") : t("booked.cancelSelected")}
+          {/* ONE select-all bar for every tab: the checkbox selects (To Ship / Shipper Remarks: every matching order,
+              other tabs: this page) and every action for the selection sits right next to it */}
+          {pagedFiltered.length > 0 && (() => {
+            const matchingTab = activeTab === "To Ship" || activeTab === "Shipper Remarks";
+            const allSel = matchingTab ? allMatchingSelected : pageAllSelected;
+            const toggleAll = matchingTab ? toggleSelectAllToShip : togglePageSelect;
+            const none = selectedIds.size === 0;
+            const btn = (primary, busy = false) => ({ display: "inline-flex", alignItems: "center", gap: 6, padding: "7px 14px", borderRadius: 8, border: primary ? "none" : "1px solid var(--ne-border)", background: primary ? "var(--ne-grad)" : "transparent", color: primary ? "#fff" : "var(--ne-text)", fontSize: 12, fontWeight: 700, cursor: none || busy ? "not-allowed" : "pointer", opacity: none || busy ? 0.5 : 1 });
+            return (
+              <div className="ne-bulkbar" style={{ position: "relative", display: "flex", gap: 8, marginBottom: 12, padding: "10px 14px", background: "var(--ne-accent-soft)", borderRadius: 10, alignItems: "center", flexWrap: "wrap" }}>
+                <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 600, color: "var(--ne-text)", cursor: "pointer", marginRight: 4 }}>
+                  <input type="checkbox" checked={allSel} onChange={toggleAll} style={{ cursor: "pointer" }} />
+                  {none ? t("booked.selectAll") : `${selectedIds.size} ${t("booked.selected")}`}
+                </label>
+                <button onClick={handleBulkPrintAwb} disabled={none || printingAwb} style={btn(true, printingAwb)}>
+                  <Icon name="printer" size={13} /> {printingAwb ? t("booked.printing") : t("booked.printAwb")}
                 </button>
-              )}
-              <button onClick={() => setSelectedIds(new Set())} style={{ padding: "7px 16px", borderRadius: 8, border: "1px solid var(--ne-border)", background: "transparent", color: "var(--ne-text)", fontSize: 12, cursor: "pointer" }}>
-                {t("booked.clear")}
-              </button>
-            </div>
-          )}
-          {/* select all on this page for every tab (To Ship keeps its own "all matching" select above) */}
-          {activeTab !== "To Ship" && pagedFiltered.length > 0 && (
-            <label className="ne-mselectall ne-selectall-row">
-              <input type="checkbox" checked={pageAllSelected} onChange={togglePageSelect} />
-              <span>{selectedIds.size > 0 ? `${selectedIds.size} ${t("orders.selectedSuffix")}` : t("booked.selectAll")}</span>
-            </label>
-          )}
+                <button onClick={handleBulkPrintEneezamLabel} disabled={none || printingLabel} style={btn(false, printingLabel)}>
+                  <Icon name="printer" size={13} /> {printingLabel ? t("booked.printing") : t("booked.printEneezamLabel")}
+                </button>
+                {activeTab === "Shipper Remarks" && (
+                  <>
+                    <button onClick={() => exportShipperRemarksExcel(getSelectedOrders())} disabled={none} style={btn(false)}>
+                      <Icon name="download" size={13} /> {t("booked.exportShipperRemarks")}
+                    </button>
+                    <span style={{ position: "relative", display: "inline-block" }}>
+                      {copyToastVisible && (
+                        <span style={{ position: "absolute", bottom: "calc(100% + 8px)", left: "50%", transform: "translateX(-50%)", background: "var(--ne-surface-2)", border: "1px solid var(--ne-border)", borderRadius: 8, padding: "6px 12px", fontSize: 12, fontWeight: 600, color: "var(--ne-text)", whiteSpace: "nowrap", boxShadow: "0 4px 12px rgba(0,0,0,0.2)", zIndex: 10 }}>
+                          {t("booked.copiedForWhatsapp")}
+                        </span>
+                      )}
+                      <button onClick={() => copyShipperRemarksForWhatsApp(getSelectedOrders())} disabled={none} style={btn(false)}>
+                        <Icon name="comment" size={13} /> {t("booked.copyForWhatsapp")}
+                      </button>
+                    </span>
+                    <button onClick={() => setImportModalOpen(true)} style={{ ...btn(false), cursor: "pointer", opacity: 1 }}>
+                      <Icon name="upload" size={13} /> {t("booked.importCourierFeedback")}
+                    </button>
+                  </>
+                )}
+                {activeTab === "To Ship" && (
+                  <button onClick={handleBulkCancelBooking} disabled={none || bulkCancelling}
+                    style={{ ...btn(false, bulkCancelling), border: "1px solid var(--ne-danger)", color: "var(--ne-danger)" }}>
+                    <Icon name="close" size={13} /> {bulkCancelling ? t("booked.cancelling") : t("booked.cancelSelected")}
+                  </button>
+                )}
+                {!none && (
+                  <button onClick={() => setSelectedIds(new Set())} style={{ padding: "7px 14px", borderRadius: 8, border: "1px solid var(--ne-border)", background: "transparent", color: "var(--ne-text)", fontSize: 12, cursor: "pointer" }}>
+                    {t("booked.clear")}
+                  </button>
+                )}
+              </div>
+            );
+          })()}
           {pagedFiltered.map((o) => {
             const ad = o.agent_data;
             const bucket = bucketCourierStatus(ad.courier_order_status);
@@ -2300,10 +2309,18 @@ export default function BookedOrders({ storeId, ordersStore, fetcher, liveVersio
                     .remarks-list collapse/expand hoti hai jab header-button click ho.
                     Background/shadow Orders.jsx ke card-style se exact match (dono modes mein). */}
                 <div style={{ background: "var(--ne-surface-2)", border: "1px solid var(--ne-border)", borderRadius: 12, padding: "14px 16px", boxShadow: "var(--ne-shadow-card, 0 2px 8px rgba(0,0,0,.18))" }}>
-                  <button onClick={() => toggleRemarks(o.id)}
-                    style={{ background: "none", border: "none", color: "var(--ne-text)", fontSize: 13, fontWeight: 700, cursor: "pointer", display: "flex", alignItems: "center", gap: 8, padding: 0 }}>
-                    <Icon name="comment" size={14} /> {t("booked.remarks")} <span style={{ fontSize: 10.5, background: "var(--ne-accent)", color: "#fff", padding: "1px 8px", borderRadius: 10 }}>{remarksLog.length}</span>
-                  </button>
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                    <button onClick={() => toggleRemarks(o.id)}
+                      style={{ background: "none", border: "none", color: "var(--ne-text)", fontSize: 13, fontWeight: 700, cursor: "pointer", display: "flex", alignItems: "center", gap: 8, padding: 0 }}>
+                      <Icon name="comment" size={14} /> {t("booked.remarks")} <span style={{ fontSize: 10.5, background: "var(--ne-accent)", color: "#fff", padding: "1px 8px", borderRadius: 10 }}>{remarksLog.length}</span>
+                    </button>
+                    <button onClick={() => copyOneOrderRemarks(o)}
+                      title={remarksLog.length ? "Is order ke remarks WhatsApp ke liye copy karein" : "Pehle remark likhein: add hote hi copy ho jayega"}
+                      style={{ display: "inline-flex", alignItems: "center", gap: 5, padding: "5px 12px", borderRadius: 8, border: "1px solid var(--ne-border)", background: copiedOrderId === o.id ? "var(--ne-success-soft, var(--ne-accent-soft))" : "transparent", color: copiedOrderId === o.id ? "var(--ne-success, var(--ne-accent))" : "var(--ne-text)", fontSize: 11.5, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" }}>
+                      <Icon name={copiedOrderId === o.id ? "check" : "copy"} size={12} />
+                      {copiedOrderId === o.id ? "Copied" : copyAfterAddIds.has(o.id) ? "Remark add karein" : "Copy remarks"}
+                    </button>
+                  </div>
 
                   {isRemarksOpen && (
                     <div style={{ marginTop: 12 }}>
