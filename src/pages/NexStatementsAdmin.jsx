@@ -226,35 +226,44 @@ function BrandRow({ b, period, reload, setMsg, unsaved = 0 }) {
 // ---------- one editable row ----------
 const NUMS = [["weight_kg", "kg", 52], ["cod_amount", "COD", 78], ["shipping_fee", "Shipping", 64], ["fuel_pct", "Fuel %", 52], ["fuel_adjustment", "Fuel", 60], ["vat_pct", "VAT %", 50], ["vat", "VAT", 60], ["income_tax", "Inc. tax", 60], ["sales_tax", "Sales tax", 60]];
 // one row: changes stay on the screen (yellow) until Save (this row) or Save selected / Save all
-function LineRow({ l, locked, draft, onEdit, onUndo, onSave, selected, onSelect, onDeleted, setMsg }) {
+const NUMS_REST = NUMS.filter(([f]) => f !== "weight_kg");
+const stack = { display: "grid", gap: 3 };
+function LineRow({ l, locked, draft, onEdit, onUndo, onSave, selected, onSelect, onDeleted, setMsg, fuelPct }) {
   const dirty = draft && Object.keys(draft).length > 0;
   const val = (f) => (draft && f in draft ? draft[f] : l[f] ?? "");
   const set = (f, v) => onEdit(l.id, f, v);
-  const txt = (field, w) => <input style={{ ...cell, width: w, ...(draft && field in draft ? changed : {}) }} disabled={locked} value={val(field)} onChange={(e) => set(field, e.target.value)} />;
+  const mark = (f) => (draft && f in draft ? changed : {});
+  const txt = (field, w, extra = {}) => <input style={{ ...cell, width: w, ...extra, ...mark(field) }} disabled={locked} value={val(field)} onChange={(e) => set(field, e.target.value)} />;
   const v = l.verify_state && VERIFY[l.verify_state];
+  const cost = dexCostOf(l, fuelPct), margin = marginOf(l, fuelPct);
   return (
-    <tr title={l.id ? undefined : "Andaza: is brand ki statement abhi bani nahi. Upar 'Statement banayein' dabayein phir edit ho sakega."} style={{ background: dirty ? "color-mix(in srgb, var(--ne-warning) 12%, transparent)" : l.verify_state === "mismatch" ? "color-mix(in srgb, var(--ne-danger) 8%, transparent)" : undefined, opacity: l.id ? 1 : 0.7 }}>
+    <tr title={l.id ? undefined : "Andaza: is brand ki statement abhi bani nahi. Upar 'Statement banayein' dabayein phir edit ho sakega."} style={{ background: dirty ? "color-mix(in srgb, var(--ne-warning) 12%, transparent)" : l.verify_state === "mismatch" ? "color-mix(in srgb, var(--ne-danger) 8%, transparent)" : undefined, opacity: l.id ? 1 : 0.7, verticalAlign: "top" }}>
       <td style={td}>{!locked && <input type="checkbox" checked={selected} onChange={(e) => onSelect(l.id, e.target.checked)} />}</td>
-      <td style={td}>{txt("brand_name", 110)}</td>
-      <td style={td}>{txt("order_no", 70)}</td>
-      <td style={td}>{txt("tracking_no", 120)}</td>
-      <td style={td}>
-        <select style={{ ...cell, width: 90, ...(draft && "status" in draft ? changed : {}) }} disabled={locked} value={val("status")} onChange={(e) => set("status", e.target.value)}>
+      <td style={td}><div style={stack}>
+        <span style={{ ...muted, fontSize: 11 }}>{l.status_at ? new Date(l.status_at).toLocaleDateString("en-PK", { day: "2-digit", month: "short" }) : "-"}</span>
+        {txt("brand_name", 105, { fontWeight: 700 })}
+        {txt("order_no", 105)}
+      </div></td>
+      <td style={td}><div style={stack}>
+        {txt("city", 120)}
+        {txt("tracking_no", 120)}
+        <select style={{ ...cell, width: 120, ...mark("status") }} disabled={locked} value={val("status")} onChange={(e) => set("status", e.target.value)}>
           <option>Delivered</option><option>Returned</option>
         </select>
-      </td>
-      <td style={{ ...td, ...muted, fontSize: 11 }}>{l.status_at ? new Date(l.status_at).toLocaleDateString("en-PK", { day: "2-digit", month: "short" }) : "-"}</td>
-      <td style={td}>{txt("city", 90)}</td>
-      {NUMS.map(([f, , w]) => (
-        <td key={f} style={td}><input style={{ ...cell, width: w, ...(draft && f in draft ? changed : {}) }} type="number" min="0" step="0.01" disabled={locked} value={val(f)} onChange={(e) => set(f, e.target.value)} /></td>
+      </div></td>
+      <td style={td}><div style={stack}>
+        <input title="Weight (kg) — badlein to shipping merchant ke rate card se" style={{ ...cell, width: 62, ...mark("weight_kg") }} type="number" min="0" step="0.01" disabled={locked} value={val("weight_kg")} onChange={(e) => set("weight_kg", e.target.value)} />
+        <span style={{ fontSize: 11 }} title="DEX ka billing weight">{l.billing_weight_kg != null ? `${Number(l.billing_weight_kg)} kg` : <span style={muted}>-</span>}</span>
+      </div></td>
+      <td style={td}>{l.courier_shipping != null ? <>{money(l.courier_shipping)}{l.expected_shipping != null && Number(l.courier_shipping) > Number(l.expected_shipping) + 1 && <div style={{ color: "var(--ne-danger)", fontSize: 10.5 }}>default {money(l.expected_shipping)}</div>}</> : <span style={muted}>-</span>}</td>
+      <td style={td} title={l.courier_shipping != null ? `Shipping ${l.courier_shipping} + VAT ${l.courier_vat ?? 0} + other ${l.courier_other ?? 0} + fuel ${fuelPct.toFixed(2)}%` : "Default rate + 13% fuel + VAT (DEX file ke baghair)"}>{cost != null ? money(cost) : <span style={muted}>-</span>}</td>
+      <td style={{ ...td, fontWeight: 700, color: margin >= 0 ? "var(--ne-success)" : "var(--ne-danger)" }}>{margin != null ? money(margin) : <span style={muted}>-</span>}</td>
+      {NUMS_REST.map(([f, , w]) => (
+        <td key={f} style={td}><input style={{ ...cell, width: w, ...mark(f) }} type="number" min="0" step="0.01" disabled={locked} value={val(f)} onChange={(e) => set(f, e.target.value)} /></td>
       ))}
       <td style={{ ...td, fontWeight: 700, color: Number(l.net_payable) >= 0 ? "var(--ne-success)" : "var(--ne-danger)" }}>{dirty ? <span style={muted} title="Save karne par dobara hisaab hoga">Save karein</span> : money(l.net_payable)}</td>
-      <td style={td}>{l.billing_weight_kg != null ? `${Number(l.billing_weight_kg)} kg` : <span style={muted}>-</span>}</td>
-      <td style={td} title={l.expected_shipping != null ? `Default NeX rate is weight par: ${l.expected_shipping}` : ""}>{l.courier_shipping != null ? <>{money(l.courier_shipping)}{l.expected_shipping != null && Number(l.courier_shipping) > Number(l.expected_shipping) + 1 && <div style={{ color: "var(--ne-danger)", fontSize: 10.5 }}>default {money(l.expected_shipping)}</div>}</> : <span style={muted}>-</span>}</td>
-      <td style={td} title={`DEX rate + 13% fuel + VAT${l.courier_charges != null ? ` · DEX file: shipping ${l.courier_shipping ?? 0}, VAT ${l.courier_vat ?? 0}, fuel ${l.courier_fuel ?? 0}, other ${l.courier_other ?? 0}` : ""}`}>{dexCostOf(l) != null ? money(dexCostOf(l)) : <span style={muted}>-</span>}</td>
-      <td style={{ ...td, fontWeight: 700, color: marginOf(l) >= 0 ? "var(--ne-success)" : "var(--ne-danger)" }}>{marginOf(l) != null ? money(marginOf(l)) : <span style={muted}>-</span>}</td>
-      <td style={{ ...td, fontSize: 11 }} title={l.verify_note || ""}>{v ? <span style={{ color: v[1], fontWeight: 700 }}>{v[0]}</span> : <span style={muted}>-</span>}{l.verify_note && <div style={{ ...muted, fontSize: 10.5 }}>{l.verify_note}</div>}</td>
-      <td style={td}>{txt("note", 130)}</td>
+      <td style={{ ...td, fontSize: 11 }} title={l.verify_note || ""}>{v ? <span style={{ color: v[1], fontWeight: 700 }}>{v[0]}</span> : <span style={muted}>-</span>}{l.verify_note && <div style={{ ...muted, fontSize: 10.5, whiteSpace: "normal", maxWidth: 140 }}>{l.verify_note}</div>}</td>
+      <td style={td}>{txt("note", 110)}</td>
       <td style={td}>
         <div style={{ display: "flex", gap: 4 }}>
           {dirty && <button style={{ ...btn(true), padding: "3px 9px" }} onClick={() => onSave([l.id])}>Save</button>}
@@ -354,11 +363,12 @@ function PeriodCard({ cycle, current }) {
   const exportCsv = (e) => {
     e?.stopPropagation();
     const head = ["Brand", "Order No.", "Tracking No.", "Status", "Date", "City", "Province", "Weight kg", "COD", "Shipping", "Fuel %", "Fuel", "VAT %", "VAT", "Income tax", "Sales tax", "Net payable", "Courier status", "Courier COD", "Billing kg", "DEX charge", "Farq", "Check", "Check note", "Note", "Saved"];
-    const rows = (view?.lines || []).map((l) => [l.brand_name, l.order_no, l.tracking_no, l.status, l.status_at ? dayStr(new Date(l.status_at)) : "", l.city, l.province, l.weight_kg, l.cod_amount, l.shipping_fee, l.fuel_pct, l.fuel_adjustment, l.vat_pct, l.vat, l.income_tax, l.sales_tax, l.net_payable, l.courier_status, l.courier_cod, l.billing_weight_kg, dexCostOf(l), marginOf(l), l.verify_state, l.verify_note, l.note, l.id ? "yes" : "andaza"]);
+    const rows = (view?.lines || []).map((l) => [l.brand_name, l.order_no, l.tracking_no, l.status, l.status_at ? dayStr(new Date(l.status_at)) : "", l.city, l.province, l.weight_kg, l.cod_amount, l.shipping_fee, l.fuel_pct, l.fuel_adjustment, l.vat_pct, l.vat, l.income_tax, l.sales_tax, l.net_payable, l.courier_status, l.courier_cod, l.billing_weight_kg, dexCostOf(l, fuel.pct), marginOf(l, fuel.pct), l.verify_state, l.verify_note, l.note, l.id ? "yes" : "andaza"]);
     downloadCsv(`NeX-statement-${cycle.from}-to-${cycle.to}.csv`, buildCsvFromRows(head, rows));
   };
 
-  const t = view ? totalsOf(view.lines) : null;
+  const fuel = view ? dexFuelPct(view.lines, view.dex_payment) : { pct: DEFAULT_DEX_FUEL, amount: null, from: "default" };
+  const t = view ? totalsOf(view.lines, fuel.pct) : null;
   const saved = (view?.brands || []).filter((b) => b.statement);
   const released = saved.filter((b) => b.statement.status === "released").length;
   const days = Math.round((Date.parse(`${cycle.to}T00:00:00Z`) - Date.parse(`${cycle.from}T00:00:00Z`)) / 86400000) + 1;
@@ -391,27 +401,32 @@ function PeriodCard({ cycle, current }) {
             {released > 0 && <span>Payment released: <b style={{ color: "var(--ne-success)" }}>{released}</b></span>}
           </div>
           {t.count === 0 ? <div style={muted}>Is cycle mein koi NeX parcel deliver ya return nahi hua.</div> : (
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(260px,1fr))", gap: 14 }}>
-              <div style={block}>
-                <div style={blockTitle}>COD / other charges</div>
-                <Line label="Total COD Amount" value={t.cod} />
-                <Line label="Income Tax" value={t.income_tax} minus />
-                <Line label="Sales Tax" value={t.sales_tax} minus />
-              </div>
-              <div style={block}>
-                <div style={blockTitle}>Shipping fees</div>
-                <Line label="Total Shipping Fee" value={t.shipping} minus />
-                <Line label="Fuel adjustment" value={t.fuel} minus />
-                <Line label="VAT" value={t.vat} minus />
-              </div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(250px,1fr))", gap: 14 }}>
               <DexPayoutBlock t={t} period={period} payment={view.dex_payment} onSaved={load} />
+              <div style={block}>
+                <div style={blockTitle}>Tax aur fuel</div>
+                <Line label="Income Tax (merchant se)" value={t.income_tax} />
+                <Line label="Sales Tax (merchant se)" value={t.sales_tax} />
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, marginBottom: 3, fontWeight: 700 }}>
+                  <span>DEX fuel adjustment</span>
+                  <span style={{ color: "var(--ne-danger)" }}>-{money(fuel.amount ?? t.dex_fuel)}</span>
+                </div>
+                <div style={{ ...muted, fontSize: 11 }}>{fuel.from === "payment" ? <>File payable − DEX se aayi = <b>{fuel.pct.toFixed(2)}%</b> shipping par, har parcel par laga</> : <>DEX ki payment likhne tak {DEFAULT_DEX_FUEL}% shipping par (andaza)</>}</div>
+              </div>
+              <div style={block}>
+                <div style={blockTitle}>Merchants ka hisaab</div>
+                <Line label="Total COD" value={t.cod} />
+                <Line label="Shipping" value={t.shipping} minus />
+                <Line label="Fuel" value={t.fuel} minus />
+                <Line label="VAT" value={t.vat} minus />
+                <Line label="Income + sales tax" value={t.income_tax + t.sales_tax} minus />
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, fontWeight: 700 }}><span>Merchants ko dena</span><span>{money(t.payable)}</span></div>
+              </div>
               <div style={block}>
                 <div style={blockTitle}>eNeezam ka hisaab</div>
                 <Line label="Merchant se courier charges" value={t.merchant_courier} />
-                <Line label="DEX ka kharcha (rate + 13% fuel + VAT shipping par)" value={t.dex_cost} minus />
+                <Line label={`DEX ka kharcha (shipping + VAT + fuel ${fuel.pct.toFixed(2)}%)`} value={t.dex_cost} minus />
                 <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, marginBottom: 5, fontWeight: 700 }}><span>Farq (margin)</span><span style={{ color: t.margin >= 0 ? "var(--ne-success)" : "var(--ne-danger)" }}>{money(t.margin)}</span></div>
-                <Line label="Income + sales tax (hamare paas)" value={t.income_tax + t.sales_tax} />
-                <Line label="Merchants ko dena (payable)" value={t.payable} />
               </div>
             </div>
           )}
@@ -432,7 +447,7 @@ function PeriodCard({ cycle, current }) {
               <div style={{ overflowX: "auto" }}>
                 <table style={{ borderCollapse: "collapse", width: "100%" }}>
                   <thead><tr>{["Brand", "Parcels", "COD", "Shipping", "Fuel", "VAT + tax", "Payable", "Courier check", "Status", ""].map((h) => <th key={h} style={th}>{h}</th>)}</tr></thead>
-                  <tbody>{view.brands.map((b) => <BrandRow key={b.store_id} b={{ ...b, totals: totalsOf(view.lines.filter((l) => (b.statement ? l.statement_id === b.statement.id : !l.id && l.store_id === b.store_id))) }} period={period} reload={load} setMsg={setMsg} unsaved={b.statement ? view.lines.filter((l) => l.statement_id === b.statement.id && drafts[l.id]).length : 0} />)}</tbody>
+                  <tbody>{view.brands.map((b) => <BrandRow key={b.store_id} b={{ ...b, totals: totalsOf(view.lines.filter((l) => (b.statement ? l.statement_id === b.statement.id : !l.id && l.store_id === b.store_id)), fuel.pct) }} period={period} reload={load} setMsg={setMsg} unsaved={b.statement ? view.lines.filter((l) => l.statement_id === b.statement.id && drafts[l.id]).length : 0} />)}</tbody>
                 </table>
               </div>
             </>
@@ -460,9 +475,9 @@ function PeriodCard({ cycle, current }) {
                 <table style={{ borderCollapse: "collapse", width: "100%" }}>
                   <thead><tr>
                     <th style={th}><input type="checkbox" title="Sab chunein" checked={editable.length > 0 && editable.every((l) => picked.has(l.id))} onChange={(e) => setPicked(e.target.checked ? new Set(editable.map((l) => l.id)) : new Set())} /></th>
-                    {["Brand", "Order", "Tracking", "Status", "Date", "City", ...NUMS.map((x) => x[1]), "Payable", "Billing kg", "DEX shipping (file)", "DEX kharcha", "Farq", "Courier", "Note", ""].map((h, i) => <th key={i} style={th}>{h}</th>)}
+                    {["Date · Brand · Order", "City · Tracking · Status", "Weight · Billing", "DEX shipping", "DEX kharcha", "Farq", ...NUMS_REST.map((x) => x[1]), "Payable", "Courier", "Note", ""].map((h, i) => <th key={i} style={th}>{h}</th>)}
                   </tr></thead>
-                  <tbody>{lines.map((l) => <LineRow key={l.id || l.preview_key} l={l} locked={!l.id || statusOf[l.statement_id] === "released"} draft={l.id ? drafts[l.id] : null} onEdit={editLine} onUndo={undoLine} onSave={saveLines} selected={picked.has(l.id)} onSelect={pickLine} onDeleted={dropLine} setMsg={setMsg} />)}</tbody>
+                  <tbody>{lines.map((l) => <LineRow key={l.id || l.preview_key} l={l} locked={!l.id || statusOf[l.statement_id] === "released"} draft={l.id ? drafts[l.id] : null} onEdit={editLine} onUndo={undoLine} onSave={saveLines} selected={picked.has(l.id)} onSelect={pickLine} onDeleted={dropLine} setMsg={setMsg} fuelPct={fuel.pct} />)}</tbody>
                 </table>
               </div>
             </>
@@ -479,7 +494,8 @@ function DexPayoutBlock({ t, period, payment, onSaved }) {
   const [f, setF] = useState({});
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const expected = t.cod - t.dex_cost;
+  const hasFile = t.file_rows > 0;
+  const payable = hasFile ? t.file_payable : t.cod - t.file_shipping - t.file_vat;
   const got = payment ? +payment.amount : null;
   const save = async () => {
     setBusy(true); setErr("");
@@ -490,22 +506,22 @@ function DexPayoutBlock({ t, period, payment, onSaved }) {
   };
   return (
     <div style={block}>
-      <div style={blockTitle}>DEX se payment</div>
-      <Line label="Total COD" value={t.cod} />
-      <Line label="DEX charges (rate + 13% fuel + VAT shipping par)" value={t.dex_cost} minus />
-      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, marginBottom: 5, fontWeight: 700 }}><span>DEX se aana chahiye</span><span>{money(expected)}</span></div>
-      {t.file_rows > 0 && <Line label={`DEX file payable (${t.file_rows} parcels)`} value={t.file_payable} />}
-      {got != null && (
+      <div style={blockTitle}>DEX statement {hasFile && <span style={{ textTransform: "none", fontWeight: 400 }}>({t.file_rows} parcels file se)</span>}</div>
+      {!hasFile && <div style={{ ...muted, fontSize: 11.5, marginBottom: 5 }}>See More mein "Courier file se check" se DEX ki file daalein.</div>}
+      <Line label="Total COD Amount" value={hasFile ? t.file_cod : t.cod} />
+      <Line label="Total Shipping Fee" value={t.file_shipping} minus />
+      <Line label="VAT" value={t.file_vat} minus />
+      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, marginBottom: 5, fontWeight: 700 }}><span>Payable (fuel ke baghair)</span><span>{money(payable)}</span></div>
+      {got != null ? (
         <>
-          <Line label={`Asal aayi${payment.received_on ? ` (${payment.received_on})` : ""}`} value={got} />
-          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, marginBottom: 5, fontWeight: 700 }}><span>Farq</span><span style={{ color: Math.abs(got - expected) <= 1 ? "var(--ne-success)" : "var(--ne-danger)" }}>{money(got - expected)}</span></div>
+          <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, marginBottom: 3, fontWeight: 700 }}><span>DEX se aayi{payment.received_on ? ` (${payment.received_on})` : ""}</span><span style={{ color: "var(--ne-success)" }}>{money(got)}</span></div>
           {payment.ref && <div style={{ ...muted, fontSize: 11 }}>Ref: {payment.ref}{payment.note ? ` · ${payment.note}` : ""}</div>}
         </>
-      )}
-      {!edit && <button style={{ ...btn(false), padding: "4px 10px", fontSize: 11, marginTop: 4 }} onClick={(e) => { e.stopPropagation(); setF({ amount: got ?? Math.round(expected * 100) / 100, received_on: payment?.received_on || dayStr(new Date()), ref: payment?.ref || "", note: payment?.note || "" }); setEdit(true); }}>{got != null ? "Payment badlein" : "DEX ki payment likhein"}</button>}
+      ) : <div style={{ ...muted, fontSize: 11.5 }}>DEX se aayi raqam abhi nahi likhi.</div>}
+      {!edit && <button style={{ ...btn(false), padding: "4px 10px", fontSize: 11, marginTop: 4 }} onClick={(e) => { e.stopPropagation(); setF({ amount: got ?? "", received_on: payment?.received_on || dayStr(new Date()), ref: payment?.ref || "", note: payment?.note || "" }); setEdit(true); }}>{got != null ? "Aayi raqam badlein" : "DEX se aayi raqam likhein"}</button>}
       {edit && (
         <div style={{ display: "grid", gap: 6, marginTop: 6 }} onClick={(e) => e.stopPropagation()}>
-          <input style={input} type="number" step="0.01" placeholder="Amount jo DEX ne bheja" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} />
+          <input style={input} type="number" step="0.01" placeholder="Bank mein jo raqam aayi" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} />
           <input style={input} type="date" value={f.received_on} onChange={(e) => setF({ ...f, received_on: e.target.value })} />
           <input style={input} maxLength={120} placeholder="Statement number / transaction ID" value={f.ref} onChange={(e) => setF({ ...f, ref: e.target.value })} />
           <input style={input} maxLength={300} placeholder="Note" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} />
@@ -558,12 +574,16 @@ export default function NexStatementsAdmin() {
   );
 }
 
-function totalsOf(lines) {
-  const t = { count: 0, delivered: 0, returned: 0, cod: 0, shipping: 0, fuel: 0, vat: 0, income_tax: 0, sales_tax: 0, payable: 0, courier_rows: 0, courier_charges: 0, merchant_courier: 0, margin: 0, dex_cost: 0, file_rows: 0, file_payable: 0, file_charges: 0 };
+function totalsOf(lines, fuelPct = DEFAULT_DEX_FUEL) {
+  const t = { count: 0, delivered: 0, returned: 0, cod: 0, shipping: 0, fuel: 0, vat: 0, income_tax: 0, sales_tax: 0, payable: 0, courier_rows: 0, courier_charges: 0, merchant_courier: 0, margin: 0, dex_cost: 0, file_rows: 0, file_payable: 0, file_charges: 0, file_shipping: 0, file_vat: 0, file_cod: 0, dex_fuel: 0 };
   for (const l of lines) {
-    const m = marginOf(l);
-    if (m != null) { t.courier_rows++; t.dex_cost += dexCostOf(l); t.merchant_courier += (+l.shipping_fee || 0) + (+l.fuel_adjustment || 0) + (+l.vat || 0); t.margin += m; }
-    if (l.courier_charges != null) { t.file_rows++; t.file_charges += +l.courier_charges || 0; t.courier_charges += +l.courier_charges || 0; t.file_payable += +l.courier_payable || 0; }
+    const m = marginOf(l, fuelPct);
+    if (m != null) { t.courier_rows++; t.dex_cost += dexCostOf(l, fuelPct); t.merchant_courier += (+l.shipping_fee || 0) + (+l.fuel_adjustment || 0) + (+l.vat || 0); t.margin += m; }
+    if (l.courier_shipping != null || l.courier_charges != null) {
+      t.file_rows++; t.file_charges += +l.courier_charges || 0; t.courier_charges += +l.courier_charges || 0; t.file_payable += +l.courier_payable || 0;
+      t.file_shipping += +l.courier_shipping || 0; t.file_vat += +l.courier_vat || 0; t.file_cod += +l.courier_cod || 0;
+      t.dex_fuel += ((+l.courier_shipping || 0) * fuelPct) / 100;
+    }
     t.count++; if (l.status === "Returned") t.returned++; else t.delivered++;
     t.cod += +l.cod_amount || 0; t.shipping += +l.shipping_fee || 0; t.fuel += +l.fuel_adjustment || 0; t.vat += +l.vat || 0;
     t.income_tax += +l.income_tax || 0; t.sales_tax += +l.sales_tax || 0; t.payable += +l.net_payable || 0;
@@ -571,11 +591,25 @@ function totalsOf(lines) {
   return t;
 }
 
-// what eNeezam takes from the merchant for the courier (shipping + fuel + VAT) less what DEX charged; null before the courier check
-function marginOf(l) {
-  const cost = dexCostOf(l);
+// DEX's fuel for a cycle: what its file says it pays (without fuel) less what really came, as a % of the file's shipping fee;
+// 13% until the payment is written down
+const DEFAULT_DEX_FUEL = 13;
+function dexFuelPct(lines, payment) {
+  const base = totalsOf(lines, 0);
+  if (!payment || payment.amount == null || !base.file_shipping) return { pct: DEFAULT_DEX_FUEL, amount: null, from: "default" };
+  const amount = base.file_payable - Number(payment.amount);
+  return { pct: (amount / base.file_shipping) * 100, amount, from: "payment" };
+}
+
+// what eNeezam takes from the merchant for the courier (shipping + fuel + VAT) less what DEX took for the parcel
+function marginOf(l, fuelPct = DEFAULT_DEX_FUEL) {
+  const cost = dexCostOf(l, fuelPct);
   if (cost == null) return null;
   return (+l.shipping_fee || 0) + (+l.fuel_adjustment || 0) + (+l.vat || 0) - cost;
 }
-// what DEX takes for a parcel: its rates from the default NeX card + 13% fuel + VAT, for the billing weight
-const dexCostOf = (l) => (l.dex_expected != null ? +l.dex_expected : l.courier_charges != null ? +l.courier_charges : null);
+// what DEX takes for a parcel: the file's shipping + VAT + other fees, and the cycle's fuel % on the shipping fee;
+// before the DEX file, the default NeX card (DEX's rates) + 13% fuel + VAT on shipping
+function dexCostOf(l, fuelPct = DEFAULT_DEX_FUEL) {
+  if (l.courier_shipping != null) return (+l.courier_shipping || 0) + (+l.courier_vat || 0) + (+l.courier_other || 0) + ((+l.courier_shipping || 0) * fuelPct) / 100;
+  return l.dex_expected != null ? +l.dex_expected : null;
+}
