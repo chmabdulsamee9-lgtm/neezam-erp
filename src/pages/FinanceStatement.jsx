@@ -83,16 +83,12 @@ const iconBtnStyle = {
 
 // NeX: eNeezam has saved this cycle's statement (Master Dashboard > NeX > Statements); its state and the payment
 function NexStatementBadge({ s }) {
-  const map = {
-    draft: ["eNeezam statement check kar raha hai", "var(--ne-warning)", "var(--ne-warning-soft)"],
-    verified: ["Courier se check ho gayi · payment jald", "var(--ne-accent)", "var(--ne-accent-soft)"],
-    released: ["Payment released", "var(--ne-success)", "var(--ne-success-soft)"],
-  };
-  const [label, color, bg] = map[s.status] || map.draft;
+  // a Verified statement just shows its numbers; the box appears only once eNeezam has paid it (user 2026-12-06)
+  if (s.status !== "released") return null;
   return (
-    <div style={{ marginBottom: 8, padding: "7px 12px", borderRadius: 9, background: bg, color, fontSize: 11, display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
-      <b>{label}</b>
-      {s.status === "released" && <span>{fmtMoney(s.paid_amount)} · {s.paid_on} · Ref: {s.payment_ref}</span>}
+    <div style={{ marginBottom: 8, padding: "7px 12px", borderRadius: 9, background: "var(--ne-success-soft)", color: "var(--ne-success)", fontSize: 11, display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+      <b>Paid</b>
+      <span>{fmtMoney(s.paid_amount)} · {s.paid_on}{s.payment_ref ? ` · Ref: ${s.payment_ref}` : ""}</span>
       {s.note && <span style={{ color: "var(--ne-text)" }}>{s.note}</span>}
     </div>
   );
