@@ -8,13 +8,14 @@ import { buildCsvFromRows, downloadCsv } from "../utils/csvExport";
 
 const card = { background: "var(--ne-surface-2)", border: "1px solid var(--ne-border)", borderRadius: 14, padding: 18 };
 const input = { padding: "6px 8px", borderRadius: 8, border: "1px solid var(--ne-border)", background: "var(--ne-surface)", color: "var(--ne-text)", fontSize: 12.5, boxSizing: "border-box" };
+const changed = { borderColor: "var(--ne-warning)", background: "color-mix(in srgb, var(--ne-warning) 10%, var(--ne-surface))" };
 const cell = { ...input, padding: "3px 5px", borderRadius: 6, fontSize: 11.5, width: 74 };
 const btn = (primary, danger) => ({ background: primary ? "var(--ne-grad)" : "transparent", color: primary ? "#fff" : danger ? "var(--ne-danger)" : "var(--ne-text)", border: primary ? "none" : `1px solid ${danger ? "var(--ne-danger)" : "var(--ne-border)"}`, borderRadius: 9, padding: "7px 12px", fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" });
 const muted = { color: "var(--ne-muted)", fontSize: 12.5 };
 const th = { padding: "6px 6px", textAlign: "left", fontSize: 10.5, color: "var(--ne-muted)", textTransform: "uppercase", whiteSpace: "nowrap", borderBottom: "1px solid var(--ne-border)", position: "sticky", top: 0, background: "var(--ne-surface-2)" };
 const td = { padding: "4px 6px", fontSize: 12, whiteSpace: "nowrap", borderBottom: "1px solid var(--ne-border)" };
 const money = (n) => `Rs. ${(Number(n) || 0).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
-const STATUS = { draft: ["Draft (merchant ko abhi nahi dikhti)", "var(--ne-warning)"], verified: ["Verified", "var(--ne-accent)"], released: ["Payment released", "var(--ne-success)"] };
+const STATUS = { draft: ["Draft (merchant ko abhi nahi dikhti)", "var(--ne-warning)"], verified: ["Verified", "var(--ne-accent)"], released: ["Paid", "var(--ne-success)"] };
 const VERIFY = { ok: ["Match", "var(--ne-success)"], mismatch: ["Farq", "var(--ne-danger)"], missing: ["File mein nahi", "var(--ne-warning)"] };
 
 // the DEX cycles (Mon–Wed, Thu–Sun, PKT), same as the worker's getDexStatementPeriod()
@@ -154,7 +155,7 @@ function CourierFile({ period, onDone }) {
 }
 
 // ---------- one brand's statement controls ----------
-function BrandRow({ b, period, reload, setMsg }) {
+function BrandRow({ b, period, reload, setMsg, unsaved = 0 }) {
   const st = b.statement;
   const [open, setOpen] = useState(null); // "release" | "fuel"
   const [form, setForm] = useState({});
@@ -187,9 +188,9 @@ function BrandRow({ b, period, reload, setMsg }) {
             {!st && <button style={btn(true)} disabled={busy} title="Yeh rows save ho jayengi: phir aap edit, courier se check aur payment release kar sakte hain, aur merchant ko yahi statement dikhegi" onClick={() => call("generate", { period_start: period, store_id: b.store_id }, `${b.brand_name} ki statement ban gayi. Ab rows edit karein, courier file se check karein, phir Verified aur Payment release.`)}>Statement banayein</button>}
             {st && st.status !== "released" && <button style={btn(false)} disabled={busy} title="Is cycle ke naye NeX parcels add karein (purani rows aur edits wese hi rehti hain)" onClick={() => call("generate", { period_start: period, store_id: b.store_id }, "Naye parcels add ho gaye.")}>Naye parcels</button>}
             {st && st.status !== "released" && <button style={btn(false)} onClick={() => { setForm({ fuel_pct: st.fuel_pct ?? "", note: st.note || "" }); setOpen(open === "fuel" ? null : "fuel"); }}>Fuel % / note</button>}
-            {st?.status === "draft" && <button style={btn(true)} disabled={busy} onClick={() => (b.mismatched + b.missing === 0 || window.confirm(`${b.mismatched + b.missing} parcels courier se match nahi hue. Phir bhi Verified karein?`)) && call("status", { statement_id: st.id, action: "verify" }, "Verified.")}>Verified</button>}
-            {st?.status === "verified" && <button style={btn(true)} onClick={() => { setForm({ paid_amount: Math.round(t.payable * 100) / 100, paid_on: dayStr(new Date()), payment_ref: "" }); setOpen(open === "release" ? null : "release"); }}>Payment release</button>}
-            {st && st.status !== "draft" && <button style={btn(false, true)} disabled={busy} onClick={() => window.confirm(st.status === "released" ? "Payment release wapas lein? Statement dobara Draft ho jayegi (paise wapas nahi aate, sirf record)." : "Dobara Draft karein?") && call("status", { statement_id: st.id, action: "reopen" }, "Statement dobara Draft hai.")}>{st.status === "released" ? "Release wapas" : "Draft"}</button>}
+            {st?.status === "draft" && <button style={btn(true)} disabled={busy} onClick={() => (unsaved === 0 || window.confirm(`${b.brand_name} ki ${unsaved} rows badli hain lekin save nahi hui. Unke baghair Verified karein?`)) && (b.mismatched + b.missing === 0 || window.confirm(`${b.mismatched + b.missing} parcels courier se match nahi hue. Phir bhi Verified karein?`)) && call("status", { statement_id: st.id, action: "verify" }, "Verified.")}>Verified</button>}
+            {st?.status === "verified" && <button style={btn(true)} onClick={() => { setForm({ paid_amount: Math.round(t.payable * 100) / 100, paid_on: dayStr(new Date()), payment_ref: "" }); setOpen(open === "release" ? null : "release"); }}>Mark as paid</button>}
+            {st && st.status !== "draft" && <button style={btn(false, true)} disabled={busy} onClick={() => window.confirm(st.status === "released" ? "Payment release wapas lein? Statement dobara Draft ho jayegi (paise wapas nahi aate, sirf record)." : "Dobara Draft karein?") && call("status", { statement_id: st.id, action: "reopen" }, "Statement dobara Draft hai.")}>{st.status === "released" ? "Paid wapas" : "Draft"}</button>}
           </div>
         </td>
       </tr>
@@ -214,7 +215,7 @@ function BrandRow({ b, period, reload, setMsg }) {
             <label style={{ ...muted, display: "grid", gap: 3 }}>Amount<input style={{ ...input, width: 130 }} type="number" step="0.01" value={form.paid_amount} onChange={(e) => setForm({ ...form, paid_amount: e.target.value })} /></label>
             <label style={{ ...muted, display: "grid", gap: 3 }}>Tareekh<input style={input} type="date" value={form.paid_on} onChange={(e) => setForm({ ...form, paid_on: e.target.value })} /></label>
             <label style={{ ...muted, display: "grid", gap: 3, flex: 1, minWidth: 180 }}>Transaction ID / reference<input style={input} maxLength={120} value={form.payment_ref} onChange={(e) => setForm({ ...form, payment_ref: e.target.value })} /></label>
-            <button style={btn(true)} disabled={busy || !String(form.payment_ref).trim()} onClick={() => call("status", { statement_id: st.id, action: "release", payment_ref: form.payment_ref, paid_on: form.paid_on, paid_amount: Number(form.paid_amount) }, "Payment release record ho gayi.")}>Release record karein</button>
+            <button style={btn(true)} disabled={busy || !String(form.payment_ref).trim()} onClick={() => call("status", { statement_id: st.id, action: "release", payment_ref: form.payment_ref, paid_on: form.paid_on, paid_amount: Number(form.paid_amount) }, "Paid mark ho gaya. Merchant ko apni NeX Statement mein Paid aur reference dikhega.")}>Paid mark karein</button>
           </div>
         </td></tr>
       )}
@@ -224,37 +225,43 @@ function BrandRow({ b, period, reload, setMsg }) {
 
 // ---------- one editable row ----------
 const NUMS = [["weight_kg", "kg", 52], ["cod_amount", "COD", 78], ["shipping_fee", "Shipping", 64], ["fuel_pct", "Fuel %", 52], ["fuel_adjustment", "Fuel", 60], ["vat_pct", "VAT %", 50], ["vat", "VAT", 60], ["income_tax", "Inc. tax", 60], ["sales_tax", "Sales tax", 60]];
-function LineRow({ l, locked, onSaved, onDeleted, setMsg }) {
-  const save = async (field, value) => {
-    if (String(value) === String(l[field] ?? "")) return;
-    const d = await nexStApi("line-save", { line_id: l.id, fields: { [field]: value } });
-    if (d.error) { setMsg(d.error); return; }
-    onSaved(d.line);
-  };
-  const txt = (field, w) => <input key={`${l.id}-${field}-${l.edited_at || ""}`} style={{ ...cell, width: w }} disabled={locked} defaultValue={l[field] ?? ""} onBlur={(e) => save(field, e.target.value)} />;
+// one row: changes stay on the screen (yellow) until Save (this row) or Save selected / Save all
+function LineRow({ l, locked, draft, onEdit, onUndo, onSave, selected, onSelect, onDeleted, setMsg }) {
+  const dirty = draft && Object.keys(draft).length > 0;
+  const val = (f) => (draft && f in draft ? draft[f] : l[f] ?? "");
+  const set = (f, v) => onEdit(l.id, f, v);
+  const txt = (field, w) => <input style={{ ...cell, width: w, ...(draft && field in draft ? changed : {}) }} disabled={locked} value={val(field)} onChange={(e) => set(field, e.target.value)} />;
   const v = l.verify_state && VERIFY[l.verify_state];
   return (
-    <tr title={l.id ? undefined : "Andaza: is brand ki statement abhi bani nahi. Upar 'Statement banayein' dabayein phir edit ho sakega."} style={{ background: l.verify_state === "mismatch" ? "color-mix(in srgb, var(--ne-danger) 8%, transparent)" : undefined, opacity: l.id ? 1 : 0.7 }}>
+    <tr title={l.id ? undefined : "Andaza: is brand ki statement abhi bani nahi. Upar 'Statement banayein' dabayein phir edit ho sakega."} style={{ background: dirty ? "color-mix(in srgb, var(--ne-warning) 12%, transparent)" : l.verify_state === "mismatch" ? "color-mix(in srgb, var(--ne-danger) 8%, transparent)" : undefined, opacity: l.id ? 1 : 0.7 }}>
+      <td style={td}>{!locked && <input type="checkbox" checked={selected} onChange={(e) => onSelect(l.id, e.target.checked)} />}</td>
       <td style={td}>{txt("brand_name", 110)}</td>
       <td style={td}>{txt("order_no", 70)}</td>
       <td style={td}>{txt("tracking_no", 120)}</td>
       <td style={td}>
-        <select style={{ ...cell, width: 90 }} disabled={locked} value={l.status} onChange={(e) => save("status", e.target.value)}>
+        <select style={{ ...cell, width: 90, ...(draft && "status" in draft ? changed : {}) }} disabled={locked} value={val("status")} onChange={(e) => set("status", e.target.value)}>
           <option>Delivered</option><option>Returned</option>
         </select>
       </td>
       <td style={{ ...td, ...muted, fontSize: 11 }}>{l.status_at ? new Date(l.status_at).toLocaleDateString("en-PK", { day: "2-digit", month: "short" }) : "-"}</td>
       <td style={td}>{txt("city", 90)}</td>
       {NUMS.map(([f, , w]) => (
-        <td key={f} style={td}><input key={`${l.id}-${f}-${l.edited_at || ""}-${l[f]}`} style={{ ...cell, width: w }} type="number" min="0" step="0.01" disabled={locked} defaultValue={l[f] ?? 0} onBlur={(e) => save(f, e.target.value === "" ? 0 : Number(e.target.value))} /></td>
+        <td key={f} style={td}><input style={{ ...cell, width: w, ...(draft && f in draft ? changed : {}) }} type="number" min="0" step="0.01" disabled={locked} value={val(f)} onChange={(e) => set(f, e.target.value)} /></td>
       ))}
-      <td style={{ ...td, fontWeight: 700, color: Number(l.net_payable) >= 0 ? "var(--ne-success)" : "var(--ne-danger)" }}>{money(l.net_payable)}</td>
+      <td style={{ ...td, fontWeight: 700, color: Number(l.net_payable) >= 0 ? "var(--ne-success)" : "var(--ne-danger)" }}>{dirty ? <span style={muted} title="Save karne par dobara hisaab hoga">Save karein</span> : money(l.net_payable)}</td>
       <td style={td}>{l.billing_weight_kg != null ? `${Number(l.billing_weight_kg)} kg` : <span style={muted}>-</span>}</td>
-      <td style={td} title={l.courier_charges != null ? `Shipping ${l.courier_shipping ?? 0} · VAT ${l.courier_vat ?? 0} · Fuel ${l.courier_fuel ?? 0} · Other ${l.courier_other ?? 0}${l.expected_shipping != null ? ` · default rate ${l.expected_shipping}` : ""}` : ""}>{l.courier_charges != null ? money(l.courier_charges) : <span style={muted}>-</span>}</td>
+      <td style={td} title={l.expected_shipping != null ? `Default NeX rate is weight par: ${l.expected_shipping}` : ""}>{l.courier_shipping != null ? <>{money(l.courier_shipping)}{l.expected_shipping != null && Number(l.courier_shipping) > Number(l.expected_shipping) + 1 && <div style={{ color: "var(--ne-danger)", fontSize: 10.5 }}>default {money(l.expected_shipping)}</div>}</> : <span style={muted}>-</span>}</td>
+      <td style={td} title={l.courier_charges != null ? `Shipping ${l.courier_shipping ?? 0} · VAT ${l.courier_vat ?? 0} · Fuel ${l.courier_fuel ?? 0} · Other ${l.courier_other ?? 0}` : ""}>{l.courier_charges != null ? money(l.courier_charges) : <span style={muted}>-</span>}</td>
       <td style={{ ...td, fontWeight: 700, color: marginOf(l) >= 0 ? "var(--ne-success)" : "var(--ne-danger)" }}>{marginOf(l) != null ? money(marginOf(l)) : <span style={muted}>-</span>}</td>
       <td style={{ ...td, fontSize: 11 }} title={l.verify_note || ""}>{v ? <span style={{ color: v[1], fontWeight: 700 }}>{v[0]}</span> : <span style={muted}>-</span>}{l.verify_note && <div style={{ ...muted, fontSize: 10.5 }}>{l.verify_note}</div>}</td>
       <td style={td}>{txt("note", 130)}</td>
-      <td style={td}>{!locked && <button style={{ ...btn(false, true), padding: "3px 7px" }} title="Row hatayein" onClick={async () => { if (!window.confirm(`${l.order_no || l.tracking_no} is statement se hatayein?`)) return; const d = await nexStApi("line-delete", { line_id: l.id }); if (d.error) setMsg(d.error); else onDeleted(l.id); }}><Icon name="trash" size={12} /></button>}</td>
+      <td style={td}>
+        <div style={{ display: "flex", gap: 4 }}>
+          {dirty && <button style={{ ...btn(true), padding: "3px 9px" }} onClick={() => onSave([l.id])}>Save</button>}
+          {dirty && <button style={{ ...btn(false), padding: "3px 7px" }} title="Badlao wapas" onClick={() => onUndo(l.id)}>↺</button>}
+          {!locked && !dirty && <button style={{ ...btn(false, true), padding: "3px 7px" }} title="Row hatayein" onClick={async () => { if (!window.confirm(`${l.order_no || l.tracking_no} is statement se hatayein?`)) return; const d = await nexStApi("line-delete", { line_id: l.id }); if (d.error) setMsg(d.error); else onDeleted(l.id); }}><Icon name="trash" size={12} /></button>}
+        </div>
+      </td>
     </tr>
   );
 }
@@ -282,6 +289,33 @@ function PeriodCard({ cycle, current }) {
   const [q, setQ] = useState("");
   const [onlyIssues, setOnlyIssues] = useState(false);
   const [showFile, setShowFile] = useState(false);
+  const [drafts, setDrafts] = useState({}); // { lineId: { field: value } } not saved yet
+  const [picked, setPicked] = useState(() => new Set());
+  const [saving, setSaving] = useState(false);
+
+  const editLine = (id, f, v) => setDrafts((all) => {
+    const line = view.lines.find((x) => x.id === id);
+    const own = { ...(all[id] || {}) };
+    if (String(v) === String(line?.[f] ?? "")) delete own[f]; else own[f] = v;
+    const next = { ...all, [id]: own };
+    if (!Object.keys(own).length) delete next[id];
+    return next;
+  });
+  const undoLine = (id) => setDrafts((all) => { const next = { ...all }; delete next[id]; return next; });
+  const pickLine = (id, on) => setPicked((p) => { const n = new Set(p); if (on) n.add(id); else n.delete(id); return n; });
+  const NUM_FIELDS = new Set(NUMS.map((x) => x[0]));
+  const saveLines = async (ids) => {
+    const items = ids.filter((id) => drafts[id]).map((id) => ({ line_id: id, fields: Object.fromEntries(Object.entries(drafts[id]).map(([f, v]) => [f, NUM_FIELDS.has(f) ? (v === "" ? 0 : Number(v)) : v])) }));
+    if (!items.length) { setMsg("Chuni hui rows mein koi badlao nahi."); return; }
+    setSaving(true); setMsg("");
+    const d = await nexStApi("lines-save", { items });
+    setSaving(false);
+    if (d.error) { setMsg(d.error); return; }
+    for (const ln of d.lines || []) patchLine(ln);
+    setDrafts((all) => { const next = { ...all }; for (const ln of d.lines || []) delete next[ln.id]; return next; });
+    setPicked(new Set());
+    setMsg(`${(d.lines || []).length} rows save ho gayin${d.failed?.length ? `, ${d.failed.length} nahi hui: ${d.failed[0].error}` : ""}. Weight, COD ya % badla tha to charges merchant ke rate card se dobara bane.`);
+  };
 
   const load = useCallback(async () => {
     const d = await nexStApi("period", { period_start: period });
@@ -306,6 +340,7 @@ function PeriodCard({ cycle, current }) {
     (!onlyIssues || l.verify_state === "mismatch" || l.verify_state === "missing") &&
     (!q || [l.order_no, l.tracking_no, l.brand_name, l.city].some((v) => String(v || "").toLowerCase().includes(q.toLowerCase())))), [view, brand, q, onlyIssues]);
 
+  const editable = lines.filter((l) => l.id && statusOf[l.statement_id] !== "released");
   // a saved row comes back from the worker; the brand totals follow
   const patchLine = (saved) => setView((v) => {
     const all = v.lines.map((l) => (l.id === saved.id ? { ...l, ...saved } : l));
@@ -399,7 +434,7 @@ function PeriodCard({ cycle, current }) {
               <div style={{ overflowX: "auto" }}>
                 <table style={{ borderCollapse: "collapse", width: "100%" }}>
                   <thead><tr>{["Brand", "Parcels", "COD", "Shipping", "Fuel", "VAT + tax", "Payable", "Courier check", "Status", ""].map((h) => <th key={h} style={th}>{h}</th>)}</tr></thead>
-                  <tbody>{view.brands.map((b) => <BrandRow key={b.store_id} b={b} period={period} reload={load} setMsg={setMsg} />)}</tbody>
+                  <tbody>{view.brands.map((b) => <BrandRow key={b.store_id} b={b} period={period} reload={load} setMsg={setMsg} unsaved={b.statement ? view.lines.filter((l) => l.statement_id === b.statement.id && drafts[l.id]).length : 0} />)}</tbody>
                 </table>
               </div>
             </>
@@ -413,12 +448,23 @@ function PeriodCard({ cycle, current }) {
                 </select>
                 <input style={{ ...input, minWidth: 200 }} placeholder="Order, tracking, city dhoondein" value={q} onChange={(e) => setQ(e.target.value)} />
                 <label style={{ fontSize: 12.5, display: "flex", gap: 6, alignItems: "center" }}><input type="checkbox" checked={onlyIssues} onChange={(e) => setOnlyIssues(e.target.checked)} /> Sirf farq / file mein nahi</label>
-                <span style={muted}>{lines.length} rows · halki rows andaza hain (statement abhi bani nahi). Bani hui statement ki row mein likh kar bahar click karein, save ho jayega.</span>
+                <span style={muted}>{lines.length} rows · halki rows andaza hain (statement abhi bani nahi). Row badlein to woh peeli ho jati hai: us row ka Save dabayein, ya rows chun kar "Save selected".</span>
               </div>
+              {(Object.keys(drafts).length > 0 || picked.size > 0) && (
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", padding: "8px 10px", borderRadius: 10, background: "color-mix(in srgb, var(--ne-warning) 12%, var(--ne-surface))", border: "1px solid var(--ne-warning)" }}>
+                  <b style={{ fontSize: 12.5 }}>{Object.keys(drafts).length} rows badli hain (save nahi) · {picked.size} chuni hain</b>
+                  <button style={btn(true)} disabled={saving || !picked.size} onClick={() => saveLines([...picked])}>{saving ? "Save ho raha hai..." : `Save selected (${[...picked].filter((id) => drafts[id]).length})`}</button>
+                  <button style={btn(false)} disabled={saving || !Object.keys(drafts).length} onClick={() => saveLines(Object.keys(drafts))}>Save all ({Object.keys(drafts).length})</button>
+                  <button style={btn(false)} disabled={saving} onClick={() => { setDrafts({}); setPicked(new Set()); }}>Sab badlao wapas</button>
+                </div>
+              )}
               <div style={{ overflow: "auto", maxHeight: 560, border: "1px solid var(--ne-border)", borderRadius: 10 }}>
                 <table style={{ borderCollapse: "collapse", width: "100%" }}>
-                  <thead><tr>{["Brand", "Order", "Tracking", "Status", "Date", "City", ...NUMS.map((x) => x[1]), "Payable", "Billing kg", "DEX charge", "Farq", "Courier", "Note", ""].map((h, i) => <th key={i} style={th}>{h}</th>)}</tr></thead>
-                  <tbody>{lines.map((l) => <LineRow key={l.id || l.preview_key} l={l} locked={!l.id || statusOf[l.statement_id] === "released"} onSaved={patchLine} onDeleted={dropLine} setMsg={setMsg} />)}</tbody>
+                  <thead><tr>
+                    <th style={th}><input type="checkbox" title="Sab chunein" checked={editable.length > 0 && editable.every((l) => picked.has(l.id))} onChange={(e) => setPicked(e.target.checked ? new Set(editable.map((l) => l.id)) : new Set())} /></th>
+                    {["Brand", "Order", "Tracking", "Status", "Date", "City", ...NUMS.map((x) => x[1]), "Payable", "Billing kg", "DEX shipping", "DEX charge", "Farq", "Courier", "Note", ""].map((h, i) => <th key={i} style={th}>{h}</th>)}
+                  </tr></thead>
+                  <tbody>{lines.map((l) => <LineRow key={l.id || l.preview_key} l={l} locked={!l.id || statusOf[l.statement_id] === "released"} draft={l.id ? drafts[l.id] : null} onEdit={editLine} onUndo={undoLine} onSave={saveLines} selected={picked.has(l.id)} onSelect={pickLine} onDeleted={dropLine} setMsg={setMsg} />)}</tbody>
                 </table>
               </div>
             </>
@@ -452,7 +498,7 @@ export default function NexStatementsAdmin() {
       <div style={{ ...card, padding: 14 }}>
         <b>NeX statements</b>
         <div style={muted}>Har DEX cycle (Mon–Wed, Thu–Sun) mein sab NeX brands ki statement, bilkul merchant wali statement ki tarah. "See More" mein har brand aur har row. Jo row aap badlenge, merchant ki NeX Statement mein wahi dikhegi.</div>
-        <div style={{ ...muted, fontSize: 11.5, marginTop: 4 }}>Tareeqa: <b>1.</b> Statement banayein (jab tak nahi banti, numbers rate card ka andaza hain) · <b>2.</b> Ghalat row edit karein · <b>3.</b> Courier file se check · <b>4.</b> Verified (merchant ko statement isi waqt dikhti hai, billing weight ke saath) · <b>5.</b> Payment bhej kar Payment release.</div>
+        <div style={{ ...muted, fontSize: 11.5, marginTop: 4 }}>Tareeqa: <b>1.</b> Statement banayein (jab tak nahi banti, numbers rate card ka andaza hain) · <b>2.</b> Ghalat row edit karein · <b>3.</b> Courier file se check · <b>4.</b> Verified (merchant ko statement isi waqt dikhti hai, billing weight ke saath) · <b>5.</b> Payment bhej kar Mark as paid.</div>
       </div>
       {first === undefined && <div style={card}>Load ho raha hai...</div>}
       {shown.map((c) => <PeriodCard key={c.from} cycle={c} current={c.from === cycles[0]?.from} />)}
