@@ -29,12 +29,6 @@ function cycleOf(date) {
   const end = new Date(start.getTime() + len * 86400000);
   return { from: dayStr(start), to: dayStr(new Date(end.getTime() - 1)), start };
 }
-function recentCycles(count = 40) {
-  const out = [];
-  let c = cycleOf(new Date());
-  for (let i = 0; i < count; i++) { out.push(c); c = cycleOf(new Date(c.start.getTime() - 1)); }
-  return out;
-}
 const showDay = (s) => new Date(`${s}T12:00:00Z`).toLocaleDateString("en-PK", { day: "2-digit", month: "short", year: "numeric" });
 
 // ---------- courier file (DEX export / payment sheet, .xlsx or .csv) ----------
@@ -244,11 +238,24 @@ function LineRow({ l, locked, onSaved, onDeleted, setMsg }) {
   );
 }
 
-export default function NexStatementsAdmin() {
-  const cycles = useMemo(() => recentCycles(), []);
-  const [period, setPeriod] = useState(cycles[1]?.from || cycles[0].from); // the last finished cycle
+// one DEX cycle as a card, like the merchant's statement: the overview always, "See More" for brands and rows
+function Line({ label, value, minus }) {
+  return (
+    <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, marginBottom: 5 }}>
+      <span style={{ color: "var(--ne-muted-2)" }}>{label}</span>
+      <span style={{ color: minus ? "var(--ne-danger)" : "var(--ne-text)", fontWeight: minus ? 400 : 600 }}>{minus ? `-${money(value)}` : money(value)}</span>
+    </div>
+  );
+}
+const block = { background: "var(--ne-surface)", borderRadius: 10, padding: "12px 14px" };
+const blockTitle = { fontSize: 10.5, color: "var(--ne-muted)", textTransform: "uppercase", letterSpacing: ".3px", marginBottom: 8, fontWeight: 700 };
+
+function PeriodCard({ cycle, current }) {
+  const period = cycle.from;
   const [view, setView] = useState(null);
+  const [error, setError] = useState("");
   const [msg, setMsg] = useState("");
+  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [brand, setBrand] = useState("");
   const [q, setQ] = useState("");
@@ -257,12 +264,13 @@ export default function NexStatementsAdmin() {
 
   const load = useCallback(async () => {
     const d = await nexStApi("period", { period_start: period });
-    if (d.error) { setMsg(d.error); setView(null); return; }
-    setView(d);
+    if (d.error) { setError(d.error); return; }
+    setError(""); setView(d);
   }, [period]);
   useEffect(() => { load(); }, [load]);
 
   const generateAll = async () => {
+    if (!window.confirm(`${showDay(cycle.from)} – ${showDay(cycle.to)}: sab brands ki statement banayein? Rows save hongi aur merchant ko yahi statement dikhegi.`)) return;
     setBusy(true); setMsg("");
     const d = await nexStApi("generate", { period_start: period });
     setBusy(false);
@@ -287,50 +295,83 @@ export default function NexStatementsAdmin() {
     return { ...v, lines: all, brands: v.brands.map((b) => (b.statement ? { ...b, totals: totalsOf(all.filter((l) => l.statement_id === b.statement.id)) } : b)) };
   });
 
-  const exportCsv = () => {
-    const head = ["Brand", "Order No.", "Tracking No.", "Status", "Date", "City", "Province", "Weight kg", "COD", "Shipping", "Fuel %", "Fuel", "VAT %", "VAT", "Income tax", "Sales tax", "Net payable", "Courier status", "Courier COD", "Check", "Check note", "Note"];
-    const rows = lines.map((l) => [l.brand_name, l.order_no, l.tracking_no, l.status, l.status_at ? dayStr(new Date(l.status_at)) : "", l.city, l.province, l.weight_kg, l.cod_amount, l.shipping_fee, l.fuel_pct, l.fuel_adjustment, l.vat_pct, l.vat, l.income_tax, l.sales_tax, l.net_payable, l.courier_status, l.courier_cod, l.verify_state, l.verify_note, l.note]);
-    downloadCsv(`NeX-statement-${view.period.from}-to-${view.period.to}.csv`, buildCsvFromRows(head, rows));
+  const exportCsv = (e) => {
+    e?.stopPropagation();
+    const head = ["Brand", "Order No.", "Tracking No.", "Status", "Date", "City", "Province", "Weight kg", "COD", "Shipping", "Fuel %", "Fuel", "VAT %", "VAT", "Income tax", "Sales tax", "Net payable", "Courier status", "Courier COD", "Check", "Check note", "Note", "Saved"];
+    const rows = (view?.lines || []).map((l) => [l.brand_name, l.order_no, l.tracking_no, l.status, l.status_at ? dayStr(new Date(l.status_at)) : "", l.city, l.province, l.weight_kg, l.cod_amount, l.shipping_fee, l.fuel_pct, l.fuel_adjustment, l.vat_pct, l.vat, l.income_tax, l.sales_tax, l.net_payable, l.courier_status, l.courier_cod, l.verify_state, l.verify_note, l.note, l.id ? "yes" : "andaza"]);
+    downloadCsv(`NeX-statement-${cycle.from}-to-${cycle.to}.csv`, buildCsvFromRows(head, rows));
   };
 
-  const shown = view && view.period?.from === period ? view : null;
-  const grand = shown ? totalsOf(shown.lines) : null;
+  const t = view ? totalsOf(view.lines) : null;
+  const saved = (view?.brands || []).filter((b) => b.statement);
+  const released = saved.filter((b) => b.statement.status === "released").length;
+  const days = Math.round((Date.parse(`${cycle.to}T00:00:00Z`) - Date.parse(`${cycle.from}T00:00:00Z`)) / 86400000) + 1;
   return (
-    <div style={{ ...card, display: "grid", gap: 12 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
-        <div><b>NeX statements</b><div style={muted}>Har DEX cycle (Mon–Wed, Thu–Sun) ki har brand ki statement. Jo row yahan badlein ge, merchant ki NeX Statement mein wahi dikhegi.</div>
-          <div style={{ ...muted, fontSize: 11.5, marginTop: 4 }}>Tareeqa: <b>1.</b> Statement banayein (rows save hoti hain; is se pehle jo numbers dikhte hain woh sirf rate card ka andaza hain) · <b>2.</b> Koi row ghalat ho to edit karein · <b>3.</b> Courier file se check · <b>4.</b> Verified · <b>5.</b> Payment bhej kar Payment release.</div></div>
-        <select style={input} value={period} onChange={(e) => setPeriod(e.target.value)}>
-          {cycles.map((c, i) => <option key={c.from} value={c.from}>{showDay(c.from)} – {showDay(c.to)}{i === 0 ? " (chal raha)" : ""}</option>)}
-        </select>
-      </div>
-      {msg && <div role="status" style={{ fontSize: 13, padding: "8px 10px", border: "1px solid var(--ne-border)", borderRadius: 9, background: "var(--ne-surface)" }}>{msg}</div>}
-      {!shown && !msg && <div style={muted}>Load ho raha hai...</div>}
-      {shown && (
-        <>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <button style={btn(true)} disabled={busy} onClick={generateAll}><Icon name="refresh" size={13} /> {busy ? "Ban rahi hai..." : "Sab brands ki statement banayein / naye parcels"}</button>
-            <button style={btn(false)} onClick={() => setShowFile(!showFile)}><Icon name="upload" size={13} /> Courier file se check</button>
-            {view.lines.length > 0 && <button style={btn(false)} onClick={exportCsv}><Icon name="download" size={13} /> Excel (CSV)</button>}
+    <div style={{ ...card, padding: 0, overflow: "hidden" }}>
+      <div onClick={() => setOpen(!open)} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "14px 18px", cursor: "pointer", flexWrap: "wrap" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+          <Icon name="calculator" size={15} style={{ color: "var(--ne-accent)" }} />
+          <div>
+            <div style={{ fontSize: 13, fontWeight: 700 }}>{showDay(cycle.from)} — {showDay(cycle.to)}{current && <span style={{ ...muted, fontWeight: 400 }}> (chal raha)</span>}</div>
+            <div style={{ fontSize: 10.5, color: "var(--ne-muted-2)" }}>Days: {days}</div>
           </div>
-          {showFile && <CourierFile period={period} onDone={(v) => setView(v)} />}
-
-          {view.brands.length === 0 ? <p style={{ ...muted, margin: 0 }}>Is cycle mein koi NeX parcel deliver ya return nahi hua.</p> : (
-            <div style={{ overflowX: "auto" }}>
-              <table style={{ borderCollapse: "collapse", width: "100%" }}>
-                <thead><tr>{["Brand", "Parcels", "COD", "Shipping", "Fuel", "VAT + tax", "Payable", "Courier check", "Status", ""].map((h) => <th key={h} style={th}>{h}</th>)}</tr></thead>
-                <tbody>
-                  {view.brands.map((b) => <BrandRow key={b.store_id} b={b} period={period} reload={load} setMsg={setMsg} />)}
-                  {grand && view.lines.length > 0 && (
-                    <tr style={{ fontWeight: 700 }}>
-                      <td style={td}>Total</td><td style={td}>{grand.count}</td><td style={td}>{money(grand.cod)}</td><td style={td}>{money(grand.shipping)}</td><td style={td}>{money(grand.fuel)}</td><td style={td}>{money(grand.vat + grand.income_tax + grand.sales_tax)}</td><td style={td}>{money(grand.payable)}</td><td style={td} colSpan={3} />
-                    </tr>
-                  )}
-                </tbody>
-              </table>
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          {t && <div style={{ fontSize: 13, fontWeight: 700, color: t.payable >= 0 ? "var(--ne-success)" : "var(--ne-danger)" }}>{money(t.payable)}</div>}
+          {t && t.count > 0 && <button onClick={exportCsv} title="Is cycle ki rows (CSV)" style={{ ...btn(false), padding: "5px 8px" }}><Icon name="download" size={13} /></button>}
+          <button style={{ ...btn(false), padding: "5px 10px", fontSize: 11 }}>{open ? "See Less" : "See More"}</button>
+        </div>
+      </div>
+      {!view && !error && <div style={{ ...muted, padding: "0 18px 14px" }}>Load ho raha hai...</div>}
+      {error && <div style={{ padding: "0 18px 14px", color: "var(--ne-danger)", fontSize: 12 }}>{error} <button style={btn(false)} onClick={load}>Dobara</button></div>}
+      {view && (
+        <div style={{ padding: "0 18px 14px" }}>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", fontSize: 10.5, color: "var(--ne-muted-2)", marginBottom: 8 }}>
+            <span>Total Orders: <b style={{ color: "var(--ne-text)" }}>{t.count}</b></span>
+            <span>Delivered: <b style={{ color: "var(--ne-text)" }}>{t.delivered}</b></span>
+            <span>Returned: <b style={{ color: "var(--ne-text)" }}>{t.returned}</b></span>
+            <span>Brands: <b style={{ color: "var(--ne-text)" }}>{view.brands.length}</b></span>
+            <span>Saved: <b style={{ color: saved.length < view.brands.length ? "var(--ne-warning)" : "var(--ne-text)" }}>{saved.length}/{view.brands.length}</b></span>
+            {released > 0 && <span>Payment released: <b style={{ color: "var(--ne-success)" }}>{released}</b></span>}
+          </div>
+          {t.count === 0 ? <div style={muted}>Is cycle mein koi NeX parcel deliver ya return nahi hua.</div> : (
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(260px,1fr))", gap: 14 }}>
+              <div style={block}>
+                <div style={blockTitle}>COD / other charges</div>
+                <Line label="Total COD Amount" value={t.cod} />
+                <Line label="Income Tax" value={t.income_tax} minus />
+                <Line label="Sales Tax" value={t.sales_tax} minus />
+              </div>
+              <div style={block}>
+                <div style={blockTitle}>Shipping fees</div>
+                <Line label="Total Shipping Fee" value={t.shipping} minus />
+                <Line label="Fuel adjustment" value={t.fuel} minus />
+                <Line label="VAT" value={t.vat} minus />
+              </div>
             </div>
           )}
+        </div>
+      )}
 
+      {open && view && (
+        <div style={{ borderTop: "1px solid var(--ne-border)", padding: "14px 18px", display: "grid", gap: 12 }}>
+          {msg && <div role="status" style={{ fontSize: 13, padding: "8px 10px", border: "1px solid var(--ne-border)", borderRadius: 9, background: "var(--ne-surface)" }}>{msg}</div>}
+          {view.brands.length > 0 && (
+            <>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                {saved.length < view.brands.length && <button style={btn(true)} disabled={busy} onClick={generateAll}><Icon name="refresh" size={13} /> {busy ? "Ban rahi hai..." : "Sab brands ki statement banayein"}</button>}
+                {saved.length > 0 && <button style={btn(false)} disabled={busy} onClick={generateAll}>Naye parcels add karein</button>}
+                <button style={btn(false)} onClick={() => setShowFile(!showFile)}><Icon name="upload" size={13} /> Courier file se check</button>
+              </div>
+              {showFile && <CourierFile period={period} onDone={(v) => setView(v)} />}
+              <div style={{ overflowX: "auto" }}>
+                <table style={{ borderCollapse: "collapse", width: "100%" }}>
+                  <thead><tr>{["Brand", "Parcels", "COD", "Shipping", "Fuel", "VAT + tax", "Payable", "Courier check", "Status", ""].map((h) => <th key={h} style={th}>{h}</th>)}</tr></thead>
+                  <tbody>{view.brands.map((b) => <BrandRow key={b.store_id} b={b} period={period} reload={load} setMsg={setMsg} />)}</tbody>
+                </table>
+              </div>
+            </>
+          )}
           {view.lines.length > 0 && (
             <>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
@@ -340,19 +381,55 @@ export default function NexStatementsAdmin() {
                 </select>
                 <input style={{ ...input, minWidth: 200 }} placeholder="Order, tracking, city dhoondein" value={q} onChange={(e) => setQ(e.target.value)} />
                 <label style={{ fontSize: 12.5, display: "flex", gap: 6, alignItems: "center" }}><input type="checkbox" checked={onlyIssues} onChange={(e) => setOnlyIssues(e.target.checked)} /> Sirf farq / file mein nahi</label>
-                <span style={muted}>{lines.length} rows · kisi bhi khane mein likh kar bahar click karein, save ho jayega. COD, shipping, status ya % badlein to fuel, VAT aur tax khud dobara hisaab hote hain.</span>
+                <span style={muted}>{lines.length} rows · halki rows andaza hain (statement abhi bani nahi). Bani hui statement ki row mein likh kar bahar click karein, save ho jayega.</span>
               </div>
               <div style={{ overflow: "auto", maxHeight: 560, border: "1px solid var(--ne-border)", borderRadius: 10 }}>
                 <table style={{ borderCollapse: "collapse", width: "100%" }}>
                   <thead><tr>{["Brand", "Order", "Tracking", "Status", "Date", "City", ...NUMS.map((x) => x[1]), "Payable", "Courier", "Note", ""].map((h, i) => <th key={i} style={th}>{h}</th>)}</tr></thead>
-                  <tbody>
-                    {lines.map((l) => <LineRow key={l.id || l.preview_key} l={l} locked={!l.id || statusOf[l.statement_id] === "released"} onSaved={patchLine} onDeleted={dropLine} setMsg={setMsg} />)}
-                  </tbody>
+                  <tbody>{lines.map((l) => <LineRow key={l.id || l.preview_key} l={l} locked={!l.id || statusOf[l.statement_id] === "released"} onSaved={patchLine} onDeleted={dropLine} setMsg={setMsg} />)}</tbody>
                 </table>
               </div>
             </>
           )}
-        </>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const PER_PAGE = 10;
+export default function NexStatementsAdmin() {
+  const [first, setFirst] = useState(undefined); // first PKT day with a NeX parcel, null = none yet
+  const [page, setPage] = useState(1);
+  useEffect(() => {
+    let off = false;
+    nexStApi("list", {}).then((d) => { if (!off) setFirst(d.first_day || null); });
+    return () => { off = true; };
+  }, []);
+  const cycles = useMemo(() => {
+    if (first === undefined) return [];
+    const out = [];
+    let c = cycleOf(new Date());
+    while (out.length < 520) { out.push(c); if (!first || c.from <= first) break; c = cycleOf(new Date(c.start.getTime() - 1)); }
+    return out;
+  }, [first]);
+  const pages = Math.max(1, Math.ceil(cycles.length / PER_PAGE));
+  const shown = cycles.slice((page - 1) * PER_PAGE, page * PER_PAGE);
+  return (
+    <div style={{ display: "grid", gap: 10 }}>
+      <div style={{ ...card, padding: 14 }}>
+        <b>NeX statements</b>
+        <div style={muted}>Har DEX cycle (Mon–Wed, Thu–Sun) mein sab NeX brands ki statement, bilkul merchant wali statement ki tarah. "See More" mein har brand aur har row. Jo row aap badlenge, merchant ki NeX Statement mein wahi dikhegi.</div>
+        <div style={{ ...muted, fontSize: 11.5, marginTop: 4 }}>Tareeqa: <b>1.</b> Statement banayein (jab tak nahi banti, numbers rate card ka andaza hain) · <b>2.</b> Ghalat row edit karein · <b>3.</b> Courier file se check · <b>4.</b> Verified · <b>5.</b> Payment bhej kar Payment release.</div>
+      </div>
+      {first === undefined && <div style={card}>Load ho raha hai...</div>}
+      {shown.map((c) => <PeriodCard key={c.from} cycle={c} current={c.from === cycles[0]?.from} />)}
+      {pages > 1 && (
+        <div style={{ display: "flex", gap: 6, justifyContent: "center", alignItems: "center" }}>
+          <button style={btn(false)} disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous</button>
+          <span style={muted}>Page {page} / {pages}</span>
+          <button style={btn(false)} disabled={page >= pages} onClick={() => setPage(page + 1)}>Next</button>
+        </div>
       )}
     </div>
   );
