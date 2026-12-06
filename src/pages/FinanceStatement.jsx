@@ -81,13 +81,6 @@ const iconBtnStyle = {
   padding: "5px 7px", display: "inline-flex", alignItems: "center", justifyContent: "center",
 };
 
-// fuel % of a row: as saved by eNeezam (NeX statement) or worked out from the fuel and the shipping fee
-const fuelPctOf = (li) => {
-  if (li.fuel_pct != null) return Math.round(Number(li.fuel_pct) * 100) / 100;
-  const ship = Number(li.shipping_fee) || 0;
-  return ship > 0 && li.fuel_adjustment != null ? Math.round(((Number(li.fuel_adjustment) || 0) / ship) * 10000) / 100 : null;
-};
-
 // NeX: eNeezam has saved this cycle's statement (Master Dashboard > NeX > Statements); its state and the payment
 function NexStatementBadge({ s }) {
   const map = {
@@ -294,7 +287,7 @@ function StatementRow({ period, t, cfUrl, storeId, ordersStore, courier }) {
                       <td style={{ padding: "5px 8px", color: "var(--ne-muted)", whiteSpace: "nowrap" }}>{li.skipped || !li.weight_kg ? "—" : `${li.weight_kg} kg`}</td>
                       <td style={{ padding: "5px 8px", color: "var(--ne-text)" }}>{li.skipped ? "—" : fmtMoney(li.cod_amount)}</td>
                       <td style={{ padding: "5px 8px", color: "var(--ne-text)" }}>{li.skipped ? "—" : fmtMoney(li.shipping_fee)}</td>
-                      <td style={{ padding: "5px 8px", color: "var(--ne-text)", whiteSpace: "nowrap" }}>{li.skipped ? "—" : <>{fmtMoney(li.fuel_adjustment || 0)}{fuelPctOf(li) != null && <span style={{ color: "var(--ne-muted-2)", fontSize: 9.5 }}> ({fuelPctOf(li)}%)</span>}</>}</td>
+                      <td style={{ padding: "5px 8px", color: "var(--ne-text)", whiteSpace: "nowrap" }}>{li.skipped ? "—" : fmtMoney(li.fuel_adjustment || 0)}</td>
                       <td style={{ padding: "5px 8px", color: "var(--ne-text)" }}>{li.skipped ? "—" : fmtMoney(li.vat)}</td>
                       <td style={{ padding: "5px 8px", color: "var(--ne-text)" }}>{li.skipped ? "—" : fmtMoney(li.income_tax)}</td>
                       <td style={{ padding: "5px 8px", color: "var(--ne-text)" }}>{li.skipped ? "—" : fmtMoney(li.sales_tax)}</td>
@@ -477,7 +470,7 @@ function PackageOverviewTab({ storeId, cfUrl, ordersStore, t, courier }) {
                     <td style={{ padding: "6px 10px", color: "var(--ne-muted)", whiteSpace: "nowrap" }}>{o.weight_kg ? `${o.weight_kg} kg` : "—"}</td>
                     <td style={{ padding: "6px 10px", color: "var(--ne-text)", whiteSpace: "nowrap" }}>{fmtMoney(o.cod_amount)}</td>
                     <td style={{ padding: "6px 10px", color: "var(--ne-text)", whiteSpace: "nowrap" }}>{fmtMoney(o.shipping_fee)}</td>
-                    <td style={{ padding: "6px 10px", color: "var(--ne-text)", whiteSpace: "nowrap" }}>{fmtMoney(o.fuel_adjustment || 0)}{fuelPctOf(o) != null && <span style={{ color: "var(--ne-muted-2)", fontSize: 10 }}> ({fuelPctOf(o)}%)</span>}</td>
+                    <td style={{ padding: "6px 10px", color: "var(--ne-text)", whiteSpace: "nowrap" }}>{fmtMoney(o.fuel_adjustment || 0)}</td>
                     <td style={{ padding: "6px 10px", color: "var(--ne-text)", whiteSpace: "nowrap" }}>{fmtMoney(o.vat)}</td>
                     <td style={{ padding: "6px 10px", color: "var(--ne-text)", whiteSpace: "nowrap" }}>{fmtMoney(o.income_tax)}</td>
                     <td style={{ padding: "6px 10px", color: "var(--ne-text)", whiteSpace: "nowrap" }}>{fmtMoney(o.sales_tax)}</td>
