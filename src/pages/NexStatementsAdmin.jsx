@@ -411,7 +411,7 @@ function PeriodCard({ cycle, current }) {
                   <span>DEX fuel adjustment</span>
                   <span style={{ color: "var(--ne-danger)" }}>-{money(fuel.amount ?? t.dex_fuel)}</span>
                 </div>
-                <div style={{ ...muted, fontSize: 11 }}>{fuel.from === "payment" ? <>File payable − DEX se aayi = <b>{fuel.pct.toFixed(2)}%</b> shipping par, har parcel par laga</> : <>DEX ki payment likhne tak {DEFAULT_DEX_FUEL}% shipping par (andaza)</>}</div>
+                <div style={{ ...muted, fontSize: 11 }}>{fuel.from === "payment" ? <>File payable − DEX se aayi = <b>{fuel.pct.toFixed(2)}%</b> shipping par. Yahi % is cycle ki har statement ke har parcel ke fuel mein laga (Paid statements ke ilawa).</> : <>DEX ki payment likhne tak {DEFAULT_DEX_FUEL}% shipping par (andaza)</>}</div>
               </div>
               <div style={block}>
                 <div style={blockTitle}>Merchants ka hisaab</div>
@@ -503,6 +503,7 @@ function DexPayoutBlock({ t, period, payment, onSaved }) {
     setBusy(false);
     if (d.error) { setErr(d.error); return; }
     setEdit(false); onSaved();
+    window.alert(d.fuel_pct != null ? `Save ho gaya. Fuel ${d.fuel_pct.toFixed(2)}% is cycle ki ${d.statements} statements ke ${d.rows} parcels par lag gaya${d.skipped_paid ? ` (${d.skipped_paid} Paid statements nahi chheri)` : ""}.` : `Save ho gaya. ${d.note || ""}`);
   };
   return (
     <div style={block}>
