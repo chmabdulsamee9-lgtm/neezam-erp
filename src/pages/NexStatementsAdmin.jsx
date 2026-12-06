@@ -14,7 +14,7 @@ const muted = { color: "var(--ne-muted)", fontSize: 12.5 };
 const th = { padding: "6px 6px", textAlign: "left", fontSize: 10.5, color: "var(--ne-muted)", textTransform: "uppercase", whiteSpace: "nowrap", borderBottom: "1px solid var(--ne-border)", position: "sticky", top: 0, background: "var(--ne-surface-2)" };
 const td = { padding: "4px 6px", fontSize: 12, whiteSpace: "nowrap", borderBottom: "1px solid var(--ne-border)" };
 const money = (n) => `Rs. ${(Number(n) || 0).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
-const STATUS = { draft: ["Draft", "var(--ne-warning)"], verified: ["Verified", "var(--ne-accent)"], released: ["Payment released", "var(--ne-success)"] };
+const STATUS = { draft: ["Draft (merchant ko abhi nahi dikhti)", "var(--ne-warning)"], verified: ["Verified", "var(--ne-accent)"], released: ["Payment released", "var(--ne-success)"] };
 const VERIFY = { ok: ["Match", "var(--ne-success)"], mismatch: ["Farq", "var(--ne-danger)"], missing: ["File mein nahi", "var(--ne-warning)"] };
 
 // the DEX cycles (Mon–Wed, Thu–Sun, PKT), same as the worker's getDexStatementPeriod()
@@ -76,7 +76,7 @@ const num = (v) => { const x = Number(String(v ?? "").replace(/[^0-9.-]/g, ""));
 
 function CourierFile({ period, onDone }) {
   const [sheet, setSheet] = useState(null);
-  const [cols, setCols] = useState({ tracking: -1, status: -1, cod: -1, charges: -1 });
+  const [cols, setCols] = useState({ tracking: -1, status: -1, cod: -1, weight: -1, shipping: -1, vat: -1, fuel: -1, payable: -1, charges: -1 });
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const pick = async (file) => {
@@ -86,27 +86,43 @@ function CourierFile({ period, onDone }) {
       const s = await readSheet(file);
       if (!s.rows.length) { setMsg("File mein koi row nahi mili."); return; }
       setSheet({ ...s, name: file.name });
+      // DEX statement file: Tracking No., Final Status, COD Amount, Billing Weight, Shipping Fee, ShippingFee VAT,
+      // Fuel Surcharge, Return Shipping Fee / Failed Delivery Fee / COD Surcharge Fee, Payable Amount
+      const st = guess(s.headers, /final status$/) >= 0 ? guess(s.headers, /final status$/) : guess(s.headers, /status/, /time|date|oms|reason/);
       setCols({
-        tracking: guess(s.headers, /tracking|consignment|\bcn\b/),
-        status: guess(s.headers, /status/, /time|date|oms|reason/) >= 0 ? guess(s.headers, /status/, /time|date|oms|reason/) : guess(s.headers, /status/),
-        cod: guess(s.headers, /cod|collect/, /charge|fee/),
-        charges: guess(s.headers, /total.*(charge|fee)|(charge|fee).*total|net.*charge/),
+        tracking: guess(s.headers, /^tracking|tracking no|consignment|\bcn\b/, /original/),
+        status: st >= 0 ? st : guess(s.headers, /status/),
+        cod: guess(s.headers, /cod amount|^cod$|collect/, /surcharge|charge|fee/),
+        weight: guess(s.headers, /billing weight/) >= 0 ? guess(s.headers, /billing weight/) : guess(s.headers, /weight/),
+        shipping: guess(s.headers, /shipping fee/, /paid|return|vat/),
+        vat: guess(s.headers, /vat/),
+        fuel: guess(s.headers, /fuel/),
+        payable: guess(s.headers, /payable/),
+        charges: -1,
       });
     } catch (e) { setMsg(`File parhi nahi ja saki: ${e.message}`); }
   };
   const run = async () => {
     if (cols.tracking < 0) { setMsg("Tracking number wala column chunein."); return; }
-    const rows = sheet.rows.map((r) => ({
-      tracking: r[cols.tracking] || "",
-      status: cols.status >= 0 ? r[cols.status] || "" : "",
-      cod: cols.cod >= 0 ? num(r[cols.cod]) : null,
-      charges: cols.charges >= 0 ? num(r[cols.charges]) : null,
-    })).filter((r) => r.tracking);
+    // return, failed-delivery and COD surcharge fees count as DEX's other charges
+    const otherCols = sheet.headers.map((h, i) => (/return shipping|failed delivery|cod surcharge/i.test(h || "") ? i : -1)).filter((i) => i >= 0);
+    const at = (r, k) => (cols[k] >= 0 ? num(r[cols[k]]) : null);
+    const rows = sheet.rows.map((r) => {
+      const others = otherCols.map((i) => num(r[i])).filter((x) => x !== null);
+      return {
+        tracking: String(r[cols.tracking] || "").trim(),
+        status: cols.status >= 0 ? r[cols.status] || "" : "",
+        cod: at(r, "cod"), weight: cols.weight >= 0 ? r[cols.weight] || "" : "",
+        shipping: at(r, "shipping"), vat: at(r, "vat"), fuel: at(r, "fuel"), payable: at(r, "payable"),
+        other: others.length ? others.reduce((a, b) => a + Math.abs(b), 0) : null,
+        charges: at(r, "charges"),
+      };
+    }).filter((r) => /\d/.test(r.tracking));
     setBusy(true); setMsg("");
     const d = await nexStApi("verify", { period_start: period, rows });
     setBusy(false);
     if (d.error) { setMsg(d.error); return; }
-    setMsg(`Check ho gaya: ${d.matched} match, ${d.mismatch} mein farq, ${d.missing} courier file mein nahi.${d.not_in_statement_count ? ` File ke ${d.not_in_statement_count} parcel is statement mein nahi (doosre cycle ya NeX ke nahi).` : ""}`);
+    setMsg(`Check ho gaya (${rows.length} parcels file mein): ${d.matched} match, ${d.mismatch} mein farq, ${d.missing} courier file mein nahi.${d.not_in_statement_count ? ` File ke ${d.not_in_statement_count} parcel is statement mein nahi (doosre cycle ya NeX ke nahi).` : ""}`);
     onDone(d.view);
   };
   const sel = (k, label) => (
@@ -120,13 +136,14 @@ function CourierFile({ period, onDone }) {
   return (
     <div style={{ border: "1px dashed var(--ne-border)", borderRadius: 10, padding: 12, display: "grid", gap: 8 }}>
       <b style={{ fontSize: 13 }}>Courier se check</b>
-      <span style={muted}>DEX portal se is cycle ki file (Excel ya CSV) yahan daalein. Har parcel tracking number se milaya jayega: status aur COD ka farq laal mein dikhega.</span>
+      <span style={muted}>DEX ki is cycle ki statement file (Export Orders, Excel ya CSV) daalein. Har parcel tracking number se milega: status, COD aur DEX ka rate (default NeX rate card se) check hoga, billing weight (kg) aur DEX ke charges save honge taake farq nazar aaye. Income aur sales tax hum khud lagate hain.</span>
       <input type="file" accept=".xlsx,.csv" onChange={(e) => pick(e.target.files?.[0])} />
       {sheet && (
         <>
           <span style={muted}>{sheet.name}: {sheet.rows.length} rows. Columns theek hain to Check karein.</span>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(160px,1fr))", gap: 8 }}>
-            {sel("tracking", "Tracking number")}{sel("status", "Status")}{sel("cod", "COD amount")}{sel("charges", "Courier charges (agar hon)")}
+            {sel("tracking", "Tracking number")}{sel("status", "Status")}{sel("cod", "COD amount")}{sel("weight", "Billing weight")}
+            {sel("shipping", "Shipping fee")}{sel("vat", "VAT")}{sel("fuel", "Fuel")}{sel("payable", "Payable")}
           </div>
           <div><button style={btn(true)} disabled={busy} onClick={run}>{busy ? "Check ho raha hai..." : "Check karein"}</button></div>
         </>
@@ -163,7 +180,7 @@ function BrandRow({ b, period, reload, setMsg }) {
         <td style={{ ...td, ...est }}>{has ? `${money(t.fuel)}${st?.fuel_pct != null ? ` (${st.fuel_pct}%)` : ""}` : "-"}</td>
         <td style={{ ...td, ...est }}>{has ? money(t.vat + t.income_tax + t.sales_tax) : "-"}</td>
         <td style={{ ...td, fontWeight: 700, ...est, color: t.payable >= 0 ? "var(--ne-success)" : "var(--ne-danger)" }}>{has ? money(t.payable) : "-"}</td>
-        <td style={td}>{st ? <span><span style={{ color: "var(--ne-success)" }}>{b.checked}✓</span> {b.mismatched > 0 && <span style={{ color: "var(--ne-danger)" }}>{b.mismatched}✗</span>} {b.missing > 0 && <span style={{ color: "var(--ne-warning)" }}>{b.missing}?</span>}</span> : "-"}</td>
+        <td style={td}>{st ? <span>{t.courier_rows > 0 && <span style={{ ...muted, fontSize: 11 }}>DEX {money(t.courier_charges)} · farq <b style={{ color: t.margin >= 0 ? "var(--ne-success)" : "var(--ne-danger)" }}>{money(t.margin)}</b><br /></span>}<span style={{ color: "var(--ne-success)" }}>{b.checked}✓</span> {b.mismatched > 0 && <span style={{ color: "var(--ne-danger)" }}>{b.mismatched}✗</span>} {b.missing > 0 && <span style={{ color: "var(--ne-warning)" }}>{b.missing}?</span>}</span> : "-"}</td>
         <td style={{ ...td, color, fontWeight: 700 }}>{label}{st?.status === "released" && <div style={{ ...muted, fontWeight: 400, fontSize: 11 }}>{money(st.paid_amount)} · {st.payment_ref} · {st.paid_on}</div>}</td>
         <td style={td}>
           <div style={{ display: "flex", gap: 5 }}>
@@ -186,6 +203,7 @@ function BrandRow({ b, period, reload, setMsg }) {
               <input style={input} maxLength={500} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
             </label>
             <button style={btn(true)} disabled={busy} onClick={() => call("statement-save", { statement_id: st.id, note: form.note, ...(String(form.fuel_pct).trim() !== "" ? { fuel_pct: Number(form.fuel_pct) } : {}) }, "Save ho gaya: fuel aur VAT har row par dobara hisaab hue.")}>Save</button>
+            <button style={btn(false)} disabled={busy} title="Courier file ka billing weight har row par lagayein: shipping is merchant ke NeX rate card se dobara banegi" onClick={() => window.confirm("Courier file ka billing weight har row par lagayein? Shipping, fuel aur VAT merchant ke rate card se dobara banenge.") && call("statement-save", { statement_id: st.id, apply_billing_weight: true }, "Billing weight lag gaya, charges dobara hisaab hue.")}>Courier weight lagayein</button>
           </div>
         </td></tr>
       )}
@@ -231,6 +249,9 @@ function LineRow({ l, locked, onSaved, onDeleted, setMsg }) {
         <td key={f} style={td}><input key={`${l.id}-${f}-${l.edited_at || ""}-${l[f]}`} style={{ ...cell, width: w }} type="number" min="0" step="0.01" disabled={locked} defaultValue={l[f] ?? 0} onBlur={(e) => save(f, e.target.value === "" ? 0 : Number(e.target.value))} /></td>
       ))}
       <td style={{ ...td, fontWeight: 700, color: Number(l.net_payable) >= 0 ? "var(--ne-success)" : "var(--ne-danger)" }}>{money(l.net_payable)}</td>
+      <td style={td}>{l.billing_weight_kg != null ? `${Number(l.billing_weight_kg)} kg` : <span style={muted}>-</span>}</td>
+      <td style={td} title={l.courier_charges != null ? `Shipping ${l.courier_shipping ?? 0} · VAT ${l.courier_vat ?? 0} · Fuel ${l.courier_fuel ?? 0} · Other ${l.courier_other ?? 0}${l.expected_shipping != null ? ` · default rate ${l.expected_shipping}` : ""}` : ""}>{l.courier_charges != null ? money(l.courier_charges) : <span style={muted}>-</span>}</td>
+      <td style={{ ...td, fontWeight: 700, color: marginOf(l) >= 0 ? "var(--ne-success)" : "var(--ne-danger)" }}>{marginOf(l) != null ? money(marginOf(l)) : <span style={muted}>-</span>}</td>
       <td style={{ ...td, fontSize: 11 }} title={l.verify_note || ""}>{v ? <span style={{ color: v[1], fontWeight: 700 }}>{v[0]}</span> : <span style={muted}>-</span>}{l.verify_note && <div style={{ ...muted, fontSize: 10.5 }}>{l.verify_note}</div>}</td>
       <td style={td}>{txt("note", 130)}</td>
       <td style={td}>{!locked && <button style={{ ...btn(false, true), padding: "3px 7px" }} title="Row hatayein" onClick={async () => { if (!window.confirm(`${l.order_no || l.tracking_no} is statement se hatayein?`)) return; const d = await nexStApi("line-delete", { line_id: l.id }); if (d.error) setMsg(d.error); else onDeleted(l.id); }}><Icon name="trash" size={12} /></button>}</td>
@@ -297,8 +318,8 @@ function PeriodCard({ cycle, current }) {
 
   const exportCsv = (e) => {
     e?.stopPropagation();
-    const head = ["Brand", "Order No.", "Tracking No.", "Status", "Date", "City", "Province", "Weight kg", "COD", "Shipping", "Fuel %", "Fuel", "VAT %", "VAT", "Income tax", "Sales tax", "Net payable", "Courier status", "Courier COD", "Check", "Check note", "Note", "Saved"];
-    const rows = (view?.lines || []).map((l) => [l.brand_name, l.order_no, l.tracking_no, l.status, l.status_at ? dayStr(new Date(l.status_at)) : "", l.city, l.province, l.weight_kg, l.cod_amount, l.shipping_fee, l.fuel_pct, l.fuel_adjustment, l.vat_pct, l.vat, l.income_tax, l.sales_tax, l.net_payable, l.courier_status, l.courier_cod, l.verify_state, l.verify_note, l.note, l.id ? "yes" : "andaza"]);
+    const head = ["Brand", "Order No.", "Tracking No.", "Status", "Date", "City", "Province", "Weight kg", "COD", "Shipping", "Fuel %", "Fuel", "VAT %", "VAT", "Income tax", "Sales tax", "Net payable", "Courier status", "Courier COD", "Billing kg", "DEX charge", "Farq", "Check", "Check note", "Note", "Saved"];
+    const rows = (view?.lines || []).map((l) => [l.brand_name, l.order_no, l.tracking_no, l.status, l.status_at ? dayStr(new Date(l.status_at)) : "", l.city, l.province, l.weight_kg, l.cod_amount, l.shipping_fee, l.fuel_pct, l.fuel_adjustment, l.vat_pct, l.vat, l.income_tax, l.sales_tax, l.net_payable, l.courier_status, l.courier_cod, l.billing_weight_kg, l.courier_charges, marginOf(l), l.verify_state, l.verify_note, l.note, l.id ? "yes" : "andaza"]);
     downloadCsv(`NeX-statement-${cycle.from}-to-${cycle.to}.csv`, buildCsvFromRows(head, rows));
   };
 
@@ -348,6 +369,17 @@ function PeriodCard({ cycle, current }) {
                 <Line label="Fuel adjustment" value={t.fuel} minus />
                 <Line label="VAT" value={t.vat} minus />
               </div>
+              <div style={block}>
+                <div style={blockTitle}>eNeezam ka hisaab {t.courier_rows < t.count && <span style={{ textTransform: "none", fontWeight: 400 }}>({t.courier_rows}/{t.count} courier file se)</span>}</div>
+                {t.courier_rows > 0 ? (
+                  <>
+                    <Line label="Merchant se courier charges" value={t.merchant_courier} />
+                    <Line label="DEX ne liya" value={t.courier_charges} minus />
+                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, marginBottom: 5, fontWeight: 700 }}><span>Farq (margin)</span><span style={{ color: t.margin >= 0 ? "var(--ne-success)" : "var(--ne-danger)" }}>{money(t.margin)}</span></div>
+                  </>
+                ) : <div style={{ ...muted, fontSize: 11.5, marginBottom: 5 }}>DEX ki file se check karein to DEX ke charges aur farq yahan aayega.</div>}
+                <Line label="Income + sales tax (hamare paas)" value={t.income_tax + t.sales_tax} />
+              </div>
             </div>
           )}
         </div>
@@ -385,7 +417,7 @@ function PeriodCard({ cycle, current }) {
               </div>
               <div style={{ overflow: "auto", maxHeight: 560, border: "1px solid var(--ne-border)", borderRadius: 10 }}>
                 <table style={{ borderCollapse: "collapse", width: "100%" }}>
-                  <thead><tr>{["Brand", "Order", "Tracking", "Status", "Date", "City", ...NUMS.map((x) => x[1]), "Payable", "Courier", "Note", ""].map((h, i) => <th key={i} style={th}>{h}</th>)}</tr></thead>
+                  <thead><tr>{["Brand", "Order", "Tracking", "Status", "Date", "City", ...NUMS.map((x) => x[1]), "Payable", "Billing kg", "DEX charge", "Farq", "Courier", "Note", ""].map((h, i) => <th key={i} style={th}>{h}</th>)}</tr></thead>
                   <tbody>{lines.map((l) => <LineRow key={l.id || l.preview_key} l={l} locked={!l.id || statusOf[l.statement_id] === "released"} onSaved={patchLine} onDeleted={dropLine} setMsg={setMsg} />)}</tbody>
                 </table>
               </div>
@@ -420,7 +452,7 @@ export default function NexStatementsAdmin() {
       <div style={{ ...card, padding: 14 }}>
         <b>NeX statements</b>
         <div style={muted}>Har DEX cycle (Mon–Wed, Thu–Sun) mein sab NeX brands ki statement, bilkul merchant wali statement ki tarah. "See More" mein har brand aur har row. Jo row aap badlenge, merchant ki NeX Statement mein wahi dikhegi.</div>
-        <div style={{ ...muted, fontSize: 11.5, marginTop: 4 }}>Tareeqa: <b>1.</b> Statement banayein (jab tak nahi banti, numbers rate card ka andaza hain) · <b>2.</b> Ghalat row edit karein · <b>3.</b> Courier file se check · <b>4.</b> Verified · <b>5.</b> Payment bhej kar Payment release.</div>
+        <div style={{ ...muted, fontSize: 11.5, marginTop: 4 }}>Tareeqa: <b>1.</b> Statement banayein (jab tak nahi banti, numbers rate card ka andaza hain) · <b>2.</b> Ghalat row edit karein · <b>3.</b> Courier file se check · <b>4.</b> Verified (merchant ko statement isi waqt dikhti hai, billing weight ke saath) · <b>5.</b> Payment bhej kar Payment release.</div>
       </div>
       {first === undefined && <div style={card}>Load ho raha hai...</div>}
       {shown.map((c) => <PeriodCard key={c.from} cycle={c} current={c.from === cycles[0]?.from} />)}
@@ -436,11 +468,19 @@ export default function NexStatementsAdmin() {
 }
 
 function totalsOf(lines) {
-  const t = { count: 0, delivered: 0, returned: 0, cod: 0, shipping: 0, fuel: 0, vat: 0, income_tax: 0, sales_tax: 0, payable: 0 };
+  const t = { count: 0, delivered: 0, returned: 0, cod: 0, shipping: 0, fuel: 0, vat: 0, income_tax: 0, sales_tax: 0, payable: 0, courier_rows: 0, courier_charges: 0, merchant_courier: 0, margin: 0 };
   for (const l of lines) {
+    const m = marginOf(l);
+    if (m != null) { t.courier_rows++; t.courier_charges += +l.courier_charges || 0; t.merchant_courier += (+l.shipping_fee || 0) + (+l.fuel_adjustment || 0) + (+l.vat || 0); t.margin += m; }
     t.count++; if (l.status === "Returned") t.returned++; else t.delivered++;
     t.cod += +l.cod_amount || 0; t.shipping += +l.shipping_fee || 0; t.fuel += +l.fuel_adjustment || 0; t.vat += +l.vat || 0;
     t.income_tax += +l.income_tax || 0; t.sales_tax += +l.sales_tax || 0; t.payable += +l.net_payable || 0;
   }
   return t;
+}
+
+// what eNeezam takes from the merchant for the courier (shipping + fuel + VAT) less what DEX charged; null before the courier check
+function marginOf(l) {
+  if (l.courier_charges == null) return null;
+  return (+l.shipping_fee || 0) + (+l.fuel_adjustment || 0) + (+l.vat || 0) - (+l.courier_charges || 0);
 }
