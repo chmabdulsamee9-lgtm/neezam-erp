@@ -1,0 +1,366 @@
+// Master Dashboard › NeX › Statements (eNeezam owner): every NeX brand's statement for one DEX cycle. Save it, change any
+// row (the merchant's NeX Statement shows the same rows), check it against the courier's file, mark it verified and
+// release the payment. Data: worker nex-statements.js /nex-st/admin/*.
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Icon from "../components/Icon";
+import { nexStApi } from "../lib/nexApi";
+import { buildCsvFromRows, downloadCsv } from "../utils/csvExport";
+
+const card = { background: "var(--ne-surface-2)", border: "1px solid var(--ne-border)", borderRadius: 14, padding: 18 };
+const input = { padding: "6px 8px", borderRadius: 8, border: "1px solid var(--ne-border)", background: "var(--ne-surface)", color: "var(--ne-text)", fontSize: 12.5, boxSizing: "border-box" };
+const cell = { ...input, padding: "3px 5px", borderRadius: 6, fontSize: 11.5, width: 74 };
+const btn = (primary, danger) => ({ background: primary ? "var(--ne-grad)" : "transparent", color: primary ? "#fff" : danger ? "var(--ne-danger)" : "var(--ne-text)", border: primary ? "none" : `1px solid ${danger ? "var(--ne-danger)" : "var(--ne-border)"}`, borderRadius: 9, padding: "7px 12px", fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" });
+const muted = { color: "var(--ne-muted)", fontSize: 12.5 };
+const th = { padding: "6px 6px", textAlign: "left", fontSize: 10.5, color: "var(--ne-muted)", textTransform: "uppercase", whiteSpace: "nowrap", borderBottom: "1px solid var(--ne-border)", position: "sticky", top: 0, background: "var(--ne-surface-2)" };
+const td = { padding: "4px 6px", fontSize: 12, whiteSpace: "nowrap", borderBottom: "1px solid var(--ne-border)" };
+const money = (n) => `Rs. ${(Number(n) || 0).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+const STATUS = { draft: ["Draft", "var(--ne-warning)"], verified: ["Verified", "var(--ne-accent)"], released: ["Payment released", "var(--ne-success)"] };
+const VERIFY = { ok: ["Match", "var(--ne-success)"], mismatch: ["Farq", "var(--ne-danger)"], missing: ["File mein nahi", "var(--ne-warning)"] };
+
+// the DEX cycles (Mon–Wed, Thu–Sun, PKT), same as the worker's getDexStatementPeriod()
+const PKT = 5 * 3600 * 1000;
+const dayStr = (d) => new Date(d.getTime() + PKT).toISOString().slice(0, 10);
+function cycleOf(date) {
+  const pkt = new Date(date.getTime() + PKT);
+  const mon = (pkt.getUTCDay() + 6) % 7;
+  const mid = Date.UTC(pkt.getUTCFullYear(), pkt.getUTCMonth(), pkt.getUTCDate()) - PKT;
+  const [off, len] = mon <= 2 ? [-mon, 3] : [-(mon - 3), 4];
+  const start = new Date(mid + off * 86400000);
+  const end = new Date(start.getTime() + len * 86400000);
+  return { from: dayStr(start), to: dayStr(new Date(end.getTime() - 1)), start };
+}
+function recentCycles(count = 40) {
+  const out = [];
+  let c = cycleOf(new Date());
+  for (let i = 0; i < count; i++) { out.push(c); c = cycleOf(new Date(c.start.getTime() - 1)); }
+  return out;
+}
+const showDay = (s) => new Date(`${s}T12:00:00Z`).toLocaleDateString("en-PK", { day: "2-digit", month: "short", year: "numeric" });
+
+// ---------- courier file (DEX export / payment sheet, .xlsx or .csv) ----------
+const text = (v) => {
+  if (v == null) return "";
+  if (typeof v === "object") {
+    if (v.richText) return v.richText.map((r) => r.text).join("");
+    if (v.text) return String(v.text);
+    if (v.result != null) return String(v.result);
+    if (v instanceof Date) return v.toISOString();
+  }
+  return String(v);
+};
+async function readSheet(file) {
+  if (/\.csv$/i.test(file.name)) {
+    const Papa = (await import("papaparse")).default;
+    const res = Papa.parse(await file.text(), { skipEmptyLines: true });
+    const [head = [], ...rows] = res.data;
+    return { headers: head.map((h) => String(h).trim()), rows };
+  }
+  const { default: ExcelJS } = await import("exceljs");
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(await file.arrayBuffer());
+  const sheet = wb.worksheets[0];
+  if (!sheet) return { headers: [], rows: [] };
+  // the header row is the first row that names a tracking column (some sheets have a title above it)
+  let headRow = 1;
+  for (let r = 1; r <= Math.min(10, sheet.rowCount); r++) {
+    const vals = (sheet.getRow(r).values || []).map(text).join(" ").toLowerCase();
+    if (/tracking|consignment|\bcn\b/.test(vals)) { headRow = r; break; }
+  }
+  const headers = [];
+  sheet.getRow(headRow).eachCell({ includeEmpty: true }, (c, i) => { headers[i - 1] = text(c.value).trim(); });
+  const rows = [];
+  sheet.eachRow((row, i) => {
+    if (i <= headRow) return;
+    const r = [];
+    row.eachCell({ includeEmpty: true }, (c, j) => { r[j - 1] = text(c.value).trim(); });
+    rows.push(r);
+  });
+  return { headers, rows };
+}
+const guess = (headers, re, not) => headers.findIndex((h) => re.test(h.toLowerCase()) && !(not && not.test(h.toLowerCase())));
+const num = (v) => { const x = Number(String(v ?? "").replace(/[^0-9.-]/g, "")); return String(v ?? "").trim() === "" || !Number.isFinite(x) ? null : x; };
+
+function CourierFile({ period, onDone }) {
+  const [sheet, setSheet] = useState(null);
+  const [cols, setCols] = useState({ tracking: -1, status: -1, cod: -1, charges: -1 });
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  const pick = async (file) => {
+    if (!file) return;
+    setMsg(""); setSheet(null);
+    try {
+      const s = await readSheet(file);
+      if (!s.rows.length) { setMsg("File mein koi row nahi mili."); return; }
+      setSheet({ ...s, name: file.name });
+      setCols({
+        tracking: guess(s.headers, /tracking|consignment|\bcn\b/),
+        status: guess(s.headers, /status/, /time|date|oms|reason/) >= 0 ? guess(s.headers, /status/, /time|date|oms|reason/) : guess(s.headers, /status/),
+        cod: guess(s.headers, /cod|collect/, /charge|fee/),
+        charges: guess(s.headers, /total.*(charge|fee)|(charge|fee).*total|net.*charge/),
+      });
+    } catch (e) { setMsg(`File parhi nahi ja saki: ${e.message}`); }
+  };
+  const run = async () => {
+    if (cols.tracking < 0) { setMsg("Tracking number wala column chunein."); return; }
+    const rows = sheet.rows.map((r) => ({
+      tracking: r[cols.tracking] || "",
+      status: cols.status >= 0 ? r[cols.status] || "" : "",
+      cod: cols.cod >= 0 ? num(r[cols.cod]) : null,
+      charges: cols.charges >= 0 ? num(r[cols.charges]) : null,
+    })).filter((r) => r.tracking);
+    setBusy(true); setMsg("");
+    const d = await nexStApi("verify", { period_start: period, rows });
+    setBusy(false);
+    if (d.error) { setMsg(d.error); return; }
+    setMsg(`Check ho gaya: ${d.matched} match, ${d.mismatch} mein farq, ${d.missing} courier file mein nahi.${d.not_in_statement_count ? ` File ke ${d.not_in_statement_count} parcel is statement mein nahi (doosre cycle ya NeX ke nahi).` : ""}`);
+    onDone(d.view);
+  };
+  const sel = (k, label) => (
+    <label style={{ ...muted, display: "grid", gap: 3 }}>{label}
+      <select style={input} value={cols[k]} onChange={(e) => setCols({ ...cols, [k]: Number(e.target.value) })}>
+        <option value={-1}>—</option>
+        {sheet.headers.map((h, i) => <option key={i} value={i}>{h || `Column ${i + 1}`}</option>)}
+      </select>
+    </label>
+  );
+  return (
+    <div style={{ border: "1px dashed var(--ne-border)", borderRadius: 10, padding: 12, display: "grid", gap: 8 }}>
+      <b style={{ fontSize: 13 }}>Courier se check</b>
+      <span style={muted}>DEX portal se is cycle ki file (Excel ya CSV) yahan daalein. Har parcel tracking number se milaya jayega: status aur COD ka farq laal mein dikhega.</span>
+      <input type="file" accept=".xlsx,.csv" onChange={(e) => pick(e.target.files?.[0])} />
+      {sheet && (
+        <>
+          <span style={muted}>{sheet.name}: {sheet.rows.length} rows. Columns theek hain to Check karein.</span>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(160px,1fr))", gap: 8 }}>
+            {sel("tracking", "Tracking number")}{sel("status", "Status")}{sel("cod", "COD amount")}{sel("charges", "Courier charges (agar hon)")}
+          </div>
+          <div><button style={btn(true)} disabled={busy} onClick={run}>{busy ? "Check ho raha hai..." : "Check karein"}</button></div>
+        </>
+      )}
+      {msg && <span style={{ fontSize: 12.5 }}>{msg}</span>}
+    </div>
+  );
+}
+
+// ---------- one brand's statement controls ----------
+function BrandRow({ b, period, reload, setMsg }) {
+  const st = b.statement;
+  const [open, setOpen] = useState(null); // "release" | "fuel"
+  const [form, setForm] = useState({});
+  const [busy, setBusy] = useState(false);
+  const call = async (path, body, ok) => {
+    setBusy(true);
+    const d = await nexStApi(path, body);
+    setBusy(false);
+    setMsg(d.error || ok);
+    if (!d.error) { setOpen(null); reload(); }
+  };
+  const [label, color] = st ? STATUS[st.status] : ["Abhi save nahi", "var(--ne-muted)"];
+  const t = b.totals;
+  return (
+    <>
+      <tr>
+        <td style={{ ...td, fontWeight: 700 }}>{b.brand_name || "-"}</td>
+        <td style={td}>{st ? `${t.count} (${t.delivered} D / ${t.returned} R)` : "-"}</td>
+        <td style={td}>{st ? money(t.cod) : "-"}</td>
+        <td style={td}>{st ? money(t.shipping) : "-"}</td>
+        <td style={td}>{st ? `${money(t.fuel)}${st.fuel_pct != null ? ` (${st.fuel_pct}%)` : ""}` : "-"}</td>
+        <td style={td}>{st ? money(t.vat + t.income_tax + t.sales_tax) : "-"}</td>
+        <td style={{ ...td, fontWeight: 700, color: t.payable >= 0 ? "var(--ne-success)" : "var(--ne-danger)" }}>{st ? money(t.payable) : "-"}</td>
+        <td style={td}>{st ? <span><span style={{ color: "var(--ne-success)" }}>{b.checked}✓</span> {b.mismatched > 0 && <span style={{ color: "var(--ne-danger)" }}>{b.mismatched}✗</span>} {b.missing > 0 && <span style={{ color: "var(--ne-warning)" }}>{b.missing}?</span>}</span> : "-"}</td>
+        <td style={{ ...td, color, fontWeight: 700 }}>{label}{st?.status === "released" && <div style={{ ...muted, fontWeight: 400, fontSize: 11 }}>{money(st.paid_amount)} · {st.payment_ref} · {st.paid_on}</div>}</td>
+        <td style={td}>
+          <div style={{ display: "flex", gap: 5 }}>
+            {!st && <button style={btn(true)} disabled={busy} onClick={() => call("generate", { period_start: period, store_id: b.store_id }, `${b.brand_name} ki statement save ho gayi.`)}>Save</button>}
+            {st && st.status !== "released" && <button style={btn(false)} disabled={busy} title="Is cycle ke naye NeX parcels add karein (purani rows aur edits wese hi rehti hain)" onClick={() => call("generate", { period_start: period, store_id: b.store_id }, "Naye parcels add ho gaye.")}>Naye parcels</button>}
+            {st && st.status !== "released" && <button style={btn(false)} onClick={() => { setForm({ fuel_pct: st.fuel_pct ?? "", note: st.note || "" }); setOpen(open === "fuel" ? null : "fuel"); }}>Fuel % / note</button>}
+            {st?.status === "draft" && <button style={btn(true)} disabled={busy} onClick={() => (b.mismatched + b.missing === 0 || window.confirm(`${b.mismatched + b.missing} parcels courier se match nahi hue. Phir bhi Verified karein?`)) && call("status", { statement_id: st.id, action: "verify" }, "Verified.")}>Verified</button>}
+            {st?.status === "verified" && <button style={btn(true)} onClick={() => { setForm({ paid_amount: Math.round(t.payable * 100) / 100, paid_on: dayStr(new Date()), payment_ref: "" }); setOpen(open === "release" ? null : "release"); }}>Payment release</button>}
+            {st && st.status !== "draft" && <button style={btn(false, true)} disabled={busy} onClick={() => window.confirm(st.status === "released" ? "Payment release wapas lein? Statement dobara Draft ho jayegi (paise wapas nahi aate, sirf record)." : "Dobara Draft karein?") && call("status", { statement_id: st.id, action: "reopen" }, "Statement dobara Draft hai.")}>{st.status === "released" ? "Release wapas" : "Draft"}</button>}
+          </div>
+        </td>
+      </tr>
+      {open === "fuel" && (
+        <tr><td colSpan={10} style={{ ...td, whiteSpace: "normal", background: "var(--ne-surface)" }}>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "end" }}>
+            <label style={{ ...muted, display: "grid", gap: 3 }}>Fuel % (is statement ki har row par; khaali = rate card wala)
+              <input style={{ ...input, width: 120 }} type="number" min="0" max="100" step="0.01" value={form.fuel_pct} onChange={(e) => setForm({ ...form, fuel_pct: e.target.value })} />
+            </label>
+            <label style={{ ...muted, display: "grid", gap: 3, flex: 1, minWidth: 200 }}>Note (merchant ko dikhega)
+              <input style={input} maxLength={500} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
+            </label>
+            <button style={btn(true)} disabled={busy} onClick={() => call("statement-save", { statement_id: st.id, note: form.note, ...(String(form.fuel_pct).trim() !== "" ? { fuel_pct: Number(form.fuel_pct) } : {}) }, "Save ho gaya: fuel aur VAT har row par dobara hisaab hue.")}>Save</button>
+          </div>
+        </td></tr>
+      )}
+      {open === "release" && (
+        <tr><td colSpan={10} style={{ ...td, whiteSpace: "normal", background: "var(--ne-surface)" }}>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "end" }}>
+            <span style={{ ...muted, width: "100%" }}>Pehle merchant ke bank (KYC wala account) mein payment khud bhejein, phir yahan record karein. Merchant ko apni NeX Statement mein "Payment released" aur reference dikhega.</span>
+            <label style={{ ...muted, display: "grid", gap: 3 }}>Amount<input style={{ ...input, width: 130 }} type="number" step="0.01" value={form.paid_amount} onChange={(e) => setForm({ ...form, paid_amount: e.target.value })} /></label>
+            <label style={{ ...muted, display: "grid", gap: 3 }}>Tareekh<input style={input} type="date" value={form.paid_on} onChange={(e) => setForm({ ...form, paid_on: e.target.value })} /></label>
+            <label style={{ ...muted, display: "grid", gap: 3, flex: 1, minWidth: 180 }}>Transaction ID / reference<input style={input} maxLength={120} value={form.payment_ref} onChange={(e) => setForm({ ...form, payment_ref: e.target.value })} /></label>
+            <button style={btn(true)} disabled={busy || !String(form.payment_ref).trim()} onClick={() => call("status", { statement_id: st.id, action: "release", payment_ref: form.payment_ref, paid_on: form.paid_on, paid_amount: Number(form.paid_amount) }, "Payment release record ho gayi.")}>Release record karein</button>
+          </div>
+        </td></tr>
+      )}
+    </>
+  );
+}
+
+// ---------- one editable row ----------
+const NUMS = [["weight_kg", "kg", 52], ["cod_amount", "COD", 78], ["shipping_fee", "Shipping", 64], ["fuel_pct", "Fuel %", 52], ["fuel_adjustment", "Fuel", 60], ["vat_pct", "VAT %", 50], ["vat", "VAT", 60], ["income_tax", "Inc. tax", 60], ["sales_tax", "Sales tax", 60]];
+function LineRow({ l, locked, onSaved, onDeleted, setMsg }) {
+  const save = async (field, value) => {
+    if (String(value) === String(l[field] ?? "")) return;
+    const d = await nexStApi("line-save", { line_id: l.id, fields: { [field]: value } });
+    if (d.error) { setMsg(d.error); return; }
+    onSaved(d.line);
+  };
+  const txt = (field, w) => <input key={`${l.id}-${field}-${l.edited_at || ""}`} style={{ ...cell, width: w }} disabled={locked} defaultValue={l[field] ?? ""} onBlur={(e) => save(field, e.target.value)} />;
+  const v = l.verify_state && VERIFY[l.verify_state];
+  return (
+    <tr style={{ background: l.verify_state === "mismatch" ? "color-mix(in srgb, var(--ne-danger) 8%, transparent)" : undefined }}>
+      <td style={td}>{txt("brand_name", 110)}</td>
+      <td style={td}>{txt("order_no", 70)}</td>
+      <td style={td}>{txt("tracking_no", 120)}</td>
+      <td style={td}>
+        <select style={{ ...cell, width: 90 }} disabled={locked} value={l.status} onChange={(e) => save("status", e.target.value)}>
+          <option>Delivered</option><option>Returned</option>
+        </select>
+      </td>
+      <td style={{ ...td, ...muted, fontSize: 11 }}>{l.status_at ? new Date(l.status_at).toLocaleDateString("en-PK", { day: "2-digit", month: "short" }) : "-"}</td>
+      <td style={td}>{txt("city", 90)}</td>
+      {NUMS.map(([f, , w]) => (
+        <td key={f} style={td}><input key={`${l.id}-${f}-${l.edited_at || ""}-${l[f]}`} style={{ ...cell, width: w }} type="number" min="0" step="0.01" disabled={locked} defaultValue={l[f] ?? 0} onBlur={(e) => save(f, e.target.value === "" ? 0 : Number(e.target.value))} /></td>
+      ))}
+      <td style={{ ...td, fontWeight: 700, color: Number(l.net_payable) >= 0 ? "var(--ne-success)" : "var(--ne-danger)" }}>{money(l.net_payable)}</td>
+      <td style={{ ...td, fontSize: 11 }} title={l.verify_note || ""}>{v ? <span style={{ color: v[1], fontWeight: 700 }}>{v[0]}</span> : <span style={muted}>-</span>}{l.verify_note && <div style={{ ...muted, fontSize: 10.5 }}>{l.verify_note}</div>}</td>
+      <td style={td}>{txt("note", 130)}</td>
+      <td style={td}>{!locked && <button style={{ ...btn(false, true), padding: "3px 7px" }} title="Row hatayein" onClick={async () => { if (!window.confirm(`${l.order_no || l.tracking_no} is statement se hatayein?`)) return; const d = await nexStApi("line-delete", { line_id: l.id }); if (d.error) setMsg(d.error); else onDeleted(l.id); }}><Icon name="trash" size={12} /></button>}</td>
+    </tr>
+  );
+}
+
+export default function NexStatementsAdmin() {
+  const cycles = useMemo(() => recentCycles(), []);
+  const [period, setPeriod] = useState(cycles[1]?.from || cycles[0].from); // the last finished cycle
+  const [view, setView] = useState(null);
+  const [msg, setMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [brand, setBrand] = useState("");
+  const [q, setQ] = useState("");
+  const [onlyIssues, setOnlyIssues] = useState(false);
+  const [showFile, setShowFile] = useState(false);
+
+  const load = useCallback(async () => {
+    const d = await nexStApi("period", { period_start: period });
+    if (d.error) { setMsg(d.error); setView(null); return; }
+    setView(d);
+  }, [period]);
+  useEffect(() => { load(); }, [load]);
+
+  const generateAll = async () => {
+    setBusy(true); setMsg("");
+    const d = await nexStApi("generate", { period_start: period });
+    setBusy(false);
+    if (d.error) { setMsg(d.error); return; }
+    setMsg(`${d.stores} brands: ${d.created} nayi statement, ${d.added} parcels add hue${d.skipped_released ? `, ${d.skipped_released} release ho chuki (nahi chheri)` : ""}.`);
+    setView(d.view);
+  };
+
+  const statusOf = useMemo(() => Object.fromEntries((view?.brands || []).filter((b) => b.statement).map((b) => [b.statement.id, b.statement.status])), [view]);
+  const lines = useMemo(() => (view?.lines || []).filter((l) =>
+    (!brand || l.store_id === brand) &&
+    (!onlyIssues || l.verify_state === "mismatch" || l.verify_state === "missing") &&
+    (!q || [l.order_no, l.tracking_no, l.brand_name, l.city].some((v) => String(v || "").toLowerCase().includes(q.toLowerCase())))), [view, brand, q, onlyIssues]);
+
+  // a saved row comes back from the worker; the brand totals follow
+  const patchLine = (saved) => setView((v) => {
+    const all = v.lines.map((l) => (l.id === saved.id ? { ...l, ...saved } : l));
+    return { ...v, lines: all, brands: v.brands.map((b) => (b.statement ? { ...b, totals: totalsOf(all.filter((l) => l.statement_id === b.statement.id)) } : b)) };
+  });
+  const dropLine = (id) => setView((v) => {
+    const all = v.lines.filter((l) => l.id !== id);
+    return { ...v, lines: all, brands: v.brands.map((b) => (b.statement ? { ...b, totals: totalsOf(all.filter((l) => l.statement_id === b.statement.id)) } : b)) };
+  });
+
+  const exportCsv = () => {
+    const head = ["Brand", "Order No.", "Tracking No.", "Status", "Date", "City", "Province", "Weight kg", "COD", "Shipping", "Fuel %", "Fuel", "VAT %", "VAT", "Income tax", "Sales tax", "Net payable", "Courier status", "Courier COD", "Check", "Check note", "Note"];
+    const rows = lines.map((l) => [l.brand_name, l.order_no, l.tracking_no, l.status, l.status_at ? dayStr(new Date(l.status_at)) : "", l.city, l.province, l.weight_kg, l.cod_amount, l.shipping_fee, l.fuel_pct, l.fuel_adjustment, l.vat_pct, l.vat, l.income_tax, l.sales_tax, l.net_payable, l.courier_status, l.courier_cod, l.verify_state, l.verify_note, l.note]);
+    downloadCsv(`NeX-statement-${view.period.from}-to-${view.period.to}.csv`, buildCsvFromRows(head, rows));
+  };
+
+  const shown = view && view.period?.from === period ? view : null;
+  const grand = shown ? totalsOf(shown.lines) : null;
+  return (
+    <div style={{ ...card, display: "grid", gap: 12 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
+        <div><b>NeX statements</b><div style={muted}>Har DEX cycle (Mon–Wed, Thu–Sun) ki har brand ki statement. Jo row yahan badlein ge, merchant ki NeX Statement mein wahi dikhegi.</div></div>
+        <select style={input} value={period} onChange={(e) => setPeriod(e.target.value)}>
+          {cycles.map((c, i) => <option key={c.from} value={c.from}>{showDay(c.from)} – {showDay(c.to)}{i === 0 ? " (chal raha)" : ""}</option>)}
+        </select>
+      </div>
+      {msg && <div role="status" style={{ fontSize: 13, padding: "8px 10px", border: "1px solid var(--ne-border)", borderRadius: 9, background: "var(--ne-surface)" }}>{msg}</div>}
+      {!shown && !msg && <div style={muted}>Load ho raha hai...</div>}
+      {shown && (
+        <>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            <button style={btn(true)} disabled={busy} onClick={generateAll}><Icon name="refresh" size={13} /> {busy ? "Ban rahi hai..." : "Sab brands ki statement save / naye parcels"}</button>
+            <button style={btn(false)} onClick={() => setShowFile(!showFile)}><Icon name="upload" size={13} /> Courier file se check</button>
+            {view.lines.length > 0 && <button style={btn(false)} onClick={exportCsv}><Icon name="download" size={13} /> Excel (CSV)</button>}
+          </div>
+          {showFile && <CourierFile period={period} onDone={(v) => setView(v)} />}
+
+          {view.brands.length === 0 ? <p style={{ ...muted, margin: 0 }}>Is cycle mein koi NeX parcel deliver ya return nahi hua.</p> : (
+            <div style={{ overflowX: "auto" }}>
+              <table style={{ borderCollapse: "collapse", width: "100%" }}>
+                <thead><tr>{["Brand", "Parcels", "COD", "Shipping", "Fuel", "VAT + tax", "Payable", "Courier check", "Status", ""].map((h) => <th key={h} style={th}>{h}</th>)}</tr></thead>
+                <tbody>
+                  {view.brands.map((b) => <BrandRow key={b.store_id} b={b} period={period} reload={load} setMsg={setMsg} />)}
+                  {grand && view.lines.length > 0 && (
+                    <tr style={{ fontWeight: 700 }}>
+                      <td style={td}>Total</td><td style={td}>{grand.count}</td><td style={td}>{money(grand.cod)}</td><td style={td}>{money(grand.shipping)}</td><td style={td}>{money(grand.fuel)}</td><td style={td}>{money(grand.vat + grand.income_tax + grand.sales_tax)}</td><td style={td}>{money(grand.payable)}</td><td style={td} colSpan={3} />
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {view.lines.length > 0 && (
+            <>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                <select style={input} value={brand} onChange={(e) => setBrand(e.target.value)}>
+                  <option value="">Sab brands</option>
+                  {view.brands.filter((b) => b.statement).map((b) => <option key={b.store_id} value={b.store_id}>{b.brand_name}</option>)}
+                </select>
+                <input style={{ ...input, minWidth: 200 }} placeholder="Order, tracking, city dhoondein" value={q} onChange={(e) => setQ(e.target.value)} />
+                <label style={{ fontSize: 12.5, display: "flex", gap: 6, alignItems: "center" }}><input type="checkbox" checked={onlyIssues} onChange={(e) => setOnlyIssues(e.target.checked)} /> Sirf farq / file mein nahi</label>
+                <span style={muted}>{lines.length} rows · kisi bhi khane mein likh kar bahar click karein, save ho jayega. COD, shipping, status ya % badlein to fuel, VAT aur tax khud dobara hisaab hote hain.</span>
+              </div>
+              <div style={{ overflow: "auto", maxHeight: 560, border: "1px solid var(--ne-border)", borderRadius: 10 }}>
+                <table style={{ borderCollapse: "collapse", width: "100%" }}>
+                  <thead><tr>{["Brand", "Order", "Tracking", "Status", "Date", "City", ...NUMS.map((x) => x[1]), "Payable", "Courier", "Note", ""].map((h, i) => <th key={i} style={th}>{h}</th>)}</tr></thead>
+                  <tbody>
+                    {lines.map((l) => <LineRow key={l.id} l={l} locked={statusOf[l.statement_id] === "released"} onSaved={patchLine} onDeleted={dropLine} setMsg={setMsg} />)}
+                  </tbody>
+                </table>
+              </div>
+            </>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function totalsOf(lines) {
+  const t = { count: 0, delivered: 0, returned: 0, cod: 0, shipping: 0, fuel: 0, vat: 0, income_tax: 0, sales_tax: 0, payable: 0 };
+  for (const l of lines) {
+    t.count++; if (l.status === "Returned") t.returned++; else t.delivered++;
+    t.cod += +l.cod_amount || 0; t.shipping += +l.shipping_fee || 0; t.fuel += +l.fuel_adjustment || 0; t.vat += +l.vat || 0;
+    t.income_tax += +l.income_tax || 0; t.sales_tax += +l.sales_tax || 0; t.payable += +l.net_payable || 0;
+  }
+  return t;
+}

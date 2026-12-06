@@ -5,6 +5,7 @@ import Icon from "../components/Icon";
 import { nexApi, NEX_LOGO } from "../lib/nexApi";
 import { NexTerms } from "./NexKyc";
 import RateCard from "../components/RateCard";
+import NexStatementsAdmin from "./NexStatementsAdmin";
 
 
 const card = { background: "var(--ne-surface-2)", border: "1px solid var(--ne-border)", borderRadius: 14, padding: 18 };
@@ -22,6 +23,8 @@ export default function NexAdmin({ onExit }) {
   const [onlyOpen, setOnlyOpen] = useState(true);
   const [showTerms, setShowTerms] = useState(false);
   const [showRates, setShowRates] = useState(null); // { storeId, name }
+  const [tab, setTab] = useState(() => (window.location.hash === "#statements" ? "statements" : "kyc"));
+  const goTab = (t) => { setTab(t); window.history.replaceState(null, "", t === "statements" ? "#statements" : window.location.pathname); };
   // the KYC being rejected and the reason the merchant will read
   const [rejecting, setRejecting] = useState({ id: "", note: "" });
 
@@ -50,15 +53,21 @@ export default function NexAdmin({ onExit }) {
   const list = (data?.kyc || []).filter((k) => !onlyOpen || k.status === "submitted");
   return (
     <div className="ne-app-shell ne-master" style={{ height: "100%", overflow: "auto" }}>
-      <div style={{ padding: "20px 20px 50px", maxWidth: 1000, margin: "0 auto", display: "grid", gap: 16 }}>
+      <div style={{ padding: "20px 20px 50px", maxWidth: tab === "statements" ? 1500 : 1000, margin: "0 auto", display: "grid", gap: 16 }}>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
           <div style={{ display: "flex", gap: 10, alignItems: "center" }}><img src={NEX_LOGO} alt="NeX" width={80} height={30} style={{ boxSizing: "content-box", borderRadius: 8, background: "#fff", padding: "4px 6px", border: "1px solid var(--ne-border)" }} /><div><h1 style={{ margin: 0, fontSize: 20, fontWeight: 800 }}>NeX</h1><p style={{ ...muted, margin: "2px 0 0" }}>Neezam Express: eNeezam ka DEX account aur merchants ki KYC.</p></div></div>
           <button style={btn(false)} onClick={onExit}>Master Dashboard</button>
         </div>
-        {msg && <div role="status" style={{ ...card, padding: 10, fontSize: 13 }}>{msg} {!data && <button style={btn(false)} onClick={() => { setMsg(""); load(); }}>Dobara koshish karein</button>}</div>}
-        {!data && !msg && <div style={card}>Load ho raha hai...</div>}
+        <div style={{ display: "flex", gap: 6 }}>
+          {[["kyc", "DEX account, rates aur KYC"], ["statements", "Statements aur payments"]].map(([k, l]) => (
+            <button key={k} style={{ ...btn(tab === k), borderRadius: 999 }} onClick={() => goTab(k)}>{l}</button>
+          ))}
+        </div>
+        {tab === "statements" && <NexStatementsAdmin />}
+        {tab === "kyc" && msg && <div role="status" style={{ ...card, padding: 10, fontSize: 13 }}>{msg} {!data && <button style={btn(false)} onClick={() => { setMsg(""); load(); }}>Dobara koshish karein</button>}</div>}
+        {tab === "kyc" && !data && !msg && <div style={card}>Load ho raha hai...</div>}
 
-        {data && (
+        {tab === "kyc" && data && (
           <div style={{ ...card, display: "grid", gap: 10 }}>
             <b>NeX ka DEX account</b>
             {st?.dex_seller_id ? (
@@ -81,7 +90,7 @@ export default function NexAdmin({ onExit }) {
           </div>
         )}
 
-        {data && (
+        {tab === "kyc" && data && (
           <div style={{ ...card, display: "grid", gap: 8 }}>
             <b>NeX rate card</b>
             <p style={{ ...muted, margin: 0 }}>Yeh <b>default</b> NeX rate card har merchant par lagta hai. Kisi merchant ke liye alag rates chahiye to neeche us ki KYC mein "NeX rate card" kholein. Base fee 0.5 kg tak, har agle 0.5 kg ka alag fee, fuel adjustment shipping par, "Local" = merchant ki apni city. DEX ke rates har merchant khud apni Dex Statement mein rakhta hai.</p>
@@ -90,9 +99,9 @@ export default function NexAdmin({ onExit }) {
             </div>
           </div>
         )}
-        {showRates && <RateCard key={showRates.storeId || "default"} storeId={showRates.storeId} courier="nex" title={showRates.storeId ? `NeX rate card: ${showRates.name}` : "Default NeX rate card"} onClose={() => setShowRates(null)} />}
+        {tab === "kyc" && showRates && <RateCard key={showRates.storeId || "default"} storeId={showRates.storeId} courier="nex" title={showRates.storeId ? `NeX rate card: ${showRates.name}` : "Default NeX rate card"} onClose={() => setShowRates(null)} />}
 
-        {data && (
+        {tab === "kyc" && data && (
           <div style={{ ...card, display: "grid", gap: 12 }}>
             <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
               <b>Merchants ki KYC ({data.kyc.length})</b>
