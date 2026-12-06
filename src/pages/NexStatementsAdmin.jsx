@@ -155,23 +155,25 @@ function BrandRow({ b, period, reload, setMsg }) {
     setMsg(d.error || ok);
     if (!d.error) { setOpen(null); reload(); }
   };
-  const [label, color] = st ? STATUS[st.status] : ["Abhi save nahi", "var(--ne-muted)"];
+  const [label, color] = st ? STATUS[st.status] : ["Save nahi hui (andaza)", "var(--ne-muted)"];
   const t = b.totals;
+  const has = Boolean(st) || t.count > 0;
+  const est = st ? {} : { color: "var(--ne-muted)", fontStyle: "italic" };
   return (
     <>
       <tr>
         <td style={{ ...td, fontWeight: 700 }}>{b.brand_name || "-"}</td>
-        <td style={td}>{st ? `${t.count} (${t.delivered} D / ${t.returned} R)` : "-"}</td>
-        <td style={td}>{st ? money(t.cod) : "-"}</td>
-        <td style={td}>{st ? money(t.shipping) : "-"}</td>
-        <td style={td}>{st ? `${money(t.fuel)}${st.fuel_pct != null ? ` (${st.fuel_pct}%)` : ""}` : "-"}</td>
-        <td style={td}>{st ? money(t.vat + t.income_tax + t.sales_tax) : "-"}</td>
-        <td style={{ ...td, fontWeight: 700, color: t.payable >= 0 ? "var(--ne-success)" : "var(--ne-danger)" }}>{st ? money(t.payable) : "-"}</td>
+        <td style={{ ...td, ...est }}>{has ? `${t.count} (${t.delivered} D / ${t.returned} R)` : "-"}</td>
+        <td style={{ ...td, ...est }}>{has ? money(t.cod) : "-"}</td>
+        <td style={{ ...td, ...est }}>{has ? money(t.shipping) : "-"}</td>
+        <td style={{ ...td, ...est }}>{has ? `${money(t.fuel)}${st?.fuel_pct != null ? ` (${st.fuel_pct}%)` : ""}` : "-"}</td>
+        <td style={{ ...td, ...est }}>{has ? money(t.vat + t.income_tax + t.sales_tax) : "-"}</td>
+        <td style={{ ...td, fontWeight: 700, ...est, color: t.payable >= 0 ? "var(--ne-success)" : "var(--ne-danger)" }}>{has ? money(t.payable) : "-"}</td>
         <td style={td}>{st ? <span><span style={{ color: "var(--ne-success)" }}>{b.checked}✓</span> {b.mismatched > 0 && <span style={{ color: "var(--ne-danger)" }}>{b.mismatched}✗</span>} {b.missing > 0 && <span style={{ color: "var(--ne-warning)" }}>{b.missing}?</span>}</span> : "-"}</td>
         <td style={{ ...td, color, fontWeight: 700 }}>{label}{st?.status === "released" && <div style={{ ...muted, fontWeight: 400, fontSize: 11 }}>{money(st.paid_amount)} · {st.payment_ref} · {st.paid_on}</div>}</td>
         <td style={td}>
           <div style={{ display: "flex", gap: 5 }}>
-            {!st && <button style={btn(true)} disabled={busy} onClick={() => call("generate", { period_start: period, store_id: b.store_id }, `${b.brand_name} ki statement save ho gayi.`)}>Save</button>}
+            {!st && <button style={btn(true)} disabled={busy} title="Yeh rows save ho jayengi: phir aap edit, courier se check aur payment release kar sakte hain, aur merchant ko yahi statement dikhegi" onClick={() => call("generate", { period_start: period, store_id: b.store_id }, `${b.brand_name} ki statement ban gayi. Ab rows edit karein, courier file se check karein, phir Verified aur Payment release.`)}>Statement banayein</button>}
             {st && st.status !== "released" && <button style={btn(false)} disabled={busy} title="Is cycle ke naye NeX parcels add karein (purani rows aur edits wese hi rehti hain)" onClick={() => call("generate", { period_start: period, store_id: b.store_id }, "Naye parcels add ho gaye.")}>Naye parcels</button>}
             {st && st.status !== "released" && <button style={btn(false)} onClick={() => { setForm({ fuel_pct: st.fuel_pct ?? "", note: st.note || "" }); setOpen(open === "fuel" ? null : "fuel"); }}>Fuel % / note</button>}
             {st?.status === "draft" && <button style={btn(true)} disabled={busy} onClick={() => (b.mismatched + b.missing === 0 || window.confirm(`${b.mismatched + b.missing} parcels courier se match nahi hue. Phir bhi Verified karein?`)) && call("status", { statement_id: st.id, action: "verify" }, "Verified.")}>Verified</button>}
@@ -220,7 +222,7 @@ function LineRow({ l, locked, onSaved, onDeleted, setMsg }) {
   const txt = (field, w) => <input key={`${l.id}-${field}-${l.edited_at || ""}`} style={{ ...cell, width: w }} disabled={locked} defaultValue={l[field] ?? ""} onBlur={(e) => save(field, e.target.value)} />;
   const v = l.verify_state && VERIFY[l.verify_state];
   return (
-    <tr style={{ background: l.verify_state === "mismatch" ? "color-mix(in srgb, var(--ne-danger) 8%, transparent)" : undefined }}>
+    <tr title={l.id ? undefined : "Andaza: is brand ki statement abhi bani nahi. Upar 'Statement banayein' dabayein phir edit ho sakega."} style={{ background: l.verify_state === "mismatch" ? "color-mix(in srgb, var(--ne-danger) 8%, transparent)" : undefined, opacity: l.id ? 1 : 0.7 }}>
       <td style={td}>{txt("brand_name", 110)}</td>
       <td style={td}>{txt("order_no", 70)}</td>
       <td style={td}>{txt("tracking_no", 120)}</td>
@@ -296,7 +298,8 @@ export default function NexStatementsAdmin() {
   return (
     <div style={{ ...card, display: "grid", gap: 12 }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
-        <div><b>NeX statements</b><div style={muted}>Har DEX cycle (Mon–Wed, Thu–Sun) ki har brand ki statement. Jo row yahan badlein ge, merchant ki NeX Statement mein wahi dikhegi.</div></div>
+        <div><b>NeX statements</b><div style={muted}>Har DEX cycle (Mon–Wed, Thu–Sun) ki har brand ki statement. Jo row yahan badlein ge, merchant ki NeX Statement mein wahi dikhegi.</div>
+          <div style={{ ...muted, fontSize: 11.5, marginTop: 4 }}>Tareeqa: <b>1.</b> Statement banayein (rows save hoti hain; is se pehle jo numbers dikhte hain woh sirf rate card ka andaza hain) · <b>2.</b> Koi row ghalat ho to edit karein · <b>3.</b> Courier file se check · <b>4.</b> Verified · <b>5.</b> Payment bhej kar Payment release.</div></div>
         <select style={input} value={period} onChange={(e) => setPeriod(e.target.value)}>
           {cycles.map((c, i) => <option key={c.from} value={c.from}>{showDay(c.from)} – {showDay(c.to)}{i === 0 ? " (chal raha)" : ""}</option>)}
         </select>
@@ -306,7 +309,7 @@ export default function NexStatementsAdmin() {
       {shown && (
         <>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <button style={btn(true)} disabled={busy} onClick={generateAll}><Icon name="refresh" size={13} /> {busy ? "Ban rahi hai..." : "Sab brands ki statement save / naye parcels"}</button>
+            <button style={btn(true)} disabled={busy} onClick={generateAll}><Icon name="refresh" size={13} /> {busy ? "Ban rahi hai..." : "Sab brands ki statement banayein / naye parcels"}</button>
             <button style={btn(false)} onClick={() => setShowFile(!showFile)}><Icon name="upload" size={13} /> Courier file se check</button>
             {view.lines.length > 0 && <button style={btn(false)} onClick={exportCsv}><Icon name="download" size={13} /> Excel (CSV)</button>}
           </div>
@@ -333,7 +336,7 @@ export default function NexStatementsAdmin() {
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
                 <select style={input} value={brand} onChange={(e) => setBrand(e.target.value)}>
                   <option value="">Sab brands</option>
-                  {view.brands.filter((b) => b.statement).map((b) => <option key={b.store_id} value={b.store_id}>{b.brand_name}</option>)}
+                  {view.brands.filter((b) => b.statement || b.totals.count).map((b) => <option key={b.store_id} value={b.store_id}>{b.brand_name}</option>)}
                 </select>
                 <input style={{ ...input, minWidth: 200 }} placeholder="Order, tracking, city dhoondein" value={q} onChange={(e) => setQ(e.target.value)} />
                 <label style={{ fontSize: 12.5, display: "flex", gap: 6, alignItems: "center" }}><input type="checkbox" checked={onlyIssues} onChange={(e) => setOnlyIssues(e.target.checked)} /> Sirf farq / file mein nahi</label>
@@ -343,7 +346,7 @@ export default function NexStatementsAdmin() {
                 <table style={{ borderCollapse: "collapse", width: "100%" }}>
                   <thead><tr>{["Brand", "Order", "Tracking", "Status", "Date", "City", ...NUMS.map((x) => x[1]), "Payable", "Courier", "Note", ""].map((h, i) => <th key={i} style={th}>{h}</th>)}</tr></thead>
                   <tbody>
-                    {lines.map((l) => <LineRow key={l.id} l={l} locked={statusOf[l.statement_id] === "released"} onSaved={patchLine} onDeleted={dropLine} setMsg={setMsg} />)}
+                    {lines.map((l) => <LineRow key={l.id || l.preview_key} l={l} locked={!l.id || statusOf[l.statement_id] === "released"} onSaved={patchLine} onDeleted={dropLine} setMsg={setMsg} />)}
                   </tbody>
                 </table>
               </div>
