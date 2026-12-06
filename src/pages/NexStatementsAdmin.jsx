@@ -408,7 +408,7 @@ function PeriodCard({ cycle, current }) {
               <div style={block}>
                 <div style={blockTitle}>eNeezam ka hisaab</div>
                 <Line label="Merchant se courier charges" value={t.merchant_courier} />
-                <Line label="DEX ka kharcha (rate + 13% fuel + VAT)" value={t.dex_cost} minus />
+                <Line label="DEX ka kharcha (rate + 13% fuel + VAT shipping par)" value={t.dex_cost} minus />
                 <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, marginBottom: 5, fontWeight: 700 }}><span>Farq (margin)</span><span style={{ color: t.margin >= 0 ? "var(--ne-success)" : "var(--ne-danger)" }}>{money(t.margin)}</span></div>
                 <Line label="Income + sales tax (hamare paas)" value={t.income_tax + t.sales_tax} />
                 <Line label="Merchants ko dena (payable)" value={t.payable} />
@@ -492,7 +492,7 @@ function DexPayoutBlock({ t, period, payment, onSaved }) {
     <div style={block}>
       <div style={blockTitle}>DEX se payment</div>
       <Line label="Total COD" value={t.cod} />
-      <Line label="DEX charges (rate + 13% fuel + VAT)" value={t.dex_cost} minus />
+      <Line label="DEX charges (rate + 13% fuel + VAT shipping par)" value={t.dex_cost} minus />
       <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, marginBottom: 5, fontWeight: 700 }}><span>DEX se aana chahiye</span><span>{money(expected)}</span></div>
       {t.file_rows > 0 && <Line label={`DEX file payable (${t.file_rows} parcels)`} value={t.file_payable} />}
       {got != null && (
