@@ -93,7 +93,6 @@ function NexStatementBadge({ s }) {
     <div style={{ marginBottom: 8, padding: "7px 12px", borderRadius: 9, background: bg, color, fontSize: 11, display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
       <b>{label}</b>
       {s.status === "released" && <span>{fmtMoney(s.paid_amount)} · {s.paid_on} · Ref: {s.payment_ref}</span>}
-      {s.fuel_pct != null && <span>Fuel {Number(s.fuel_pct)}%</span>}
       {s.note && <span style={{ color: "var(--ne-text)" }}>{s.note}</span>}
     </div>
   );
