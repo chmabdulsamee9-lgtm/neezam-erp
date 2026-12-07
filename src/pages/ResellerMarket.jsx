@@ -54,34 +54,50 @@ function ProductModal({ p, onClose, onAdd }) {
   );
 }
 
-/** login or a new wholesale account (own email + password; no eNeezam store needed). An email that already has an
- *  account (eNeezam, supplier) logs in with that account's password. */
+/** true while SignInBox is signing someone in, so the page does not judge the half-made login (see ResellerMarket) */
+const gate = { busy: false };
+
+/** resellers.eneezam.com lets in only accounts that signed up as resellers. An email that already has an eNeezam or
+ *  supplier account must still sign up here (with that account's password); it is then the same login, linked. */
 function SignInBox({ onDone, note }) {
   const [mode, setMode] = useState("signup");
   const [f, setF] = useState({ name: "", phone: "", email: "", password: "" });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const signIn = async (email, password) => {
-    const { error: err } = await supabase.auth.signInWithPassword({ email, password });
-    return !err;
+    const { data, error: err } = await supabase.auth.signInWithPassword({ email, password });
+    return err ? null : data.session;
+  };
+  const fail = async (msg, nextMode) => {
+    await supabase.auth.signOut();
+    setError(msg);
+    if (nextMode) setMode(nextMode);
+  };
+  const run = async () => {
+    const email = f.email.trim().toLowerCase();
+    if (mode === "login") {
+      const s = await signIn(email, f.password);
+      if (!s) { setError("Email ya password galat hai"); return; }
+      const me = await mkApi("reseller/me");
+      if (me.reseller) onDone?.(s);
+      else await fail(me.not_reseller ? "Account nahi mila. Reseller banne ke liye pehle 'Naya account' banayein." : me.error || "Dobara koshish karein", me.not_reseller ? "signup" : null);
+      return;
+    }
+    const r = await mkApi("reseller/signup", { name: f.name, phone: f.phone, email, password: f.password });
+    if (!r.ok && !r.existing) { setError(r.error || "Account nahi bana"); return; }
+    const s = await signIn(email, f.password);
+    if (!s) { setError(r.existing ? "Is email ka account pehle se hai. Usi account ka password likhein." : "Account ban gaya, Login se andar aayein."); return; }
+    if (r.existing) {
+      const reg = await mkApi("reseller/register", { name: f.name, phone: f.phone });
+      if (reg.error) { await fail(reg.error); return; }
+    }
+    onDone?.(s);
   };
   const go = async (e) => {
     e.preventDefault();
     if (busy) return;
-    setBusy(true); setError("");
-    const email = f.email.trim().toLowerCase();
-    if (mode === "login") {
-      if (await signIn(email, f.password)) onDone?.(); else setError("Email ya password galat hai");
-      setBusy(false);
-      return;
-    }
-    const r = await mkApi("reseller/signup", { name: f.name, phone: f.phone, email, password: f.password });
-    if (r.ok || r.existing) {
-      if (await signIn(email, f.password)) { onDone?.(); setBusy(false); return; }
-      setError(r.existing ? "Is email ka account pehle se hai, lekin password galat hai. Login chunein." : "Account ban gaya, Login se andar aayein.");
-      if (r.existing) setMode("login");
-    } else setError(r.error || "Account nahi bana");
-    setBusy(false);
+    setBusy(true); setError(""); gate.busy = true;
+    try { await run(); } finally { gate.busy = false; setBusy(false); }
   };
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   return (
@@ -98,7 +114,7 @@ function SignInBox({ onDone, note }) {
       <input style={input} type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} placeholder={mode === "login" ? "Password" : "Password (kam az kam 8 harf)"} minLength={mode === "login" ? undefined : 8} required value={f.password} onChange={set("password")} />
       {error && <div role="alert" style={{ color: "var(--ne-danger)", fontSize: 13 }}>{error}</div>}
       <button type="submit" style={btn(true)} disabled={busy}>{busy ? "..." : mode === "login" ? "Login" : "Account banayein"}</button>
-      {mode === "signup" && <span style={{ ...muted, fontSize: 12 }}>Free account. eNeezam store ki zaroorat nahi. Pehle se account hai? Wahi email aur password likhein.</span>}
+      {mode === "signup" && <span style={{ ...muted, fontSize: 12 }}>Free account, eNeezam store ki zaroorat nahi. Is email ka eNeezam ya supplier account pehle se hai? Usi ka password likhein, reseller account us se jud jayega.</span>}
     </form>
   );
 }
@@ -114,7 +130,7 @@ function BankBox({ bank }) {
   );
 }
 
-function Cart({ cart, setCart, session, storeId, onPlaced }) {
+function Cart({ cart, setCart, session, storeId, onPlaced, onSignedIn }) {
   const [f, setF] = useState(() => { try { return JSON.parse(localStorage.getItem("ne_mk_ship") || "null") || {}; } catch { return {}; } });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -152,7 +168,7 @@ function Cart({ cart, setCart, session, storeId, onPlaced }) {
       </div>
       <div style={{ ...card, display: "grid", gap: 10 }}>
         <b>Delivery aur payment</b>
-        {!session ? <SignInBox note="Order dene ke liye apna account banayein ya login karein. Phir apne orders yahin dekh sakenge." /> : (
+        {!session ? <SignInBox onDone={onSignedIn} note="Order dene ke liye apna account banayein ya login karein. Phir apne orders yahin dekh sakenge." /> : (
           <>
             <label style={label}>Naam<input style={input} value={f.ship_name || ""} onChange={(e) => setF({ ...f, ship_name: e.target.value })} /></label>
             <label style={label}>Mobile<input style={input} inputMode="tel" placeholder="03xxxxxxxxx" value={f.ship_phone || ""} onChange={(e) => setF({ ...f, ship_phone: e.target.value })} /></label>
@@ -220,11 +236,23 @@ export default function ResellerMarket({ embedded = false, storeId = null }) {
   const setCart = (c) => { setCartState(c); saveCart(c); };
 
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => setSession(data.session));
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
+    // on resellers.eneezam.com a login counts only for a reseller account; inside the ERP the eNeezam login is enough
+    let live = true;
+    const apply = async (s) => {
+      if (embedded || !s) { if (live) setSession(s); return; }
+      if (gate.busy) return; // SignInBox checks it and calls onDone
+      const r = await mkApi("reseller/me");
+      if (!live || gate.busy) return;
+      if (r.reseller) setSession(s);
+      else if (r.not_reseller) { await supabase.auth.signOut(); setSession(null); }
+      else setSession(s); // a network hiccup: keep the login, the order routes check again
+    };
+    supabase.auth.getSession().then(({ data }) => apply(data.session));
+    // supabase must not be awaited inside its own auth callback, so the check runs just after
+    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => { setTimeout(() => apply(s), 0); });
     mkApi("meta").then((m) => !m.error && setMeta(m));
-    return () => sub.subscription.unsubscribe();
-  }, []);
+    return () => { live = false; sub.subscription.unsubscribe(); };
+  }, [embedded]);
   const search = useCallback(async (p = 0) => {
     const r = await mkApi("catalog", { q, category: cat, page: p });
     if (r.error) { setProducts((x) => x || []); return; }
@@ -299,8 +327,8 @@ export default function ResellerMarket({ embedded = false, storeId = null }) {
           {more && <div><button style={btn(false)} onClick={() => search(page + 1)}>Aur products</button></div>}
         </>
       )}
-      {tab === "cart" && <Cart cart={cart} setCart={setCart} session={session} storeId={storeId} onPlaced={(r) => { setPlaced(r); setTab("orders"); }} />}
-      {tab === "orders" && (session ? <MyOrders placed={placed} /> : <div style={{ ...card, maxWidth: 440 }}><SignInBox note="Apne orders dekhne ke liye login karein, ya naya account banayein." /></div>)}
+      {tab === "cart" && <Cart cart={cart} setCart={setCart} session={session} storeId={storeId} onSignedIn={setSession} onPlaced={(r) => { setPlaced(r); setTab("orders"); }} />}
+      {tab === "orders" && (session ? <MyOrders placed={placed} /> : <div style={{ ...card, maxWidth: 440 }}><SignInBox onDone={setSession} note="Apne orders dekhne ke liye login karein, ya naya account banayein." /></div>)}
       {open && <ProductModal p={open} onClose={() => setOpen(null)} onAdd={add} />}
     </div>
   );
