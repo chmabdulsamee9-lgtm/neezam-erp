@@ -324,8 +324,8 @@ html, body {
 .ne-wordmark-e{ background:var(--ne-grad); -webkit-background-clip:text; background-clip:text; color:transparent; }
 
 /* ===== LOADING SKELETON (SplashScreen) ===== */
-.ne-skel{ background:#222A5C; border-radius:8px; animation:ne-skel-pulse 1.4s ease-in-out infinite; }
-:root[data-theme="light"] .ne-skel{ background:#e3e3e3; }
+/* skeletons removed app-wide (2026-12-07): a placeholder keeps its space but shows nothing */
+.ne-skel{ background:transparent !important; border-radius:8px; animation:none !important; }
 @keyframes ne-skel-pulse{ 0%,100%{ opacity:.6; } 50%{ opacity:1; } }
 .ne-skel-shell{ display:flex; width:100%; height:100vh; }
 .ne-skel-side{ width:215px; flex-shrink:0; background:var(--ne-sidebar-bg); }
