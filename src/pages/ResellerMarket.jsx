@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { supabase } from "../supabase";
 import Icon from "../components/Icon";
 import { Monogram, Wordmark } from "../components/Logo";
-import { mkApi, rs, priceFor, ORDER_STEPS, PAY_STATUS } from "../lib/marketApi";
+import { mkApi, rs, priceFor, ORDER_STEPS, PAY_STATUS, loadCities, loadAreas } from "../lib/marketApi";
 
 const card = { background: "var(--ne-surface)", border: "1px solid var(--ne-border)", borderRadius: 16, padding: 16 };
 const input = { width: "100%", padding: "10px 12px", borderRadius: 9, border: "1px solid var(--ne-border)", background: "var(--ne-bg)", color: "var(--ne-text)", fontSize: 14, boxSizing: "border-box" };
@@ -130,54 +130,172 @@ function BankBox({ bank }) {
   );
 }
 
+const ADDRESS_KEYS = ["ship_name", "ship_phone", "ship_province", "ship_city", "ship_area", "ship_subarea", "ship_address"];
+const blankParcel = () => ({ ship_name: "", ship_phone: "", ship_province: "", ship_city: "", ship_area: "", ship_subarea: "", ship_address: "", qty: {} });
+const filled = (p) => ADDRESS_KEYS.filter((k) => k !== "ship_province").every((k) => String(p[k] || "").trim().length >= 2) && p.ship_address.trim().length >= 10 && /^0?3\d{9}$/.test(String(p.ship_phone).replace(/\D/g, "").replace(/^92/, "0"));
+
+/** one delivery address: name, mobile, city (from the list), area and sub area (from the list when the city has one), address */
+function AddressBox({ p, set, cities }) {
+  const [geo, setGeo] = useState({ areas: [], subareas: {} });
+  const [cityText, setCityText] = useState(p.ship_city ? `${p.ship_city}${p.ship_province ? `, ${p.ship_province}` : ""}` : "");
+  useEffect(() => {
+    let on = true;
+    if (p.ship_city) loadAreas(p.ship_province, p.ship_city).then((g) => on && setGeo(g));
+    return () => { on = false; };
+  }, [p.ship_province, p.ship_city]);
+  const pickCity = (v) => {
+    setCityText(v);
+    const hit = cities.find((c) => `${c.city}, ${c.province}`.toLowerCase() === v.trim().toLowerCase()) || cities.find((c) => c.city.toLowerCase() === v.trim().toLowerCase());
+    set(hit ? { ship_city: hit.city, ship_province: hit.province, ship_area: "", ship_subarea: "" } : { ship_city: v.trim(), ship_province: "", ship_area: "", ship_subarea: "" });
+    if (!hit) setGeo({ areas: [], subareas: {} });
+  };
+  const subs = geo.subareas?.[p.ship_area] || [];
+  const listId = `ne-cities`;
+  return (
+    <div style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))" }}>
+      <label style={label}>Naam *<input style={input} required value={p.ship_name} onChange={(e) => set({ ship_name: e.target.value })} /></label>
+      <label style={label}>Mobile *<input style={input} required inputMode="tel" placeholder="03xxxxxxxxx" value={p.ship_phone} onChange={(e) => set({ ship_phone: e.target.value })} /></label>
+      <label style={label}>City *<input style={input} required list={listId} placeholder="City likhein aur chunein" value={cityText} onChange={(e) => pickCity(e.target.value)} /></label>
+      <label style={label}>Area *
+        {geo.areas.length ? (
+          <select style={input} required value={p.ship_area} onChange={(e) => set({ ship_area: e.target.value, ship_subarea: "" })}>
+            <option value="">Area chunein</option>{geo.areas.map((a) => <option key={a} value={a}>{a}</option>)}
+          </select>
+        ) : <input style={input} required value={p.ship_area} onChange={(e) => set({ ship_area: e.target.value })} />}
+      </label>
+      <label style={label}>Sub area *
+        {subs.length ? (
+          <select style={input} required value={p.ship_subarea} onChange={(e) => set({ ship_subarea: e.target.value })}>
+            <option value="">Sub area chunein</option>{subs.map((a) => <option key={a} value={a}>{a}</option>)}
+          </select>
+        ) : <input style={input} required value={p.ship_subarea} onChange={(e) => set({ ship_subarea: e.target.value })} />}
+      </label>
+      <label style={{ ...label, gridColumn: "1 / -1" }}>Poora address *<textarea style={{ ...input, minHeight: 56 }} required placeholder="Ghar / dukaan number, gali, landmark" value={p.ship_address} onChange={(e) => set({ ship_address: e.target.value })} /></label>
+    </div>
+  );
+}
+
 function Cart({ cart, setCart, session, storeId, onPlaced, onSignedIn }) {
-  const [f, setF] = useState(() => { try { return JSON.parse(localStorage.getItem("ne_mk_ship") || "null") || {}; } catch { return {}; } });
+  const [parcels, setParcels] = useState(() => {
+    try { const last = JSON.parse(localStorage.getItem("ne_mk_ship2") || "null"); if (last?.ship_name) return [{ ...blankParcel(), ...last, qty: {} }]; } catch { /* ignore */ }
+    return [blankParcel()];
+  });
+  const [pay, setPay] = useState("bank_transfer");
+  const [note, setNote] = useState("");
+  const [cities, setCities] = useState([]);
+  const [quote, setQuote] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  useEffect(() => { loadCities().then(setCities); }, []);
   const lines = cart.map((c) => ({ ...c, unit_price: priceFor(c.tiers, c.qty) }));
-  const total = lines.reduce((a, l) => a + (l.unit_price || 0) * l.qty, 0);
+  const goods = lines.reduce((a, l) => a + (l.unit_price || 0) * l.qty, 0);
   const setQty = (id, q) => setCart(cart.map((c) => (c.product_id === id ? { ...c, qty: Math.max(0, Math.round(Number(q) || 0)) } : c)));
+  const many = parcels.length > 1;
+  const setParcel = (i, patch) => setParcels((ps) => ps.map((p, j) => (j === i ? { ...p, ...patch } : p)));
+  const setParcelQty = (i, pid, v) => setParcels((ps) => ps.map((p, j) => (j === i ? { ...p, qty: { ...p.qty, [pid]: Math.max(0, Math.round(Number(v) || 0)) } } : p)));
+  const sentOf = (pid) => parcels.reduce((s, p) => s + (p.qty[pid] || 0), 0);
+  const addParcel = () => {
+    // the new address starts empty; the first one keeps what is not given to the others
+    setParcels((ps) => {
+      const next = [...ps, blankParcel()];
+      if (ps.length === 1) next[0] = { ...ps[0], qty: Object.fromEntries(cart.map((c) => [c.product_id, c.qty])) };
+      return next;
+    });
+  };
+  const payload = useCallback(() => ({
+    items: cart.map((c) => ({ product_id: c.product_id, qty: c.qty })),
+    parcels: parcels.map((p) => ({ ...Object.fromEntries(ADDRESS_KEYS.map((k) => [k, p[k]])), ...(many ? { items: Object.entries(p.qty).map(([product_id, qty]) => ({ product_id, qty })) } : {}) })),
+  }), [cart, parcels, many]);
+  const ready = parcels.every(filled) && lines.every((l) => l.unit_price) && (!many || cart.every((c) => sentOf(c.product_id) === c.qty));
+  useEffect(() => {
+    if (!ready || !cart.length) return undefined;
+    let on = true;
+    const t = setTimeout(async () => { const r = await mkApi("order/quote", payload()); if (on) setQuote(r); }, 400);
+    return () => { on = false; clearTimeout(t); };
+  }, [ready, payload, cart.length]);
   const place = async () => {
     setBusy(true); setError("");
-    try { localStorage.setItem("ne_mk_ship", JSON.stringify({ ship_name: f.ship_name, ship_phone: f.ship_phone, ship_city: f.ship_city, ship_address: f.ship_address })); } catch { /* ignore */ }
-    const r = await mkApi("order/place", { items: cart.map((c) => ({ product_id: c.product_id, qty: c.qty })), ...f, payment_method: f.payment_method || "bank_transfer", store_id: storeId || null });
+    try { localStorage.setItem("ne_mk_ship2", JSON.stringify(Object.fromEntries(ADDRESS_KEYS.map((k) => [k, parcels[0][k]])))); } catch { /* ignore */ }
+    const r = await mkApi("order/place", { ...payload(), payment_method: pay, note, store_id: storeId || null });
     setBusy(false);
     if (r.error) { setError(r.error); return; }
     setCart([]);
     onPlaced(r);
   };
   if (!cart.length) return <div style={card}><p style={muted}>Cart khaali hai. Products mein se kuch chunein.</p></div>;
+  const shown = ready ? quote : null; // an old quote never shows for a changed, unfinished form
+  const t = shown && !shown.error ? shown.totals : null;
+  const tax = shown?.tax;
+  const row = (l, v, strong) => <div style={{ display: "flex", justifyContent: "space-between", fontSize: strong ? 16 : 13.5 }}><span>{l}</span>{strong ? <b>{v}</b> : <span>{v}</span>}</div>;
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(300px,1fr))", gap: 14, alignItems: "start" }}>
-      <div style={{ ...card, display: "grid", gap: 10 }}>
-        <b>Cart</b>
-        {lines.map((l) => (
-          <div key={l.product_id} style={{ display: "flex", gap: 10, alignItems: "center", borderBottom: "1px solid var(--ne-border)", paddingBottom: 8 }}>
-            {l.image && <img src={l.image} alt="" width={52} height={52} style={{ objectFit: "cover", borderRadius: 8 }} />}
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 13.5, fontWeight: 700 }}>{l.title}</div>
-              <div style={{ fontSize: 12, color: l.unit_price ? "var(--ne-muted)" : "var(--ne-danger)" }}>{l.unit_price ? `${rs(l.unit_price)} per ${l.unit}` : `Kam az kam ${l.moq} ${l.unit}`}</div>
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(320px,1fr))", gap: 14, alignItems: "start" }}>
+      <div style={{ display: "grid", gap: 14 }}>
+        <div style={{ ...card, display: "grid", gap: 10 }}>
+          <b>Cart</b>
+          {lines.map((l) => (
+            <div key={l.product_id} style={{ display: "flex", gap: 10, alignItems: "center", borderBottom: "1px solid var(--ne-border)", paddingBottom: 8 }}>
+              {l.image && <img src={l.image} alt="" width={52} height={52} style={{ objectFit: "cover", borderRadius: 8 }} />}
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontSize: 13.5, fontWeight: 700 }}>{l.title}</div>
+                <div style={{ fontSize: 12, color: l.unit_price ? "var(--ne-muted)" : "var(--ne-danger)" }}>{l.unit_price ? `${rs(l.unit_price)} per ${l.unit} (${l.qty} ka rate)` : `Kam az kam ${l.moq} ${l.unit}`}</div>
+              </div>
+              <input style={{ ...input, width: 80, padding: "6px 8px" }} type="number" min={l.moq} value={l.qty} onChange={(e) => setQty(l.product_id, e.target.value)} />
+              <b style={{ width: 100, textAlign: "right", fontSize: 13 }}>{l.unit_price ? rs(l.unit_price * l.qty) : "-"}</b>
+              <button style={{ ...btn(false, true), padding: "5px 8px" }} onClick={() => setCart(cart.filter((c) => c.product_id !== l.product_id))} aria-label="Hatayein"><Icon name="trash" size={12} /></button>
             </div>
-            <input style={{ ...input, width: 80, padding: "6px 8px" }} type="number" min={l.moq} value={l.qty} onChange={(e) => setQty(l.product_id, e.target.value)} />
-            <b style={{ width: 100, textAlign: "right", fontSize: 13 }}>{l.unit_price ? rs(l.unit_price * l.qty) : "-"}</b>
-            <button style={{ ...btn(false, true), padding: "5px 8px" }} onClick={() => setCart(cart.filter((c) => c.product_id !== l.product_id))} aria-label="Hatayein"><Icon name="trash" size={12} /></button>
-          </div>
-        ))}
-        <div style={{ display: "flex", justifyContent: "space-between", fontSize: 16 }}><span>Total</span><b>{rs(total)}</b></div>
-        <span style={{ ...muted, fontSize: 12 }}>Delivery charges supplier batayega. Har supplier ka order alag banta hai.</span>
+          ))}
+          <span style={{ ...muted, fontSize: 12 }}>Rate poori quantity par lagta hai, chahe pieces alag alag addresses par jayein.</span>
+        </div>
+        <div style={{ ...card, display: "grid", gap: 6 }}>
+          <b>Hisaab</b>
+          {row("Maal", rs(t ? t.subtotal : goods))}
+          {t ? <>
+            {row(`Delivery (${t.parcels} parcel)`, rs(t.shipping_fee))}
+            {row(`Sales tax ${tax.sales_tax_pct}%`, rs(t.sales_tax))}
+            {row(`Income tax ${tax.income_tax_pct}%`, rs(t.income_tax))}
+            {row(`VAT ${tax.vat_pct}% (delivery par)`, rs(t.vat))}
+            <div style={{ borderTop: "1px solid var(--ne-border)", paddingTop: 6 }}>{row("Total", rs(t.total), true)}</div>
+          </> : <span style={{ ...muted, fontSize: 12 }}>{shown?.error ? <span style={{ color: "var(--ne-danger)" }}>{shown.error}</span> : "Address ki sab cheezein bharein, phir delivery fee, tax aur total nazar aayega."}</span>}
+        </div>
       </div>
-      <div style={{ ...card, display: "grid", gap: 10 }}>
+      <div style={{ ...card, display: "grid", gap: 12 }}>
         <b>Delivery aur payment</b>
         {!session ? <SignInBox onDone={onSignedIn} note="Order dene ke liye apna account banayein ya login karein. Phir apne orders yahin dekh sakenge." /> : (
           <>
-            <label style={label}>Naam<input style={input} value={f.ship_name || ""} onChange={(e) => setF({ ...f, ship_name: e.target.value })} /></label>
-            <label style={label}>Mobile<input style={input} inputMode="tel" placeholder="03xxxxxxxxx" value={f.ship_phone || ""} onChange={(e) => setF({ ...f, ship_phone: e.target.value })} /></label>
-            <label style={label}>City<input style={input} value={f.ship_city || ""} onChange={(e) => setF({ ...f, ship_city: e.target.value })} /></label>
-            <label style={label}>Poora address<textarea style={{ ...input, minHeight: 64 }} value={f.ship_address || ""} onChange={(e) => setF({ ...f, ship_address: e.target.value })} /></label>
-            <div style={{ display: "flex", gap: 6 }}>{[["bank_transfer", "Bank transfer"], ["cod", "Cash on delivery"]].map(([k, l]) => <button key={k} type="button" style={{ ...btn((f.payment_method || "bank_transfer") === k), borderRadius: 999 }} onClick={() => setF({ ...f, payment_method: k })}>{l}</button>)}</div>
-            <label style={label}>Note (agar ho)<input style={input} value={f.note || ""} onChange={(e) => setF({ ...f, note: e.target.value })} /></label>
+            {parcels.map((p, i) => (
+              <div key={i} style={{ display: "grid", gap: 8, border: many ? "1px solid var(--ne-border)" : "none", borderRadius: 12, padding: many ? 10 : 0 }}>
+                {many && (
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                    <b style={{ fontSize: 13.5 }}>Address {i + 1}</b>
+                    <button type="button" style={{ ...btn(false, true), padding: "4px 9px", fontSize: 12 }} onClick={() => setParcels(parcels.filter((_, j) => j !== i))}>Hatayein</button>
+                  </div>
+                )}
+                <AddressBox p={p} cities={cities} set={(patch) => setParcel(i, patch)} />
+                {many && (
+                  <div style={{ display: "grid", gap: 6 }}>
+                    <span style={{ fontSize: 12.5, fontWeight: 700 }}>Is address par kitne</span>
+                    {cart.map((c) => (
+                      <div key={c.product_id} style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13 }}>
+                        <span style={{ flex: 1, minWidth: 0 }}>{c.title}</span>
+                        <input style={{ ...input, width: 80, padding: "5px 8px" }} type="number" min={0} value={p.qty[c.product_id] ?? 0} onChange={(e) => setParcelQty(i, c.product_id, e.target.value)} />
+                        <span style={{ ...muted, fontSize: 12 }}>{c.unit}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ))}
+            {many && cart.some((c) => sentOf(c.product_id) !== c.qty) && (
+              <div role="alert" style={{ fontSize: 12.5, color: "var(--ne-danger)" }}>
+                {cart.filter((c) => sentOf(c.product_id) !== c.qty).map((c) => `${c.title}: cart mein ${c.qty}, addresses par ${sentOf(c.product_id)}`).join(" · ")}
+              </div>
+            )}
+            <div><button type="button" style={btn(false)} onClick={addParcel}><Icon name="plus" size={12} /> Aur address (alag parcel)</button></div>
+            <datalist id="ne-cities">{cities.map((c) => <option key={`${c.city}|${c.province}`} value={`${c.city}, ${c.province}`} />)}</datalist>
+            <div style={{ display: "flex", gap: 6 }}>{[["bank_transfer", "Bank transfer"], ["cod", "Cash on delivery"]].map(([k, l]) => <button key={k} type="button" style={{ ...btn(pay === k), borderRadius: 999 }} onClick={() => setPay(k)}>{l}</button>)}</div>
+            <label style={label}>Note (agar ho)<input style={input} value={note} onChange={(e) => setNote(e.target.value)} /></label>
             {error && <div role="alert" style={{ color: "var(--ne-danger)", fontSize: 13 }}>{error}</div>}
-            <button style={btn(true)} disabled={busy || lines.some((l) => !l.unit_price)} onClick={place}>{busy ? "Order ho raha hai..." : `Order karein · ${rs(total)}`}</button>
+            <button style={btn(true)} disabled={busy || !t} onClick={place}>{busy ? "Order ho raha hai..." : t ? `Order karein · ${rs(t.total)}` : "Pehle sab fields bharein"}</button>
           </>
         )}
       </div>
@@ -211,6 +329,14 @@ function MyOrders({ placed }) {
             <span style={{ fontWeight: 700, color: STEP_COLOR[o.status] }}>{ORDER_STEPS[o.status]} · <span style={{ color: o.payment_status === "paid" ? "var(--ne-success)" : "var(--ne-muted)" }}>{o.payment_method === "cod" ? "COD" : PAY_STATUS[o.payment_status]}</span></span>
           </div>
           {o.items.map((it, i) => <div key={i} style={{ fontSize: 13 }}>{it.title} × {it.qty} {it.unit} @ {rs(it.unit_price)} = <b>{rs(it.line_total)}</b></div>)}
+          {o.parcels?.length > 0 && o.parcels.map((pc, i) => (
+            <div key={i} style={{ fontSize: 12.5, background: "var(--ne-bg)", borderRadius: 8, padding: "6px 9px" }}>
+              {o.parcels.length > 1 && <b>Parcel {i + 1}: </b>}{pc.ship_name} · {pc.ship_phone} · {[pc.ship_address, pc.ship_subarea, pc.ship_area, pc.ship_city].filter(Boolean).join(", ")}
+              {o.parcels.length > 1 && <span style={muted}> · {pc.items.map((it) => `${it.title} × ${it.qty}`).join(", ")}</span>}
+              <span style={muted}> · Delivery {rs(pc.delivery_fee)}</span>
+            </div>
+          ))}
+          {Number(o.shipping_fee) > 0 && <div style={{ ...muted, fontSize: 12 }}>Maal {rs(o.subtotal)} · Delivery {rs(o.shipping_fee)} · Sales tax {rs(o.sales_tax)} · Income tax {rs(o.income_tax)} · VAT {rs(o.vat)}</div>}
           <div style={{ fontSize: 13 }}>Total <b>{rs(o.total)}</b>{o.tracking_no ? <> · {o.courier} tracking <b>{o.tracking_no}</b></> : null}</div>
           {o.payment_method === "bank_transfer" && o.payment_status === "unpaid" && o.status !== "cancelled" && (
             <label style={{ ...label, maxWidth: 320 }}>Payment ki screenshot lagayein<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => proof(o, e.target.files?.[0])} /></label>

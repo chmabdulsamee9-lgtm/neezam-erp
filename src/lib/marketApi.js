@@ -40,3 +40,25 @@ export function priceFor(tiers, qty) {
   for (const t of tiers) if (q >= t.min_qty) p = t.price;
   return p;
 }
+
+// Pakistan provinces / cities / areas / sub areas (the worker's geo data, the same list the storefront checkout uses)
+let geoCities = null;
+/** [{ city, province }] of every city, loaded once */
+export async function loadCities() {
+  if (geoCities) return geoCities;
+  try {
+    const d = await (await fetch(`${CF}/get-geo-data`)).json();
+    geoCities = (d.provinces || []).flatMap((p) => (p.cities || []).map((c) => ({ city: c.name, province: p.name })));
+  } catch { geoCities = []; }
+  return geoCities;
+}
+const areaCache = {};
+/** { areas: [], subareas: { area: [] } } of a city ({} when unknown) */
+export async function loadAreas(province, city) {
+  const k = `${province}|${city}`;
+  if (!areaCache[k]) {
+    areaCache[k] = fetch(`${CF}/get-geo-areas?province=${encodeURIComponent(province || "")}&city=${encodeURIComponent(city)}&with=subareas&v=ur1`)
+      .then((r) => r.json()).then((d) => ({ areas: d.areas || [], subareas: d.subareas || {} })).catch(() => ({ areas: [], subareas: {} }));
+  }
+  return areaCache[k];
+}

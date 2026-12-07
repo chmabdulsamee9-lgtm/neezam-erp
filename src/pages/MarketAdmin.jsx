@@ -134,9 +134,9 @@ function Orders({ setMsg }) {
               <tr key={o.id}>
                 <td style={td}><b>#{o.order_no}</b><div style={muted}>{day(o.created_at)}</div></td>
                 <td style={td}>{o.mk_suppliers?.business_name || "-"}</td>
-                <td style={td}>{o.reseller_email || "-"}<div style={muted}>{o.ship_name} · {o.ship_city} · {o.ship_phone}</div></td>
+                <td style={td}>{o.reseller_email || "-"}<div style={muted}>{o.parcels?.length > 1 ? `${o.parcels.length} parcels: ${[...new Set(o.parcels.map((pc) => pc.ship_city))].join(", ")}` : `${o.ship_name} · ${o.ship_city} · ${o.ship_phone}`}</div></td>
                 <td style={td}>{o.items.map((it, i) => <div key={i}>{it.title} × {it.qty}</div>)}</td>
-                <td style={td}>{rs(o.total)}</td>
+                <td style={td}>{rs(o.total)}{Number(o.shipping_fee) > 0 && <div style={muted}>Maal {rs(o.subtotal)} · Delivery {rs(o.shipping_fee)} · Tax {rs(Number(o.sales_tax) + Number(o.income_tax) + Number(o.vat))}</div>}</td>
                 <td style={td}>{rs(o.commission)} <span style={muted}>({o.commission_pct}%)</span></td>
                 <td style={td}>{o.payment_method === "cod" ? "COD · " : ""}{PAY_STATUS[o.payment_status]}{o.has_proof && <div><button style={{ ...btn(false), padding: "3px 8px", fontSize: 11.5 }} onClick={() => openFile({ kind: "proof", order_id: o.id }, setMsg)}>Screenshot</button></div>}</td>
                 <td style={td}>{ORDER_STEPS[o.status]}{o.tracking_no && <div style={muted}>{o.courier} {o.tracking_no}</div>}</td>
@@ -156,12 +156,18 @@ function Orders({ setMsg }) {
 }
 
 function Settings({ data, reload, setMsg }) {
-  const [f, setF] = useState({ commission_pct: data.settings.commission_pct ?? 10, bank_name: data.settings.bank_name || "", account_title: data.settings.account_title || "", account_number: data.settings.account_number || "", iban: data.settings.iban || "" });
+  const [f, setF] = useState({ commission_pct: data.settings.commission_pct ?? 10, delivery_markup_pct: data.settings.delivery_markup_pct ?? 100, sales_tax_pct: data.settings.sales_tax_pct ?? 2, income_tax_pct: data.settings.income_tax_pct ?? 2, vat_pct: data.settings.vat_pct ?? 16, bank_name: data.settings.bank_name || "", account_title: data.settings.account_title || "", account_number: data.settings.account_number || "", iban: data.settings.iban || "" });
   const save = async () => { const d = await mkApi("admin/settings", f); setMsg(d.error || "Settings save."); if (!d.error) reload(); };
   return (
     <div style={{ ...card, display: "grid", gap: 10, maxWidth: 560 }}>
       <b>Marketplace settings</b>
       <label style={{ ...muted, display: "grid", gap: 4 }}>eNeezam commission % (har order ki raqam se; supplier par alag bhi lag sakta hai)<input style={input} type="number" min="0" max="50" value={f.commission_pct} onChange={(e) => setF({ ...f, commission_pct: e.target.value })} /></label>
+      <b style={{ marginTop: 6 }}>Checkout: delivery fee aur tax</b>
+      <label style={{ ...muted, display: "grid", gap: 4 }}>Delivery fee: NeX default rates par kitna % zyada (100 = double)<input style={input} type="number" min="0" max="500" value={f.delivery_markup_pct} onChange={(e) => setF({ ...f, delivery_markup_pct: e.target.value })} /></label>
+      <span style={{ ...muted, fontSize: 12 }}>Har address (parcel) ki fee NeX ke default rate card se: region aur weight ke hisaab se shipping + fuel, phir yeh % upar. Rate card: Master Dashboard › NeX.</span>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 8 }}>
+        {[["sales_tax_pct", "Sales tax % (maal par)"], ["income_tax_pct", "Income tax % (maal par)"], ["vat_pct", "VAT % (delivery fee par)"]].map(([k, l]) => <label key={k} style={{ ...muted, display: "grid", gap: 4 }}>{l}<input style={input} type="number" min="0" max="100" step="0.01" value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></label>)}
+      </div>
       <span style={muted}>Resellers is account mein payment bhejte hain:</span>
       {[["bank_name", "Bank"], ["account_title", "Account title"], ["account_number", "Account number"], ["iban", "IBAN"]].map(([k, l]) => <label key={k} style={{ ...muted, display: "grid", gap: 4 }}>{l}<input style={input} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></label>)}
       <div><button style={btn(true)} onClick={save}>Save</button></div>
