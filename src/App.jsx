@@ -11,6 +11,7 @@ import './theme.css'
 import './look.css'
 import { billingApi } from './lib/billingApi'
 import { isPartnerSite } from './lib/partnerApi'
+import { isSupplierSite, isResellerSite } from './lib/marketApi'
 import { supabase } from './supabase'
 import LoadingBar from './components/LoadingBar'
 import PullToRefresh from './components/PullToRefresh'
@@ -212,6 +213,9 @@ const BillingAdmin = lazyPage(() => import('./pages/BillingAdmin'), 'master-dash
 const PartnersAdmin = lazyPage(() => import('./pages/PartnersAdmin'), 'master-dashboard/partners', { skeleton: false })
 const SeoAgent = lazyPage(() => import('./pages/SeoAgent'), 'master-dashboard/seo', { skeleton: false })
 const NexAdmin = lazyPage(() => import('./pages/NexAdmin'), 'master-dashboard/nex', { skeleton: false })
+const MarketAdmin = lazyPage(() => import('./pages/MarketAdmin'), 'master-dashboard/marketplace', { skeleton: false })
+const SupplierPortal = lazyPage(() => import('./pages/SupplierPortal'), null, { skeleton: false })
+const ResellerMarket = lazyPage(() => import('./pages/ResellerMarket'), 'wholesale', { skeleton: false })
 const PartnerPortal = lazyPage(() => import('./pages/PartnerPortal'), null, { skeleton: false })
 const StoreGrowthPage = lazyPage(() => import('./pages/StoreGrowth'), 'online-store/collections')
 const ShopifyCallback = lazyPage(() => import('./pages/ShopifyCallback'), null)
@@ -347,6 +351,7 @@ const NAV_ICONS = {
   'group:sales-channels': <svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="7"/><path d="M3 10h14"/><path d="M10 3c2.2 2 2.2 12 0 14"/><path d="M10 3c-2.2 2-2.2 12 0 14"/></svg>,
   'group:courier-payments': <svg viewBox="0 0 20 20"><rect x="2.5" y="5" width="15" height="10.5" rx="2"/><path d="M2.5 8.5h15"/><path d="M6 12.5h3"/></svg>,
   'finance-statement': <svg viewBox="0 0 20 20"><rect x="4" y="2" width="12" height="16" rx="2"/><rect x="6" y="4.3" width="8" height="3" rx="0.5"/><circle cx="6.8" cy="11" r=".9" fill="currentColor" stroke="none"/><circle cx="10" cy="11" r=".9" fill="currentColor" stroke="none"/><circle cx="13.2" cy="11" r=".9" fill="currentColor" stroke="none"/><circle cx="6.8" cy="14.5" r=".9" fill="currentColor" stroke="none"/><circle cx="10" cy="14.5" r=".9" fill="currentColor" stroke="none"/><circle cx="13.2" cy="14.5" r=".9" fill="currentColor" stroke="none"/></svg>,
+  wholesale: <svg viewBox="0 0 20 20"><path d="M3 7.5 4.5 3h11L17 7.5"/><path d="M3 7.5h14v1a2.3 2.3 0 0 1-4.6 0 2.3 2.3 0 0 1-4.8 0A2.3 2.3 0 0 1 3 8.5z"/><path d="M4.5 10.5V17h11v-6.5"/><path d="M8.5 17v-4h3v4"/></svg>,
   'nex-statement': <svg viewBox="0 0 20 20"><rect x="4" y="2" width="12" height="16" rx="2"/><rect x="6" y="4.3" width="8" height="3" rx="0.5"/><circle cx="6.8" cy="11" r=".9" fill="currentColor" stroke="none"/><circle cx="10" cy="11" r=".9" fill="currentColor" stroke="none"/><circle cx="13.2" cy="11" r=".9" fill="currentColor" stroke="none"/><circle cx="6.8" cy="14.5" r=".9" fill="currentColor" stroke="none"/><circle cx="10" cy="14.5" r=".9" fill="currentColor" stroke="none"/><circle cx="13.2" cy="14.5" r=".9" fill="currentColor" stroke="none"/></svg>,
 }
 
@@ -900,6 +905,10 @@ function MasterDashboard({ allStores, pendingProfiles, onApprove, onEnterStore, 
           <button onClick={() => navigate('/master-dashboard/nex')}
             style={{ padding: '8px 16px', borderRadius: 9, border: '1px solid var(--ne-border)', background: 'transparent', color: 'var(--ne-text)', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
             <Icon name="truck" size={13} /> NeX
+          </button>
+          <button onClick={() => navigate('/master-dashboard/marketplace')}
+            style={{ padding: '8px 16px', borderRadius: 9, border: '1px solid var(--ne-border)', background: 'transparent', color: 'var(--ne-text)', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <Icon name="store" size={13} /> Marketplace
           </button>
           <button onClick={() => navigate('/master-dashboard/ui-editor')}
             style={{ padding: '8px 16px', borderRadius: 9, border: '1px solid var(--ne-border)', background: 'transparent', color: 'var(--ne-text)', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
@@ -1760,7 +1769,7 @@ function App() {
           persistStoreId(fallbackStoreId)
         }
         const isProductionDomain = window.location.hostname.includes('portal.eneezam.com')
-        if (['/accounts', '/billing', '/master-dashboard/billing', '/master-dashboard/partners', '/master-dashboard/nex', '/master-dashboard/seo'].includes(location.pathname)) {
+        if (['/accounts', '/billing', '/master-dashboard/billing', '/master-dashboard/partners', '/master-dashboard/nex', '/master-dashboard/seo', '/master-dashboard/marketplace', '/wholesale'].includes(location.pathname)) {
           // store-independent page — don't bounce a direct load of it
         } else if (isProductionDomain) {
           if (location.pathname !== '/home') {
@@ -2278,6 +2287,9 @@ function App() {
 
   // partners.eneezam.com: its own sign-in and pages (PartnerPortal), never the ERP
   if (isPartnerSite()) return <PartnerPortal />
+  // supplier.eneezam.com and resellers.eneezam.com: the wholesale marketplace (market.js), their own sign-in
+  if (isSupplierSite()) return <SupplierPortal />
+  if (isResellerSite()) return <ResellerMarket />
 
   const LegalPage = LEGAL_ROUTES[location.pathname]
   if (LegalPage) return <div className="ne-public"><LegalPage /></div>
@@ -2315,6 +2327,7 @@ function App() {
   if (activeMenu === 'master-dashboard/billing' && profile.role === 'creator') return <BillingAdmin onExit={() => navigate('/master-dashboard')} />
   if (activeMenu === 'master-dashboard/partners' && profile.role === 'creator') return <PartnersAdmin onExit={() => navigate('/master-dashboard')} />
   if (activeMenu === 'master-dashboard/nex' && profile.role === 'creator') return <NexAdmin onExit={() => navigate('/master-dashboard')} />
+  if (activeMenu === 'master-dashboard/marketplace' && profile.role === 'creator') return <MarketAdmin onExit={() => navigate('/master-dashboard')} />
   if (activeMenu === 'master-dashboard/seo' && profile.role === 'creator') return <SeoAgent onExit={() => navigate('/master-dashboard')} />
 
   // /accounts is store-independent (account identity, not store access), so it renders here —
@@ -2461,6 +2474,8 @@ function App() {
     { id: 'store-connect', label: t('nav.store-connect'), parent: 'group:sales-channels' },
     { id: 'ads', label: t('nav.ads'), parent: 'group:sales-channels' },
     { id: 'suggestions', label: t('nav.suggestions') },
+    // wholesale marketplace: buy from eNeezam's verified suppliers (ResellerMarket, also on resellers.eneezam.com)
+    { id: 'wholesale', label: 'Wholesale Market' },
   ]
 
   const alwaysVisibleIds = ['home']
@@ -2923,6 +2938,9 @@ function App() {
             {activeMenu === 'ledger' && hasAccess('ledger') && (
               <SupplierLedger storeId={selectedStoreId} cfUrl={CF_URL} />
             )}
+            {activeMenu === 'wholesale' && (
+              <ResellerMarket embedded storeId={selectedStoreId} />
+            )}
             {activeMenu === 'returns' && hasAccess('returns') && !storePending && (
               <Returns storeId={selectedStoreId} ordersStore={ordersStore} cfUrl={CF_URL} />
             )}
@@ -2947,7 +2965,7 @@ function App() {
               <StoreGrowthPage storeId={selectedStoreId} page={activeMenu.slice('online-store/'.length)} />
             )}
             <NeeziJobPill onOpen={() => { if (activeMenu !== 'online-store') navigate('/online-store') }} />
-            {!['home', 'dashboard', 'store-connect', 'online-store', 'theme-editor', 'products', 'finance-statement', 'nex-statement', 'meta-connect', 'ads', 'orders', 'whatsapp', 'team', 'activity-log', 'settings', 'pnl', 'ledger', 'returns', 'budget', 'courier', 'courier-connect', 'courier-dashboard', 'courier-dashboard/detailed', 'master-dashboard/dev-monitor', 'master-dashboard/gemini-monitor', 'master-dashboard/ui-editor', 'master-dashboard/agnes-monitor', 'online-store/collections', 'online-store/menus', 'online-store/campaigns', 'online-store/social-proof', 'online-store/reviews'].includes(navMenu) && (
+            {!['home', 'wholesale', 'dashboard', 'store-connect', 'online-store', 'theme-editor', 'products', 'finance-statement', 'nex-statement', 'meta-connect', 'ads', 'orders', 'whatsapp', 'team', 'activity-log', 'settings', 'pnl', 'ledger', 'returns', 'budget', 'courier', 'courier-connect', 'courier-dashboard', 'courier-dashboard/detailed', 'master-dashboard/dev-monitor', 'master-dashboard/gemini-monitor', 'master-dashboard/ui-editor', 'master-dashboard/agnes-monitor', 'online-store/collections', 'online-store/menus', 'online-store/campaigns', 'online-store/social-proof', 'online-store/reviews'].includes(navMenu) && (
               <div style={{ padding: '1.25rem' }}>
                 <div style={{ background: 'var(--ne-surface)', border: '1px solid var(--ne-border)', borderRadius: 14, padding: '2rem', textAlign: 'center' }}>
                   <h2 style={{ color: '#fff', marginBottom: 8 }}>{pageTitleLookup.find(m => m.id === navMenu)?.label}</h2>

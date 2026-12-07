@@ -1,0 +1,42 @@
+import { supabase } from "../supabase";
+
+const CF = "https://neezam-erp.chmabdulsamee9.workers.dev";
+
+/** POST to the worker's /mk routes (worker market.js). Never throws: { error } on any failure. `body` may be a FormData. */
+export async function mkApi(path, body = {}) {
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    const isForm = typeof FormData !== "undefined" && body instanceof FormData;
+    const headers = isForm ? {} : { "Content-Type": "application/json" };
+    if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`;
+    const res = await fetch(`${CF}/mk/${path}`, { method: "POST", headers, body: isForm ? body : JSON.stringify(body) });
+    const data = await res.json().catch(() => null);
+    return data || { error: `HTTP ${res.status}` };
+  } catch (err) {
+    return { error: err.message || "Connection problem" };
+  }
+}
+
+const devHost = () => {
+  const h = window.location.hostname;
+  return h.includes("pages.dev") || h === "localhost" || h === "127.0.0.1";
+};
+const onPath = (p) => window.location.pathname === p || window.location.pathname.startsWith(`${p}/`);
+
+/** supplier.eneezam.com, or /supplier on a dev build */
+export const isSupplierSite = () => window.location.hostname.startsWith("supplier.") || (devHost() && onPath("/supplier"));
+/** resellers.eneezam.com, or /resellers on a dev build */
+export const isResellerSite = () => window.location.hostname.startsWith("resellers.") || (devHost() && onPath("/resellers"));
+
+export const rs = (n) => `Rs. ${(Number(n) || 0).toLocaleString("en-PK", { maximumFractionDigits: 2 })}`;
+export const ORDER_STEPS = { placed: "Naya", confirmed: "Confirm", dispatched: "Dispatch", delivered: "Delivered", cancelled: "Cancel" };
+export const PAY_STATUS = { unpaid: "Payment baaqi", proof_uploaded: "Screenshot mili", paid: "Paid", refunded: "Refund" };
+
+/** the per-unit price for a quantity (the highest tier it reaches); null below the MOQ (same as the worker) */
+export function priceFor(tiers, qty) {
+  const q = Math.round(Number(qty));
+  if (!Array.isArray(tiers) || !tiers.length || !(q >= tiers[0].min_qty)) return null;
+  let p = tiers[0].price;
+  for (const t of tiers) if (q >= t.min_qty) p = t.price;
+  return p;
+}
