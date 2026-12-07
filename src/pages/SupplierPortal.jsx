@@ -274,9 +274,16 @@ function Orders() {
           </div>
           <div style={{ display: "grid", gap: 4 }}>{o.items.map((it, i) => <div key={i} style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13 }}>{it.image && <img src={it.image} alt="" width={36} height={36} style={{ objectFit: "cover", borderRadius: 6 }} />}<span>{it.title} × {it.qty} {it.unit} @ {rs(it.unit_price)}</span><b style={{ marginLeft: "auto" }}>{rs(it.line_total)}</b></div>)}</div>
           <div style={{ display: "flex", gap: 16, flexWrap: "wrap", fontSize: 13 }}>
-            <span>Total {rs(o.total)}</span><span>eNeezam commission {o.commission_pct}%: −{rs(o.commission)}</span><b>Aap ko milega {rs(o.supplier_amount)}</b>
+            <span>Maal {rs(o.subtotal)}</span><span>eNeezam commission {o.commission_pct}%: −{rs(o.commission)}</span><b>Aap ko milega {rs(o.supplier_amount)}</b>
           </div>
-          <div style={{ fontSize: 13, background: "var(--ne-bg)", borderRadius: 10, padding: 10 }}>Bhejna hai: <b>{o.ship_name}</b> · {o.ship_phone} · {o.ship_address}, {o.ship_city}{o.note ? <div style={muted}>Note: {o.note}</div> : null}</div>
+          {(o.parcels?.length ? o.parcels : [{ ship_name: o.ship_name, ship_phone: o.ship_phone, ship_address: o.ship_address, ship_city: o.ship_city, items: null }]).map((pc, i, all) => (
+            <div key={i} style={{ fontSize: 13, background: "var(--ne-bg)", borderRadius: 10, padding: 10, display: "grid", gap: 3 }}>
+              <span>{all.length > 1 ? <b>Parcel {i + 1}: </b> : "Bhejna hai: "}<b>{pc.ship_name}</b> · {pc.ship_phone}</span>
+              <span>{[pc.ship_address, pc.ship_subarea, pc.ship_area, pc.ship_city, pc.ship_province].filter(Boolean).join(", ")}</span>
+              {pc.items && <span style={muted}>{pc.items.map((it) => `${it.title} × ${it.qty} ${it.unit || ""}`).join(" · ")}</span>}
+            </div>
+          ))}
+          {o.note ? <div style={{ ...muted, fontSize: 13 }}>Note: {o.note}</div> : null}
           {o.tracking_no && <div style={{ fontSize: 13 }}>{o.courier} · Tracking <b>{o.tracking_no}</b></div>}
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
             {o.status === "placed" && <button style={btn(true)} onClick={() => move(o, "confirmed")}>Confirm</button>}
