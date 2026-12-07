@@ -30,21 +30,36 @@ function Shell({ children, onSignOut, name }) {
   );
 }
 
-function Welcome() {
+// Login lets only supplier accounts in ("Account nahi mila" for any other account). Signup makes a new account, or, for an
+// email that already has an eNeezam account, signs in with that account's password and makes it a supplier too.
+function Welcome({ setPending, onReady, notice }) {
   const [mode, setMode] = useState("login");
   const [f, setF] = useState({ email: "", password: "", business_name: "", phone: "" });
-  const [error, setError] = useState("");
+  const [error, setError] = useState(notice || "");
   const [busy, setBusy] = useState(false);
+  const email = () => f.email.trim().toLowerCase();
+  const signIn = () => supabase.auth.signInWithPassword({ email: email(), password: f.password });
   const submit = async (e) => {
     e.preventDefault();
-    setBusy(true); setError("");
-    if (mode === "signup") {
-      const r = await mkApi("supplier/signup", f);
-      if (r.error) { setBusy(false); setError(r.error); return; }
+    setBusy(true); setError(""); setPending(true);
+    const fail = async (msg, signOut) => { if (signOut) await supabase.auth.signOut(); setPending(false); setBusy(false); setError(msg); };
+    if (mode === "login") {
+      const { error: err } = await signIn();
+      if (err) return fail("Account nahi mila: email ya password galat hai");
+      const me = await mkApi("supplier/me");
+      if (me.not_supplier) return fail("Account nahi mila. Supplier banne ke liye 'Naya supplier account' chunein.", true);
+      setPending(false); setBusy(false); onReady();
+      return;
     }
-    const { error: err } = await supabase.auth.signInWithPassword({ email: f.email.trim().toLowerCase(), password: f.password });
-    setBusy(false);
-    if (err) setError("Email ya password galat hai");
+    const r = await mkApi("supplier/signup", { ...f, email: email() });
+    if (r.error && !r.existing) return fail(r.error);
+    const { error: err } = await signIn();
+    if (err) return fail(r.existing ? "Is email ka eNeezam account pehle se hai. Usi account ka password likhein." : "Account ban gaya lekin login nahi hua. Login karein.");
+    if (r.existing) {
+      const reg = await mkApi("supplier/register", { business_name: f.business_name, phone: f.phone });
+      if (reg.error) return fail(reg.error, true);
+    }
+    setPending(false); setBusy(false); onReady();
   };
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   return (
@@ -65,7 +80,7 @@ function Welcome() {
           {mode === "signup" && <label style={label}>Mobile<input style={input} inputMode="tel" placeholder="03xxxxxxxxx" value={f.phone} onChange={set("phone")} /></label>}
           <label style={label}>Email<input style={input} type="email" autoComplete="username" required value={f.email} onChange={set("email")} /></label>
           <label style={label}>Password<input style={input} type="password" autoComplete={mode === "signup" ? "new-password" : "current-password"} minLength={mode === "signup" ? 8 : undefined} required value={f.password} onChange={set("password")} /></label>
-          {mode === "signup" && <p style={{ ...muted, fontSize: 12 }}>Account ke baad KYC (CNIC, bank) bharein. eNeezam approve karega, phir products list kar sakenge.</p>}
+          {mode === "signup" && <p style={{ ...muted, fontSize: 12 }}>eNeezam ka account pehle se hai? Wahi email aur password likhein. Account ke baad KYC (CNIC, bank) bharein; eNeezam approve karega, phir products list kar sakenge.</p>}
           {error && <div role="alert" style={{ color: "var(--ne-danger)", fontSize: 13 }}>{error}</div>}
           <button type="submit" style={btn(true)} disabled={busy}>{busy ? "..." : mode === "signup" ? "Account banayein" : "Login"}</button>
         </form>
@@ -308,19 +323,26 @@ export default function SupplierPortal() {
   const [session, setSession] = useState(undefined);
   const [me, setMe] = useState(null);
   const [tab, setTab] = useState("products");
+  const [pending, setPending] = useState(false); // sign-in / signup in progress on the Welcome form
+  const [notice, setNotice] = useState("");
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setSession(data.session));
     const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setSession(s));
     return () => sub.subscription.unsubscribe();
   }, []);
-  const load = useCallback(async () => { setMe(await mkApi("supplier/me")); }, []);
-  useEffect(() => { if (session) load(); }, [session, load]);
+  const load = useCallback(async () => {
+    const r = await mkApi("supplier/me");
+    // an account that is not a supplier is never let in: signed out again, "Account nahi mila"
+    if (r.not_supplier) { await supabase.auth.signOut(); setNotice("Account nahi mila. Supplier banne ke liye 'Naya supplier account' chunein."); setMe(null); return; }
+    setMe(r);
+  }, []);
+  useEffect(() => { if (session && !pending) load(); }, [session, pending, load]);
   const signOut = async () => { await supabase.auth.signOut(); setMe(null); };
 
   if (session === undefined) return <Shell><div style={card}>Load ho raha hai...</div></Shell>;
-  if (!session) return <Welcome />;
+  if (!session || pending) return <Welcome key={notice} notice={notice} setPending={setPending} onReady={load} />;
   if (!me) return <Shell onSignOut={signOut}><div style={card}>Load ho raha hai...</div></Shell>;
-  if (me.error) return <Shell onSignOut={signOut}><div style={card}><p style={muted}>{me.not_supplier ? "Yeh email supplier account nahi. Supplier account ke liye logout karke 'Naya supplier account' banayein." : me.error}</p></div></Shell>;
+  if (me.error) return <Shell onSignOut={signOut}><div style={card}><p style={muted}>{me.error}</p></div></Shell>;
   const s = me.supplier;
   return (
     <Shell onSignOut={signOut} name={s.business_name}>
