@@ -54,24 +54,51 @@ function ProductModal({ p, onClose, onAdd }) {
   );
 }
 
-function SignInBox({ onDone }) {
-  const [f, setF] = useState({ email: "", password: "" });
+/** login or a new wholesale account (own email + password; no eNeezam store needed). An email that already has an
+ *  account (eNeezam, supplier) logs in with that account's password. */
+function SignInBox({ onDone, note }) {
+  const [mode, setMode] = useState("signup");
+  const [f, setF] = useState({ name: "", phone: "", email: "", password: "" });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const signIn = async (email, password) => {
+    const { error: err } = await supabase.auth.signInWithPassword({ email, password });
+    return !err;
+  };
   const go = async (e) => {
     e.preventDefault();
+    if (busy) return;
     setBusy(true); setError("");
-    const { error: err } = await supabase.auth.signInWithPassword({ email: f.email.trim().toLowerCase(), password: f.password });
+    const email = f.email.trim().toLowerCase();
+    if (mode === "login") {
+      if (await signIn(email, f.password)) onDone?.(); else setError("Email ya password galat hai");
+      setBusy(false);
+      return;
+    }
+    const r = await mkApi("reseller/signup", { name: f.name, phone: f.phone, email, password: f.password });
+    if (r.ok || r.existing) {
+      if (await signIn(email, f.password)) { onDone?.(); setBusy(false); return; }
+      setError(r.existing ? "Is email ka account pehle se hai, lekin password galat hai. Login chunein." : "Account ban gaya, Login se andar aayein.");
+      if (r.existing) setMode("login");
+    } else setError(r.error || "Account nahi bana");
     setBusy(false);
-    if (err) setError("Email ya password galat hai"); else onDone?.();
   };
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   return (
     <form onSubmit={go} style={{ display: "grid", gap: 10 }}>
-      <p style={muted}>Order ke liye apne eNeezam account se login karein. Account nahi? <a href="https://portal.eneezam.com" target="_blank" rel="noreferrer" style={{ color: "var(--ne-accent)" }}>Free account banayein</a></p>
-      <input style={input} type="email" autoComplete="username" placeholder="Email" required value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
-      <input style={input} type="password" autoComplete="current-password" placeholder="Password" required value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} />
+      {note && <p style={muted}>{note}</p>}
+      <div style={{ display: "flex", gap: 6 }}>
+        {[["signup", "Naya account"], ["login", "Login"]].map(([k, l]) => <button key={k} type="button" style={{ ...btn(mode === k), borderRadius: 999 }} onClick={() => { setMode(k); setError(""); }}>{l}</button>)}
+      </div>
+      {mode === "signup" && <>
+        <input style={input} autoComplete="name" placeholder="Aap ka naam" required value={f.name} onChange={set("name")} />
+        <input style={input} inputMode="tel" autoComplete="tel" placeholder="Mobile 03xxxxxxxxx" required value={f.phone} onChange={set("phone")} />
+      </>}
+      <input style={input} type="email" autoComplete="username" placeholder="Email" required value={f.email} onChange={set("email")} />
+      <input style={input} type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} placeholder={mode === "login" ? "Password" : "Password (kam az kam 8 harf)"} minLength={mode === "login" ? undefined : 8} required value={f.password} onChange={set("password")} />
       {error && <div role="alert" style={{ color: "var(--ne-danger)", fontSize: 13 }}>{error}</div>}
-      <button type="submit" style={btn(true)} disabled={busy}>{busy ? "..." : "Login"}</button>
+      <button type="submit" style={btn(true)} disabled={busy}>{busy ? "..." : mode === "login" ? "Login" : "Account banayein"}</button>
+      {mode === "signup" && <span style={{ ...muted, fontSize: 12 }}>Free account. eNeezam store ki zaroorat nahi. Pehle se account hai? Wahi email aur password likhein.</span>}
     </form>
   );
 }
@@ -125,7 +152,7 @@ function Cart({ cart, setCart, session, storeId, onPlaced }) {
       </div>
       <div style={{ ...card, display: "grid", gap: 10 }}>
         <b>Delivery aur payment</b>
-        {!session ? <SignInBox /> : (
+        {!session ? <SignInBox note="Order dene ke liye apna account banayein ya login karein. Phir apne orders yahin dekh sakenge." /> : (
           <>
             <label style={label}>Naam<input style={input} value={f.ship_name || ""} onChange={(e) => setF({ ...f, ship_name: e.target.value })} /></label>
             <label style={label}>Mobile<input style={input} inputMode="tel" placeholder="03xxxxxxxxx" value={f.ship_phone || ""} onChange={(e) => setF({ ...f, ship_phone: e.target.value })} /></label>
@@ -215,10 +242,18 @@ export default function ResellerMarket({ embedded = false, storeId = null }) {
   const minPrice = (p) => p.tiers[p.tiers.length - 1]?.price;
   const header = (
     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+      {(tab !== "shop" || embedded) && (
+        <button style={{ ...btn(false), padding: "7px 11px" }} aria-label="Wapas"
+          onClick={() => { if (tab !== "shop") { setTab("shop"); return; } if (window.history.length > 1) window.history.back(); else window.location.assign("/"); }}>
+          ← {tab !== "shop" ? "Products" : "Wapas"}
+        </button>
+      )}
       {embedded ? <div><h1 style={{ margin: 0, fontSize: 20 }}>Wholesale Market</h1><p style={{ ...muted, fontSize: 12 }}>Verified suppliers se wholesale maal, quantity ke hisaab se rate.</p></div>
         : <div style={{ display: "flex", alignItems: "center", gap: 8 }}><Monogram size={26} /><Wordmark size={19} /><span style={{ fontSize: 13, color: "var(--ne-muted)", fontWeight: 600 }}>Wholesale</span></div>}
+      </div>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-        {[["shop", "Products", "store"], ["cart", `Cart${count ? ` (${count})` : ""}`, "card"], ...(session ? [["orders", "Mere orders", "truck"]] : [])].map(([k, l, ic]) => <button key={k} style={{ ...btn(tab === k), borderRadius: 999 }} onClick={() => setTab(k)}><Icon name={ic} size={13} /> {l}</button>)}
+        {[["shop", "Products", "store"], ["cart", `Cart${count ? ` (${count})` : ""}`, "card"], ["orders", session ? "Mere orders" : "Login / Account", session ? "truck" : "team"]].map(([k, l, ic]) => <button key={k} style={{ ...btn(tab === k), borderRadius: 999 }} onClick={() => setTab(k)}><Icon name={ic} size={13} /> {l}</button>)}
         {!embedded && session && <button style={btn(false)} onClick={() => supabase.auth.signOut()}><Icon name="logout" size={13} /></button>}
       </div>
     </div>
@@ -265,7 +300,7 @@ export default function ResellerMarket({ embedded = false, storeId = null }) {
         </>
       )}
       {tab === "cart" && <Cart cart={cart} setCart={setCart} session={session} storeId={storeId} onPlaced={(r) => { setPlaced(r); setTab("orders"); }} />}
-      {tab === "orders" && session && <MyOrders placed={placed} />}
+      {tab === "orders" && (session ? <MyOrders placed={placed} /> : <div style={{ ...card, maxWidth: 440 }}><SignInBox note="Apne orders dekhne ke liye login karein, ya naya account banayein." /></div>)}
       {open && <ProductModal p={open} onClose={() => setOpen(null)} onAdd={add} />}
     </div>
   );
