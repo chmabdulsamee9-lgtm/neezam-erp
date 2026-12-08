@@ -108,10 +108,13 @@ function CourierFile({ period, onDone }) {
     // return, failed-delivery and COD surcharge fees count as DEX's other charges
     const otherCols = sheet.headers.map((h, i) => (/return shipping|failed delivery|cod surcharge/i.test(h || "") ? i : -1)).filter((i) => i >= 0);
     const at = (r, k) => (cols[k] >= 0 ? num(r[cols[k]]) : null);
+    // DEX sometimes moves a parcel to a new tracking number; the old one (what eNeezam booked) is in "Original TrackingNumber"
+    const origCol = sheet.headers.findIndex((h) => /original\s*tracking/i.test(h || ""));
     const rows = sheet.rows.map((r) => {
       const others = otherCols.map((i) => num(r[i])).filter((x) => x !== null);
       return {
         tracking: String(r[cols.tracking] || "").trim(),
+        original_tracking: origCol >= 0 ? String(r[origCol] || "").trim() : "",
         status: cols.status >= 0 ? r[cols.status] || "" : "",
         cod: at(r, "cod"), weight: cols.weight >= 0 ? r[cols.weight] || "" : "",
         shipping: at(r, "shipping"), vat: at(r, "vat"), fuel: at(r, "fuel"), payable: at(r, "payable"),
