@@ -110,11 +110,13 @@ function CourierFile({ period, onDone }) {
     const at = (r, k) => (cols[k] >= 0 ? num(r[cols[k]]) : null);
     // DEX sometimes moves a parcel to a new tracking number; the old one (what eNeezam booked) is in "Original TrackingNumber"
     const origCol = sheet.headers.findIndex((h) => /original\s*tracking/i.test(h || ""));
+    const dateCol = sheet.headers.findIndex((h) => /final status date/i.test(h || ""));
     const rows = sheet.rows.map((r) => {
       const others = otherCols.map((i) => num(r[i])).filter((x) => x !== null);
       return {
         tracking: String(r[cols.tracking] || "").trim(),
         original_tracking: origCol >= 0 ? String(r[origCol] || "").trim() : "",
+        date: dateCol >= 0 ? String(r[dateCol] || "").trim() : "",
         status: cols.status >= 0 ? r[cols.status] || "" : "",
         cod: at(r, "cod"), weight: cols.weight >= 0 ? r[cols.weight] || "" : "",
         shipping: at(r, "shipping"), vat: at(r, "vat"), fuel: at(r, "fuel"), payable: at(r, "payable"),
@@ -126,7 +128,7 @@ function CourierFile({ period, onDone }) {
     const d = await nexStApi("verify", { period_start: period, rows });
     setBusy(false);
     if (d.error) { setMsg(d.error); return; }
-    setMsg(`Check ho gaya (${rows.length} parcels file mein): ${d.matched} match, ${d.mismatch} mein farq, ${d.missing} courier file mein nahi.${d.not_in_statement_count ? ` File ke ${d.not_in_statement_count} parcel is statement mein nahi (doosre cycle ya NeX ke nahi).` : ""}`);
+    setMsg(`Check ho gaya (${rows.length} parcels file mein): ${d.matched} match, ${d.mismatch} mein farq, ${d.missing} courier file mein nahi.${d.added_from_file ? ` ${d.added_from_file} parcel sirf DEX file mein the: ab is cycle mein dikh rahe hain ("DEX file se"). Brand ki statement Save / "Naye parcels" karein to yeh is statement mein aa jayenge aur doosri (unpaid) statement se nikal jayenge.` : ""}${d.not_in_statement_count ? ` File ke ${d.not_in_statement_count} parcel eNeezam mein NeX ke kisi order se nahi mile.` : ""}`);
     onDone(d.view);
   };
   const sel = (k, label) => (
@@ -189,7 +191,7 @@ function BrandRow({ b, period, reload, setMsg, unsaved = 0 }) {
         <td style={td}>
           <div style={{ display: "flex", gap: 5 }}>
             {!st && <button style={btn(true)} disabled={busy} title="Yeh rows save ho jayengi: phir aap edit, courier se check aur payment release kar sakte hain, aur merchant ko yahi statement dikhegi" onClick={() => call("generate", { period_start: period, store_id: b.store_id }, `${b.brand_name} ki statement ban gayi. Ab rows edit karein, courier file se check karein, phir Verified aur Payment release.`)}>Statement banayein</button>}
-            {st && st.status !== "released" && <button style={btn(false)} disabled={busy} title="Is cycle ke naye NeX parcels add karein (purani rows aur edits wese hi rehti hain)" onClick={() => call("generate", { period_start: period, store_id: b.store_id }, "Naye parcels add ho gaye.")}>Naye parcels</button>}
+            {st && st.status !== "released" && <button style={btn(b.pending_from_file > 0)} disabled={busy} title="Is cycle ke naye NeX parcels add karein (purani rows aur edits wese hi rehti hain). DEX file wale parcels doosri unpaid statement se nikal kar yahan aa jate hain." onClick={() => call("generate", { period_start: period, store_id: b.store_id }, "Naye parcels add ho gaye.")}>Naye parcels{b.pending_from_file > 0 ? ` (${b.pending_from_file} file se)` : ""}</button>}
             {st && st.status !== "released" && <button style={btn(false)} onClick={() => { setForm({ fuel_pct: st.fuel_pct ?? "", note: st.note || "" }); setOpen(open === "fuel" ? null : "fuel"); }}>Fuel % / note</button>}
             {st?.status === "draft" && <button style={btn(true)} disabled={busy} onClick={() => (unsaved === 0 || window.confirm(`${b.brand_name} ki ${unsaved} rows badli hain lekin save nahi hui. Unke baghair Verified karein?`)) && (b.mismatched + b.missing === 0 || window.confirm(`${b.mismatched + b.missing} parcels courier se match nahi hue. Phir bhi Verified karein?`)) && call("status", { statement_id: st.id, action: "verify" }, "Verified.")}>Verified</button>}
             {st?.status === "verified" && <button style={btn(true)} onClick={() => { setForm({ paid_amount: Math.round(t.payable * 100) / 100, paid_on: dayStr(new Date()), payment_ref: "" }); setOpen(open === "release" ? null : "release"); }}>Mark as paid</button>}
@@ -246,6 +248,7 @@ function LineRow({ l, locked, draft, onEdit, onUndo, onSave, selected, onSelect,
         <span style={{ ...muted, fontSize: 11 }}>{l.status_at ? new Date(l.status_at).toLocaleDateString("en-PK", { day: "2-digit", month: "short" }) : "-"}</span>
         {txt("brand_name", 105, { fontWeight: 700 })}
         {txt("order_no", 105)}
+        {l.note && /DEX file se/.test(l.note) && <span style={{ fontSize: 10.5, fontWeight: 700, color: "var(--ne-accent)" }}>{l.note}{l.pending_add ? " · Naye parcels dabayein" : ""}</span>}
       </div></td>
       <td style={td}><div style={stack}>
         {txt("city", 120)}
