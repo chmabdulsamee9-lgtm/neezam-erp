@@ -62,7 +62,9 @@ export function adForm(o = {}, identity) {
   const cr = o.creative || {};
   const oss = cr.object_story_spec || {};
   const ld = oss.link_data || {}, vd = oss.video_data || {};
-  const feed = cr.asset_feed_spec || null;
+  // an asset feed counts only when it holds the ad's texts / media (some ads carry one with just message extensions)
+  const af = cr.asset_feed_spec;
+  const feed = af && (af.bodies || af.titles || af.videos || af.images) ? af : null;
   const texts = (arr) => (arr || []).map((x) => x.text).filter(Boolean);
   const page = oss.page_id || identity?.pages?.[0]?.id || "";
   const pageIg = identity?.pages?.find((p) => p.id === page)?.instagram?.id;
@@ -79,6 +81,7 @@ export function adForm(o = {}, identity) {
     link: feed?.link_urls?.[0]?.website_url || ld.link || vd.call_to_action?.value?.link || cr.link_url || "",
     display_link: feed?.link_urls?.[0]?.display_url || ld.caption || "", url_tags: cr.url_tags ?? DEFAULT_URL_TAGS,
     multi_advertiser: cr.contextual_multi_ads ? cr.contextual_multi_ads.enroll_status !== "OPT_OUT" : true,
+    enhancements: cr.degrees_of_freedom_spec?.creative_features_spec ? JSON.parse(JSON.stringify(cr.degrees_of_freedom_spec.creative_features_spec)) : null,
     destination: cr.call_to_action_type === "WHATSAPP_MESSAGE" || (ld.call_to_action || vd.call_to_action)?.type === "WHATSAPP_MESSAGE" ? "WHATSAPP" : "WEBSITE",
   };
 }
@@ -94,6 +97,7 @@ export function creativeOut(a, destination) {
     image_hash: m.kind === "image" ? m.hash : undefined, video_id: m.kind === "video" ? m.id : undefined, thumbnail_url: m.kind === "video" ? m.thumbnail_url : undefined,
     messages: clean(a.messages), headlines: clean(a.headlines), descriptions: clean(a.descriptions),
     cta: destination === "WHATSAPP" ? "WHATSAPP_MESSAGE" : a.cta, link: a.link, display_link: a.display_link, url_tags: a.url_tags, multi_advertiser: a.multi_advertiser,
+    ...(a.enhancements ? { degrees_of_freedom_spec: { creative_features_spec: a.enhancements } } : {}),
   };
 }
 

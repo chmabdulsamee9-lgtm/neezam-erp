@@ -168,7 +168,7 @@ function AdsetPanel({ storeId, f, set, isNew, campaign, identity, audiences, obj
               : <b style={{ fontSize: 13 }}>{goals.find((g) => g[0] === obj?.optimization_goal)?.[1] || obj?.optimization_goal}</b>}
           </Field>
           {f.destination === "WEBSITE" && ["OUTCOME_SALES", "OUTCOME_LEADS"].includes(objective) && (
-            <Field label={`Conversion event · pixel ${identity?.pixel_id || "connect nahi"}`}>
+            <Field label={`Conversion event · pixel ${obj?.promoted_object?.pixel_id || identity?.pixel_id || "connect nahi"}`}>
               {isNew ? <select style={S.input} value={f.event} onChange={(e) => set({ event: e.target.value })}>{EVENTS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select> : <b style={{ fontSize: 13 }}>{obj?.promoted_object?.custom_event_type || "—"}</b>}
             </Field>
           )}
@@ -264,6 +264,19 @@ function AdPanel({ storeId, a, set, isNew, identity, destination, onConnectPages
         )}
         <Field label="Multi-advertiser ads"><Toggle on={a.multi_advertiser} label={a.multi_advertiser ? "On: ad doosre ads ke sath bhi dikh sakta hai" : "Off"} onChange={(v) => set({ multi_advertiser: v })} /></Field>
       </Section>
+      {a.enhancements && Object.keys(a.enhancements).length > 0 && (
+        <Section title={`Advantage+ creative enhancements (${Object.values(a.enhancements).filter((x) => x?.enroll_status === "OPT_IN").length}/${Object.keys(a.enhancements).length})`} done
+          hint="Meta ad ko har shakhs ke hisaab se thora badal deta hai. Yahan har feature on / off karein (naya content lagane par lagta hai).">
+          <div style={S.posGrid}>
+            {Object.entries(a.enhancements).map(([k, v]) => (
+              <label key={k} style={S.check}>
+                <input type="checkbox" checked={v?.enroll_status === "OPT_IN"} onChange={(e) => set({ enhancements: { ...a.enhancements, [k]: { ...(v || {}), enroll_status: e.target.checked ? "OPT_IN" : "OPT_OUT" } } })} />
+                {k.replace(/_/g, " ")}
+              </label>
+            ))}
+          </div>
+        </Section>
+      )}
       {m?.kind !== "post" && (
         <Section title="Destination" done={destination === "WHATSAPP" || /^https:\/\//.test(a.link)}>
           {destination === "WHATSAPP" ? <p style={{ fontSize: 13, margin: 0 }}>Button "Send WhatsApp message": customer Page se jude WhatsApp number par chat kholega.</p> : (
