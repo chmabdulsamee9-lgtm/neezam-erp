@@ -118,7 +118,7 @@ export function CreativeForm({ storeId, identity, value, onChange, destination }
         <label style={ui.label}>Facebook Page
           <select style={ui.input} value={value.page_id} onChange={(e) => { const p = pages.find((x) => x.id === e.target.value); set({ page_id: e.target.value, instagram_user_id: p?.instagram?.id || value.instagram_user_id }); }}>
             <option value="">{pages.length ? "Page chunein" : "Koi Page nahi mila"}</option>
-            {pages.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            {pages.map((p) => <option key={p.id} value={p.id}>{p.name}{p.from_ads ? " (pehle ads se)" : ""}</option>)}
           </select>
         </label>
         <label style={ui.label}>Instagram account
@@ -128,6 +128,9 @@ export function CreativeForm({ storeId, identity, value, onChange, destination }
           </select>
         </label>
       </div>
+      {!pages.some((p) => p.id === value.page_id) && (
+        <label style={ui.label}>Ya Page ID khud likhein<input dir="ltr" style={ui.input} inputMode="numeric" value={value.page_id} onChange={(e) => set({ page_id: e.target.value.replace(/\D/g, "") })} placeholder="Facebook Page ID (Page › About › Page transparency)" /></label>
+      )}
       {!pages.length && <p style={{ ...ui.hint, color: "var(--ne-warning)" }}>Ad ke liye Facebook Page zaroori hai. Meta Business Settings mein Page ko is business portfolio mein add karein{identity?.business_id ? ` (${identity.business_id})` : ""}, phir yahan refresh karein.</p>}
 
       <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
