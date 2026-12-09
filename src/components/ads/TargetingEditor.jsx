@@ -58,12 +58,26 @@ export function TargetingEditor({ storeId, value, onChange, audiences }) {
   const manual = Array.isArray(t.publisher_platforms) && t.publisher_platforms.length > 0;
   const devices = t.device_platforms || [];
 
-  const addGeo = (x) => {
-    if (x.type === "country") setGeo({ countries: [...new Set([...(geo.countries || []), x.key])] });
-    else if (x.type === "region") setGeo({ regions: [...(geo.regions || []).filter((r) => r.key !== x.key), { key: x.key, name: x.name, country: x.country_code }] });
-    else if (x.type === "city") setGeo({ cities: [...(geo.cities || []).filter((r) => r.key !== x.key), { key: x.key, name: x.name, region: x.region, country: x.country_code, radius: 25, distance_unit: "kilometer" }] });
-    else if (x.type === "zip") setGeo({ zips: [...(geo.zips || []).filter((r) => r.key !== x.key), { key: x.key, name: x.name }] });
-    else if (x.type === "geo_market") setGeo({ geo_markets: [...(geo.geo_markets || []).filter((r) => r.key !== x.key), { key: x.key, name: x.name }] });
+  /** a searched place added to a location set (geo = included, ex = excluded) */
+  const withPlace = (g, x, exclude) => {
+    if (x.type === "country") return { ...g, countries: [...new Set([...(g.countries || []), x.key])] };
+    if (x.type === "region") return { ...g, regions: [...(g.regions || []).filter((r) => r.key !== x.key), { key: x.key, name: x.name, country: x.country_code }] };
+    if (x.type === "city") return { ...g, cities: [...(g.cities || []).filter((r) => r.key !== x.key), { key: x.key, name: x.name, region: x.region, country: x.country_code, ...(exclude ? {} : { radius: 25, distance_unit: "kilometer" }) }] };
+    if (x.type === "zip") return { ...g, zips: [...(g.zips || []).filter((r) => r.key !== x.key), { key: x.key, name: x.name }] };
+    if (x.type === "geo_market") return { ...g, geo_markets: [...(g.geo_markets || []).filter((r) => r.key !== x.key), { key: x.key, name: x.name }] };
+    return g;
+  };
+  const [geoMode, setGeoMode] = useState("include");
+  const [menu, setMenu] = useState(null);
+  const exGeo = t.excluded_geo_locations || {};
+  const addGeo = (x) => (geoMode === "exclude" ? set({ excluded_geo_locations: withPlace(exGeo, x, true) }) : set({ geo_locations: withPlace(geo, x, false) }));
+  /** Meta's "Exclude location": the place moves from the included to the excluded list */
+  const excludeChip = (c) => {
+    const item = (geo[c.k] || []).find((x) => (typeof x === "string" ? x : x.key) === c.key);
+    if (!item) return;
+    const rest = (geo[c.k] || []).filter((x) => x !== item);
+    const moved = typeof item === "string" ? item : (({ radius, distance_unit, ...r }) => r)(item); // eslint-disable-line no-unused-vars
+    set({ geo_locations: { ...geo, [c.k]: rest }, excluded_geo_locations: { ...exGeo, [c.k]: [...(exGeo[c.k] || []), moved] } });
   };
   const dropGeo = (k, key) => setGeo({ [k]: (geo[k] || []).filter((x) => (typeof x === "string" ? x : x.key) !== key) });
   const geoChips = [
@@ -84,7 +98,18 @@ export function TargetingEditor({ storeId, value, onChange, audiences }) {
           <div style={S.chips}>
             {geoChips.map((c) => (
               <Chip key={`${c.k}-${c.key}`} onRemove={() => (c.k === "custom_locations" ? setGeo({ custom_locations: (geo.custom_locations || []).filter((_, i) => i !== c.idx) }) : dropGeo(c.k, c.key))}>
-                {c.label}
+                <span style={{ color: "var(--ne-success)", fontWeight: 700 }}>✓</span> {c.label}
+                {c.k !== "custom_locations" && geoChips.length > 1 && (
+                  <span style={{ position: "relative" }}>
+                    <button type="button" title="Options" onClick={() => setMenu(menu === `${c.k}-${c.key}` ? null : `${c.k}-${c.key}`)} style={{ border: "none", background: "transparent", cursor: "pointer", color: "var(--ne-text)", padding: "0 4px" }}>⋯</button>
+                    {menu === `${c.k}-${c.key}` && (
+                      <span style={{ ...S.dropdown, display: "grid", width: 200, left: "auto", right: 0 }}>
+                        <button type="button" style={S.dropItem} onClick={() => { excludeChip(c); setMenu(null); }}>⊘ Exclude location</button>
+                        <button type="button" style={S.dropItem} onClick={() => { dropGeo(c.k, c.key); setMenu(null); }}>Hatayein</button>
+                      </span>
+                    )}
+                  </span>
+                )}
                 {c.city && (
                   <select style={S.chipSelect} value={c.city.radius || 0} onChange={(e) => setGeo({ cities: (geo.cities || []).map((x) => (x.key === c.key ? { ...x, radius: Number(e.target.value) || undefined, distance_unit: "kilometer" } : x)) })}>
                     {[0, 10, 17, 25, 40, 50, 80].map((r) => <option key={r} value={r}>{r ? `+${r} km` : "sirf shehar"}</option>)}
@@ -94,14 +119,17 @@ export function TargetingEditor({ storeId, value, onChange, audiences }) {
             ))}
             {!geoChips.length && <span style={{ ...S.muted, color: "var(--ne-danger)" }}>Kam az kam ek location chahiye</span>}
           </div>
-          <SearchAdd storeId={storeId} kind="geo" placeholder="Mulk, province, shehar ya zip dhoondein (jaise Lahore)" onPick={addGeo} />
+          <div style={{ display: "flex", gap: 6 }}>
+            <select style={{ ...S.input, width: 120, flexShrink: 0 }} value={geoMode} onChange={(e) => setGeoMode(e.target.value)}><option value="include">Include</option><option value="exclude">Exclude</option></select>
+            <div style={{ flex: 1 }}><SearchAdd storeId={storeId} kind="geo" placeholder={geoMode === "exclude" ? "Jahan ad NA chale: shehar, province..." : "Mulk, province, shehar ya zip dhoondein (jaise Lahore)"} onPick={addGeo} /></div>
+          </div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 6 }}>
             <Pills value={(geo.location_types || ["home", "recent"]).join(",")} onChange={(v) => setGeo({ location_types: v.split(",") })}
               options={[["home,recent", "Wahan rehne ya haal hi mein maujood"], ["home", "Sirf wahan rehne wale"], ["recent", "Sirf haal hi mein wahan"], ["travel_in", "Wahan safar kar rahe"]]} />
           </div>
         </Field>
         {(t.excluded_geo_locations && Object.values(t.excluded_geo_locations).some((v) => Array.isArray(v) && v.length)) && (
-          <Field label="Excluded locations"><div style={S.chips}>{Object.entries(t.excluded_geo_locations).flatMap(([k, v]) => (Array.isArray(v) ? v : []).map((x) => <Chip key={`${k}-${x.key || x}`} onRemove={() => set({ excluded_geo_locations: { ...t.excluded_geo_locations, [k]: v.filter((y) => y !== x) } })}>{x.name || x.key || x}</Chip>))}</div></Field>
+          <Field label="Excluded locations"><div style={S.chips}>{Object.entries(t.excluded_geo_locations).flatMap(([k, v]) => (Array.isArray(v) ? v : []).map((x) => <Chip key={`${k}-${x.key || x}`} onRemove={() => set({ excluded_geo_locations: { ...t.excluded_geo_locations, [k]: v.filter((y) => y !== x) } })}><span style={{ color: "var(--ne-danger)", fontWeight: 700 }}>⊘</span> {x.name || (x === "PK" ? "Pakistan" : x.key || x)}</Chip>))}</div></Field>
         )}
         <div style={S.grid2}>
           <Field label={advantage ? "Minimum age (control)" : "Umar"}>

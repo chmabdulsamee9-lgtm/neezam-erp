@@ -40,6 +40,7 @@ export function campaignForm(o = {}) {
     budget_mode: o.lifetime_budget != null ? "lifetime" : "daily",
     budget: o.daily_budget ?? o.lifetime_budget ?? "", bid_strategy: o.bid_strategy || "LOWEST_COST_WITHOUT_CAP", spend_cap: o.spend_cap ?? "",
     special_ad_categories: (o.special_ad_categories || []).filter((x) => x !== "NONE"), budget_sharing: !!o.is_adset_budget_sharing_enabled,
+    catalog: !!o.promoted_object?.product_catalog_id, catalog_id: o.promoted_object?.product_catalog_id || null,
   };
 }
 
@@ -52,6 +53,8 @@ export function adsetForm(o = {}) {
     budget_mode: o.lifetime_budget != null ? "lifetime" : "daily", budget: o.daily_budget ?? o.lifetime_budget ?? "",
     bid_strategy: o.bid_strategy || "LOWEST_COST_WITHOUT_CAP", bid_amount: o.bid_amount ?? "", roas_floor: o.bid_constraints?.roas_average_floor ? o.bid_constraints.roas_average_floor / 10000 : "",
     daily_min_spend_target: o.daily_min_spend_target ?? "", daily_spend_cap: o.daily_spend_cap ?? "",
+    lifetime_min_spend_target: o.lifetime_min_spend_target ?? "", lifetime_spend_cap: o.lifetime_spend_cap ?? "",
+    product_set_id: o.promoted_object?.product_set_id || "", pixel_id: o.promoted_object?.pixel_id || "",
     start_time: toLocal(o.start_time), end_time: toLocal(o.end_time),
     targeting: o.targeting ? JSON.parse(JSON.stringify(o.targeting)) : JSON.parse(JSON.stringify(DEFAULT_TARGETING)),
   };
@@ -68,11 +71,12 @@ export function adForm(o = {}, identity) {
   const texts = (arr) => (arr || []).map((x) => x.text).filter(Boolean);
   const page = oss.page_id || identity?.pages?.[0]?.id || "";
   const pageIg = identity?.pages?.find((p) => p.id === page)?.instagram?.id;
+  const src = cr.creative_sourcing_spec || {};
   const media = feed?.videos?.[0] ? { kind: "video", id: feed.videos[0].video_id, thumbnail_url: feed.videos[0].thumbnail_url || cr.thumbnail_url }
     : feed?.images?.[0] ? { kind: "image", hash: feed.images[0].hash, url: cr.image_url || cr.thumbnail_url }
       : vd.video_id ? { kind: "video", id: vd.video_id, thumbnail_url: vd.image_url || cr.thumbnail_url }
         : ld.image_hash ? { kind: "image", hash: ld.image_hash, url: cr.image_url || cr.thumbnail_url }
-          : cr.effective_object_story_id && !oss.link_data && !oss.video_data ? { kind: "post", id: cr.effective_object_story_id, picture: cr.thumbnail_url } : null;
+          : cr.effective_object_story_id && !oss.link_data && !oss.video_data && !oss.template_data ? { kind: "post", id: cr.effective_object_story_id, picture: cr.thumbnail_url } : null;
   return {
     name: o.name || "", status: o.status || "PAUSED", page_id: page,
     instagram_user_id: oss.instagram_user_id || cr.instagram_user_id || pageIg || (o.id ? "" : identity?.instagram_accounts?.[0]?.id || ""),
@@ -83,6 +87,10 @@ export function adForm(o = {}, identity) {
     display_link: feed?.link_urls?.[0]?.display_url || ld.caption || "", url_tags: cr.url_tags ?? DEFAULT_URL_TAGS,
     multi_advertiser: cr.contextual_multi_ads ? cr.contextual_multi_ads.enroll_status !== "OPT_OUT" : true,
     enhancements: cr.degrees_of_freedom_spec?.creative_features_spec ? JSON.parse(JSON.stringify(cr.degrees_of_freedom_spec.creative_features_spec)) : null,
+    // Creative setup (like Meta's): site links and products from the catalog
+    site_links: (src.site_links_spec || []).map((x) => ({ title: x.site_link_title || "", url: x.site_link_url || "" })),
+    associated_product_set_id: src.associated_product_set_id || "",
+    catalog_ad: !!(cr.product_set_id || oss.template_data), product_set_id: cr.product_set_id || "",
     destination: cr.call_to_action_type === "WHATSAPP_MESSAGE" || (ld.call_to_action || vd.call_to_action)?.type === "WHATSAPP_MESSAGE" ? "WHATSAPP" : "WEBSITE",
   };
 }
@@ -93,7 +101,11 @@ export function creativeOut(a, destination) {
   const clean = (arr) => (arr || []).map((x) => String(x || "").trim()).filter(Boolean);
   return {
     name: a.name, page_id: a.page_id, instagram_user_id: a.instagram_user_id || undefined, destination,
-    source: m.kind === "post" ? "post" : m.kind === "instagram" ? "instagram" : "media",
+    source: a.catalog_ad ? "catalog" : m.kind === "post" ? "post" : m.kind === "instagram" ? "instagram" : "media",
+    product_set_id: a.catalog_ad ? a.product_set_id || undefined : undefined,
+    ...(destination !== "WHATSAPP" && !a.catalog_ad && (m.kind === "image" || m.kind === "video") ? {
+      site_links: (a.site_links || []).filter((x) => x.title && x.url), associated_product_set_id: a.associated_product_set_id || "",
+    } : {}),
     post_id: m.kind === "post" ? m.id : undefined, instagram_media_id: m.kind === "instagram" ? m.id : undefined,
     image_hash: m.kind === "image" ? m.hash : undefined, video_id: m.kind === "video" ? m.id : undefined, thumbnail_url: m.kind === "video" ? m.thumbnail_url : undefined,
     messages: clean(a.messages), headlines: clean(a.headlines), descriptions: clean(a.descriptions),
@@ -111,13 +123,25 @@ export function diff(level, now, was) {
     if (now.cbo && ch("budget")) out[now.budget_mode === "lifetime" ? "lifetime_budget" : "daily_budget"] = now.budget;
     if (now.cbo && ch("bid_strategy")) out.bid_strategy = now.bid_strategy;
     if (ch("spend_cap")) out.spend_cap = now.spend_cap;
+    if (!now.cbo && ch("budget_sharing")) out.budget_sharing = !!now.budget_sharing;
   }
   if (level === "adset") {
     if (ch("budget") && now.budget !== "") out[now.budget_mode === "lifetime" ? "lifetime_budget" : "daily_budget"] = now.budget;
-    for (const k of ["bid_strategy", "bid_amount", "roas_floor", "daily_min_spend_target", "daily_spend_cap", "start_time", "end_time"]) if (ch(k)) out[k] = now[k];
+    for (const k of ["bid_strategy", "bid_amount", "roas_floor", "daily_min_spend_target", "daily_spend_cap", "lifetime_min_spend_target", "lifetime_spend_cap", "start_time", "end_time"]) if (ch(k)) out[k] = now[k];
     if (ch("targeting")) out.targeting_json = targetingForMeta(now.targeting);
   }
   return out;
 }
 
 export const blankAd = (identity) => adForm({ creative: { url_tags: DEFAULT_URL_TAGS } }, identity);
+
+/** Meta's placements for the ad preview (generatepreviews ad_format) */
+export const PREVIEW_FORMATS = [
+  ["MOBILE_FEED_STANDARD", "Facebook Feed"], ["FACEBOOK_STORY_MOBILE", "Facebook Stories"], ["FACEBOOK_REELS_MOBILE", "Facebook Reels"],
+  ["INSTAGRAM_STANDARD", "Instagram Feed"], ["INSTAGRAM_STORY", "Instagram Stories"], ["INSTAGRAM_REELS", "Instagram Reels"],
+  ["INSTAGRAM_EXPLORE_CONTEXTUAL", "Instagram Explore"], ["INSTAGRAM_PROFILE_FEED", "Instagram profile feed"], ["MARKETPLACE_MOBILE", "Marketplace"],
+  ["DESKTOP_FEED_STANDARD", "Facebook Feed (desktop)"], ["RIGHT_COLUMN_STANDARD", "Right column"], ["MESSENGER_MOBILE_INBOX_MEDIA", "Messenger inbox"],
+];
+
+/** the parts of an ad that make its content (a change here needs "Naya content lagayein") */
+export const contentKey = (a, destination) => JSON.stringify({ ...creativeOut(a || {}, destination), name: undefined });
