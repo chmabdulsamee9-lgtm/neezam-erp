@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import Icon from "../components/Icon";
 import AdsTree from "../components/AdsTree";
-import { NewCampaignWizard } from "../components/ads/AdsManagerPanels";
+import AdsManagerEditor from "../components/ads/AdsManagerEditor";
 import { useLanguage, useTranslation } from "../i18n";
 
 const DATE_FILTER_LABEL_KEYS = { today: "dashboard.dateFilter.today", yesterday: "dashboard.dateFilter.yesterday", "7days": "dashboard.dateFilter.7days", "30days": "dashboard.dateFilter.30days" };
@@ -69,7 +69,7 @@ export default function AdsAnalytics({ storeId, ordersStore }) {
 
       <AdsTree storeId={storeId} ordersStore={ordersStore} reloadKey={reloadKey} datePreset={DATE_FILTERS.find((f) => f.value === dateFilter)?.metaPreset || "today"} />
 
-      {wizard && <NewCampaignWizard storeId={storeId} onClose={() => setWizard(false)} onCreated={() => setReloadKey((k) => k + 1)} />}
+      {wizard && <AdsManagerEditor storeId={storeId} create={{}} onClose={() => setWizard(false)} onChanged={() => setReloadKey((k) => k + 1)} />}
     </div>
   );
 }
