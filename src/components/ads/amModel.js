@@ -74,7 +74,8 @@ export function adForm(o = {}, identity) {
         : ld.image_hash ? { kind: "image", hash: ld.image_hash, url: cr.image_url || cr.thumbnail_url }
           : cr.effective_object_story_id && !oss.link_data && !oss.video_data ? { kind: "post", id: cr.effective_object_story_id, picture: cr.thumbnail_url } : null;
   return {
-    name: o.name || "", status: o.status || "PAUSED", page_id: page, instagram_user_id: oss.instagram_user_id || cr.instagram_user_id || pageIg || "",
+    name: o.name || "", status: o.status || "PAUSED", page_id: page,
+    instagram_user_id: oss.instagram_user_id || cr.instagram_user_id || pageIg || (o.id ? "" : identity?.instagram_accounts?.[0]?.id || ""),
     media, messages: feed ? texts(feed.bodies) : [ld.message || vd.message || cr.body || ""].filter((x) => x !== undefined),
     headlines: feed ? texts(feed.titles) : [ld.name || vd.title || cr.title || ""], descriptions: feed ? texts(feed.descriptions) : [ld.description || vd.link_description || ""],
     cta: (feed?.call_to_action_types || [])[0] || (ld.call_to_action || vd.call_to_action)?.type || cr.call_to_action_type || "SHOP_NOW",
