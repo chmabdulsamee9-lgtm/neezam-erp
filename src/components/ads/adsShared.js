@@ -47,7 +47,8 @@ export function targetingForm(t = {}) {
   const geo = t.geo_locations || {};
   return {
     countries: (geo.countries || ["PK"]).join(","), cities: geo.cities || [],
-    age_min: t.age_min || 18, age_max: t.age_max || 65,
+    // an Advantage+ ad set keeps the chosen ages as a suggestion (age_range); the control stays 18-65
+    age_min: (t.age_range && t.age_range[0]) || t.age_min || 18, age_max: (t.age_range && t.age_range[1]) || t.age_max || 65,
     gender: (t.genders || []).length === 1 ? (t.genders[0] === 1 ? "male" : "female") : "all",
     placements: t.publisher_platforms ? "manual" : "auto",
     facebook_positions: t.facebook_positions || ["feed", "story", "facebook_reels"], instagram_positions: t.instagram_positions || ["stream", "story", "reels"],
