@@ -4,7 +4,7 @@ import { supabase } from "../supabase";
 import { workerFetch } from "../lib/storeApi";
 import { getCachedProducts } from "../productsCache";
 import { useLanguage, useTranslation } from "../i18n";
-import { AdsEditor, NewCampaignWizard } from "./ads/AdsManagerPanels";
+import AdsManagerEditor from "./ads/AdsManagerEditor";
 
 const CF_URL = "https://neezam-erp.chmabdulsamee9.workers.dev";
 const rs = (n) => (n === null || n === undefined || !Number.isFinite(Number(n)) ? "—" : `Rs ${Math.round(Number(n)).toLocaleString()}`);
@@ -287,10 +287,10 @@ export default function AdsTree({ storeId, ordersStore, datePreset, reloadKey = 
       )}
       {data && <p style={{ fontSize: 11.5, color: "var(--ne-muted)", marginTop: 8 }}>{T("footnote")}</p>}
       {editing && (
-        <AdsEditor storeId={storeId} level={editing.level} id={editing.id} onClose={() => setEditing(null)} onSaved={load}
-          onNewChild={(lvl, o) => { setEditing(null); setAdding(lvl === "campaign" ? { campaign: o } : { adset: o }); }} />
+        <AdsManagerEditor storeId={storeId} tree={data} start={editing} onClose={() => setEditing(null)} onChanged={load}
+          onNewChild={(parent) => { setEditing(null); setAdding(parent); }} />
       )}
-      {adding && <NewCampaignWizard storeId={storeId} parent={adding} onClose={() => setAdding(null)} onCreated={load} />}
+      {adding && <AdsManagerEditor storeId={storeId} tree={data} create={adding} onClose={() => setAdding(null)} onChanged={load} />}
     </div>
   );
 }
