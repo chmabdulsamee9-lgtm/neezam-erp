@@ -4,6 +4,7 @@ import { supabase } from "../supabase";
 import { workerFetch } from "../lib/storeApi";
 import { getCachedProducts } from "../productsCache";
 import { useLanguage, useTranslation } from "../i18n";
+import { AdsEditor, NewCampaignWizard } from "./ads/AdsManagerPanels";
 
 const CF_URL = "https://neezam-erp.chmabdulsamee9.workers.dev";
 const rs = (n) => (n === null || n === undefined || !Number.isFinite(Number(n)) ? "—" : `Rs ${Math.round(Number(n)).toLocaleString()}`);
@@ -13,7 +14,7 @@ const blank = { spend: 0, impressions: 0, clicks: 0, purchases: 0, revenue: 0 };
 
 // Ads manager: campaign -> ad set -> ad, Meta stats at every level, a product SKU per level for costing, on/off and budget.
 // The SKU of an ad is its own, else its ad set's, else its campaign's. Profit = revenue - purchases x product cost - spend.
-export default function AdsTree({ storeId, ordersStore, datePreset }) {
+export default function AdsTree({ storeId, ordersStore, datePreset, reloadKey = 0 }) {
   const [lang] = useLanguage();
   const t = useTranslation(lang);
   const T = (k) => t(`adsTree.${k}`);
@@ -25,6 +26,8 @@ export default function AdsTree({ storeId, ordersStore, datePreset }) {
   const [budgetEdit, setBudgetEdit] = useState(null); // { level, id, value }
   const [products, setProducts] = useState([]);
   const [costs, setCosts] = useState({}); // { sku: cost }
+  const [editing, setEditing] = useState(null); // { level, id }
+  const [adding, setAdding] = useState(null); // { campaign } | { adset }
 
   const call = useCallback((path, extra = {}) => workerFetch(CF_URL, path, { method: "POST", body: JSON.stringify({ store_id: storeId, ...extra }) }), [storeId]);
 
@@ -37,7 +40,7 @@ export default function AdsTree({ storeId, ordersStore, datePreset }) {
     setError(d?.error || "failed");
   }, [storeId, datePreset, call]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => { load(); }, [load, reloadKey]);
 
   // products (SKU list) + the current cost of each SKU (product_costs is versioned by effective_from)
   useEffect(() => {
@@ -186,6 +189,7 @@ export default function AdsTree({ storeId, ordersStore, datePreset }) {
             {extra.toggle ? <button type="button" className="ne-adt-caret" onClick={extra.toggle} aria-expanded={!!extra.open} aria-label={T("expand")}><Icon name={extra.open ? "chevronDown" : "chevronRight"} size={13} /></button> : <span style={{ width: 20 }} />}
             {statusPill(level, x)}
             {x.thumbnail && <img src={x.thumbnail} alt="" width={28} height={28} style={{ borderRadius: 6, objectFit: "cover" }} />}
+            <button type="button" className="ne-acc-outline" style={{ padding: "3px 8px", fontSize: 11 }} title="Edit" onClick={() => setEditing({ level, id: x.id })}><Icon name="edit" size={11} /></button>
             <span>
               <span style={{ fontWeight: 600, display: "block" }}>{x.name || x.id}</span>
               <span style={{ fontSize: 11, color: "var(--ne-muted)" }}>{T(`level_${level}`)} · {String(x.effective_status || x.status || "").toLowerCase().replace(/_/g, " ")}</span>
@@ -282,6 +286,11 @@ export default function AdsTree({ storeId, ordersStore, datePreset }) {
         </div>
       )}
       {data && <p style={{ fontSize: 11.5, color: "var(--ne-muted)", marginTop: 8 }}>{T("footnote")}</p>}
+      {editing && (
+        <AdsEditor storeId={storeId} level={editing.level} id={editing.id} onClose={() => setEditing(null)} onSaved={load}
+          onNewChild={(lvl, o) => { setEditing(null); setAdding(lvl === "campaign" ? { campaign: o } : { adset: o }); }} />
+      )}
+      {adding && <NewCampaignWizard storeId={storeId} parent={adding} onClose={() => setAdding(null)} onCreated={load} />}
     </div>
   );
 }
