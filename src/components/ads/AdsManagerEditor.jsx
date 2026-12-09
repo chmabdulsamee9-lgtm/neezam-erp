@@ -9,27 +9,31 @@ import { S } from "./amStyles";
 import { Section, Field, Toggle, Choice } from "./amUi";
 import { TargetingEditor } from "./TargetingEditor";
 import MediaLibrary from "./MediaLibrary";
-import { OBJECTIVES, BID_STRATEGIES, GOALS, ATTRIBUTIONS, EVENTS, CTAS, SPECIAL, campaignForm, adsetForm, adForm, blankAd, creativeOut, diff } from "./amModel";
+import { OBJECTIVES, BID_STRATEGIES, GOALS, ATTRIBUTIONS, EVENTS, CTAS, SPECIAL, PREVIEW_FORMATS, campaignForm, adsetForm, adForm, blankAd, creativeOut, contentKey, diff } from "./amModel";
 import { targetingForMeta } from "./amTargeting";
 
 const rs = (n) => (n == null || !Number.isFinite(Number(n)) ? "—" : `Rs ${Math.round(Number(n)).toLocaleString()}`);
 const objLabel = (k) => OBJECTIVES.find((o) => o[0] === k)?.[1] || k;
 
 /** Page / Instagram picker with pictures */
-function IdentityPicker({ options, value, onChange, empty }) {
+function IdentityPicker({ options, value, onChange, empty, square }) {
   const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
   const cur = options.find((o) => o.id === value);
+  const r = square ? 6 : "50%", sz = square ? 40 : 28;
+  const shown = q ? options.filter((o) => `${o.label} ${o.sub || ""}`.toLowerCase().includes(q.toLowerCase())) : options;
   return (
     <div style={{ position: "relative" }}>
       <button type="button" onClick={() => setOpen(!open)} style={{ ...S.input, display: "flex", alignItems: "center", gap: 10, cursor: "pointer", textAlign: "left" }}>
-        {cur?.picture ? <img src={cur.picture} alt="" width={28} height={28} style={{ borderRadius: "50%", objectFit: "cover" }} /> : <span style={{ width: 28, height: 28, borderRadius: "50%", background: "var(--ne-border)", display: "grid", placeItems: "center", fontSize: 12, fontWeight: 700 }}>{(cur?.label || "?").slice(0, 1)}</span>}
-        <span style={{ flex: 1, fontWeight: 600 }}>{cur ? cur.label : empty}</span><span style={S.muted}>▾</span>
+        {cur?.picture ? <img src={cur.picture} alt="" width={sz} height={sz} style={{ borderRadius: r, objectFit: "cover", flexShrink: 0 }} /> : <span style={{ width: sz, height: sz, borderRadius: r, background: "var(--ne-border)", display: "grid", placeItems: "center", fontSize: 12, fontWeight: 700, flexShrink: 0 }}>{(cur?.label || "?").slice(0, 1)}</span>}
+        <span style={{ flex: 1, fontWeight: 600, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{cur ? cur.label : empty}</span><span style={S.muted}>▾</span>
       </button>
       {open && (
-        <div style={S.dropdown}>
-          {options.map((o) => (
-            <button key={o.id || "none"} type="button" style={{ ...S.dropItem, display: "flex", alignItems: "center", gap: 10 }} onClick={() => { onChange(o.id); setOpen(false); }}>
-              {o.picture ? <img src={o.picture} alt="" width={28} height={28} style={{ borderRadius: "50%", objectFit: "cover" }} /> : <span style={{ width: 28, height: 28, borderRadius: "50%", background: "var(--ne-border)" }} />}
+        <div style={{ ...S.dropdown, maxHeight: 360 }}>
+          {options.length > 8 && <div style={{ padding: 8, position: "sticky", top: 0, background: "var(--ne-surface)" }}><input autoFocus style={S.input} placeholder="Dhoondein" value={q} onChange={(e) => setQ(e.target.value)} /></div>}
+          {shown.map((o) => (
+            <button key={o.id || "none"} type="button" style={{ ...S.dropItem, display: "flex", alignItems: "center", gap: 10, background: o.id === value ? "var(--ne-accent-soft, rgba(99,102,241,.1))" : "transparent" }} onClick={() => { onChange(o.id); setOpen(false); setQ(""); }}>
+              {o.picture ? <img src={o.picture} alt="" width={sz} height={sz} style={{ borderRadius: r, objectFit: "cover", flexShrink: 0 }} /> : <span style={{ width: sz, height: sz, borderRadius: r, background: "var(--ne-border)", flexShrink: 0 }} />}
               <span><b>{o.label}</b>{o.sub && <span style={{ ...S.muted, display: "block" }}>{o.sub}</span>}</span>
             </button>
           ))}
@@ -73,6 +77,67 @@ function AdPreview({ ad, identity }) {
   );
 }
 
+/** Meta's own preview (playable, per placement), like "Advanced preview" in Ads Manager */
+function PlacementPreview({ storeId, adId, creative, ready, big }) {
+  const [format, setFormat] = useState("MOBILE_FEED_STANDARD");
+  const [res, setRes] = useState(null);
+  const ckey = creative ? JSON.stringify(creative) : "";
+  useEffect(() => {
+    if (!ready) return undefined;
+    let on = true;
+    Promise.resolve().then(() => on && setRes({ loading: true }));
+    const t = setTimeout(() => {
+      amApi(storeId, "preview", { ad_format: format, ...(ckey ? { creative: JSON.parse(ckey) } : { ad_id: adId }) }).then((d) => on && setRes(d));
+    }, ckey ? 700 : 0);
+    return () => { on = false; clearTimeout(t); };
+  }, [storeId, adId, ckey, format, ready]);
+  const box = big ? 360 : 286;
+  const w = res?.width || 320, h = res?.height || 560;
+  const scale = Math.min(1, box / w);
+  return (
+    <div style={{ display: "grid", gap: 8 }}>
+      <select style={S.input} value={format} onChange={(e) => setFormat(e.target.value)}>{PREVIEW_FORMATS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+      <div style={{ width: box, height: Math.round(h * scale), minHeight: 120, borderRadius: 10, overflow: "hidden", background: "var(--ne-bg)", border: "1px solid var(--ne-border)", position: "relative" }}>
+        {res?.src && <iframe title="Ad preview" src={res.src} width={w} height={h} scrolling="no" style={{ border: 0, transform: `scale(${scale})`, transformOrigin: "0 0", display: "block" }} allow="autoplay; encrypted-media" />}
+        {(!res || res.loading) && <div style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", ...S.muted }}>{ready ? "Preview ban raha hai..." : "Page aur media chunein"}</div>}
+        {res?.error && <div style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", padding: 12, textAlign: "center", ...S.muted }}>{amError(res)}</div>}
+      </div>
+    </div>
+  );
+}
+
+/** every placement side by side (Meta's "Advanced preview") */
+function AllPreviews({ storeId, adId, creative, onClose }) {
+  return (
+    <div role="dialog" aria-modal="true" aria-label="Sab placements" onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(15,18,30,.6)", zIndex: 1000010, overflowY: "auto", padding: 20 }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ background: "var(--ne-surface)", borderRadius: 14, padding: 18, maxWidth: 1200, margin: "0 auto", display: "grid", gap: 14 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}><b style={{ fontSize: 16 }}>Har placement ka preview</b><button type="button" style={S.btn(false)} onClick={onClose}>Band karein</button></div>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 18 }}>
+          {PREVIEW_FORMATS.slice(0, 9).map((_, i) => <PreviewAt key={i} i={i} storeId={storeId} adId={adId} creative={creative} />)}
+        </div>
+      </div>
+    </div>
+  );
+}
+function PreviewAt({ i, storeId, adId, creative }) {
+  const [res, setRes] = useState(null);
+  const [k, label] = PREVIEW_FORMATS[i];
+  useEffect(() => {
+    let on = true;
+    amApi(storeId, "preview", { ad_format: k, ...(creative ? { creative } : { ad_id: adId }) }).then((d) => on && setRes(d));
+    return () => { on = false; };
+  }, [storeId, adId, creative, k]);
+  const w = res?.width || 320, h = res?.height || 560, scale = Math.min(1, 340 / w);
+  return (
+    <div style={{ display: "grid", gap: 6, width: 340 }}>
+      <b style={{ fontSize: 13 }}>{label}</b>
+      <div style={{ width: 340, height: Math.round(h * scale), minHeight: 120, overflow: "hidden", borderRadius: 10, background: "var(--ne-bg)", border: "1px solid var(--ne-border)" }}>
+        {res?.src ? <iframe title={label} src={res.src} width={w} height={h} scrolling="no" style={{ border: 0, transform: `scale(${scale})`, transformOrigin: "0 0" }} allow="autoplay; encrypted-media" /> : <div style={{ padding: 16, ...S.muted }}>{res?.error ? amError(res) : "Ban raha hai..."}</div>}
+      </div>
+    </div>
+  );
+}
+
 function MultiText({ label, values, onChange, max, area, placeholder, hint }) {
   const list = values?.length ? values : [""];
   return (
@@ -89,7 +154,7 @@ function MultiText({ label, values, onChange, max, area, placeholder, hint }) {
   );
 }
 
-function CampaignPanel({ f, set, isNew, obj }) {
+function CampaignPanel({ f, set, isNew, obj, identity }) {
   return (
     <>
       <Section title="Campaign name" done={!!f.name}><input style={S.input} value={f.name} onChange={(e) => set({ name: e.target.value })} placeholder="Jaise: Toothpaste - Sales - Dec" /></Section>
@@ -102,6 +167,14 @@ function CampaignPanel({ f, set, isNew, obj }) {
           {isNew ? <div style={S.posGrid}>{SPECIAL.map(([k, l]) => <label key={k} style={S.check}><input type="checkbox" checked={f.special_ad_categories.includes(k)} onChange={(e) => set({ special_ad_categories: e.target.checked ? [...f.special_ad_categories, k] : f.special_ad_categories.filter((x) => x !== k) })} />{l}</label>)}</div>
             : <span style={{ fontSize: 13 }}>{f.special_ad_categories.length ? f.special_ad_categories.join(", ") : "None"}</span>}
         </Field>
+        {f.objective === "OUTCOME_SALES" && (
+          <Field label="Product data (catalog)" hint="On karein to ad catalog ke products khud dikhata hai (Advantage+ catalog ads): har shakhs ko us ke pasand ke products.">
+            {isNew ? (identity?.catalog_id
+              ? <Toggle on={!!f.catalog} label={f.catalog ? `Catalog: ${identity.catalog_name || identity.catalog_id}` : "Off: apni video / tasveer"} onChange={(v) => set({ catalog: v })} />
+              : <span style={S.muted}>No catalog available (Meta Connect mein catalog chunein)</span>)
+              : <b style={{ fontSize: 13 }}>{f.catalog ? `Catalog ${f.catalog_id}` : "No catalog"}</b>}
+          </Field>
+        )}
       </Section>
       <Section title="Budget" done={!f.cbo || !!f.budget} right={f.cbo ? <span style={{ ...S.chip, background: "rgba(16,185,129,.14)" }}>Advantage+ on</span> : null}>
         <Field label="Budget strategy">
@@ -127,9 +200,16 @@ function CampaignPanel({ f, set, isNew, obj }) {
             </Field>
           </div>
         )}
-        {!f.cbo && isNew && <label style={S.check}><input type="checkbox" checked={f.budget_sharing} onChange={(e) => set({ budget_sharing: e.target.checked })} /> Budget sharing: ad sets apna 20% tak budget aapas mein share kar sakein</label>}
-        <Field label="Campaign spending limit (optional)" hint="Poori campaign ka kul kharch is se zyada nahi hoga.">
-          <input type="number" style={{ ...S.input, maxWidth: 220 }} value={f.spend_cap} onChange={(e) => set({ spend_cap: e.target.value })} placeholder="Rs" />
+        {!f.cbo && (
+          <Field label="Budget sharing" hint="Ad sets apne budget ka 20% tak un ad sets ko de sakte hain jin ke results behtar hain (Meta ka 'Share some of your budget with other ad sets').">
+            <Toggle on={!!f.budget_sharing} label={f.budget_sharing ? "On: ad sets 20% tak budget share karein" : "Off"} onChange={(v) => set({ budget_sharing: v })} />
+          </Field>
+        )}
+        <Field label="Campaign spending limit (optional)" hint="Poori campaign ka kul kharch is se zyada nahi hoga. Khaali chhorein to koi limit nahi.">
+          <div style={{ display: "flex", gap: 6, maxWidth: 320 }}>
+            <input type="number" style={S.input} value={f.spend_cap} onChange={(e) => set({ spend_cap: e.target.value })} placeholder="Rs (None added)" />
+            {f.spend_cap !== "" && <button type="button" style={S.btn(false)} onClick={() => set({ spend_cap: "" })}>Hatayein</button>}
+          </div>
         </Field>
         {obj?.budget_remaining != null && <span style={S.muted}>Bacha budget: {rs(obj.budget_remaining)}</span>}
       </Section>
@@ -168,8 +248,15 @@ function AdsetPanel({ storeId, f, set, isNew, campaign, identity, audiences, obj
               : <b style={{ fontSize: 13 }}>{goals.find((g) => g[0] === obj?.optimization_goal)?.[1] || obj?.optimization_goal}</b>}
           </Field>
           {f.destination === "WEBSITE" && ["OUTCOME_SALES", "OUTCOME_LEADS"].includes(objective) && (
-            <Field label={`Conversion event · pixel ${obj?.promoted_object?.pixel_id || identity?.pixel_id || "connect nahi"}`}>
+            <Field label={`Conversion event · ${(() => { const px = obj?.promoted_object?.pixel_id || identity?.pixel_id; return !px ? "pixel connect nahi" : String(px) === String(identity?.pixel_id) && identity?.pixel_name ? `${identity.pixel_name} (${px})` : `Pixel ${px}`; })()}`}>
               {isNew ? <select style={S.input} value={f.event} onChange={(e) => set({ event: e.target.value })}>{EVENTS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select> : <b style={{ fontSize: 13 }}>{obj?.promoted_object?.custom_event_type || "—"}</b>}
+            </Field>
+          )}
+          {campaign?.catalog && (
+            <Field label="Product set (catalog)" hint="Ad mein in products se Meta khud chunega.">
+              {isNew ? <select style={S.input} value={f.product_set_id} onChange={(e) => set({ product_set_id: e.target.value })}>
+                <option value="">Product set chunein</option>{(identity?.product_sets || []).map((p) => <option key={p.id} value={p.id}>{p.name}{p.count != null ? ` (${p.count})` : ""}</option>)}
+              </select> : <b style={{ fontSize: 13 }}>{(identity?.product_sets || []).find((p) => p.id === f.product_set_id)?.name || f.product_set_id || "—"}</b>}
             </Field>
           )}
           <Field label="Attribution setting">
@@ -191,12 +278,24 @@ function AdsetPanel({ storeId, f, set, isNew, campaign, identity, audiences, obj
             <Field label="Bid strategy"><select style={S.input} value={f.bid_strategy} onChange={(e) => set({ bid_strategy: e.target.value })}>{BID_STRATEGIES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></Field>
           </div>
         ) : (
-          <Field label="Ad set spending limits (optional)" hint="Campaign budget mein se is ad set par roz kam az kam / zyada se zyada kitna kharch ho.">
-            <div style={S.grid2}>
-              <input type="number" style={S.input} value={f.daily_min_spend_target} onChange={(e) => set({ daily_min_spend_target: e.target.value })} placeholder="Daily minimum (Rs)" />
-              <input type="number" style={S.input} value={f.daily_spend_cap} onChange={(e) => set({ daily_spend_cap: e.target.value })} placeholder="Daily maximum (Rs)" />
-            </div>
-          </Field>
+          <>
+            <Field label="Budget strategy"><span style={{ fontSize: 13 }}>Campaign budget ({campaign?.budget_mode === "lifetime" ? "lifetime" : "daily"} {campaign?.budget ? rs(campaign.budget) : ""}) Meta behtar ad sets mein khud baant'ta hai.</span></Field>
+            {campaign?.budget_mode === "lifetime" ? (
+              <Field label="Ad set spending limits (optional) · lifetime" hint="Campaign ke lifetime budget mein se is ad set par kul kam az kam / zyada se zyada kitna kharch ho.">
+                <div style={S.grid2}>
+                  <input type="number" style={S.input} value={f.lifetime_min_spend_target} onChange={(e) => set({ lifetime_min_spend_target: e.target.value })} placeholder="Minimum (Rs)" />
+                  <input type="number" style={S.input} value={f.lifetime_spend_cap} onChange={(e) => set({ lifetime_spend_cap: e.target.value })} placeholder="Maximum (Rs)" />
+                </div>
+              </Field>
+            ) : (
+              <Field label="Ad set spending limits (optional) · daily" hint="Campaign budget mein se is ad set par roz kam az kam / zyada se zyada kitna kharch ho. Khaali = None.">
+                <div style={S.grid2}>
+                  <input type="number" style={S.input} value={f.daily_min_spend_target} onChange={(e) => set({ daily_min_spend_target: e.target.value })} placeholder="Daily minimum (Rs)" />
+                  <input type="number" style={S.input} value={f.daily_spend_cap} onChange={(e) => set({ daily_spend_cap: e.target.value })} placeholder="Daily maximum (Rs)" />
+                </div>
+              </Field>
+            )}
+          </>
         )}
         <div style={S.grid2}>
           <Field label="Start date"><input type="datetime-local" style={S.input} value={f.start_time} onChange={(e) => set({ start_time: e.target.value })} /></Field>
@@ -208,7 +307,7 @@ function AdsetPanel({ storeId, f, set, isNew, campaign, identity, audiences, obj
   );
 }
 
-function AdPanel({ storeId, a, set, isNew, identity, destination, onConnectPages, onApplyContent, busy }) {
+function AdPanel({ storeId, a, set, isNew, identity, destination, onConnectPages, onApplyContent, busy, catalog, productSetId }) {
   const [lib, setLib] = useState(false);
   const products = useStoreProducts(storeId, identity?.base_url);
   const pages = useMemo(() => identity?.pages || [], [identity]);
@@ -218,11 +317,14 @@ function AdPanel({ storeId, a, set, isNew, identity, destination, onConnectPages
   }, [pages, identity]);
   const m = a.media;
   const usesPost = m?.kind === "post" || m?.kind === "instagram";
+  const needConnect = identity && (!identity.page_permission || !identity.instagram_permission);
+  const setupOn = [(a.site_links || []).some((x) => x.title && x.url), !!a.associated_product_set_id].filter(Boolean).length;
+  const enh = Object.entries(a.enhancements || {}).filter(([k]) => !["site_extensions", "product_extensions"].includes(k));
   return (
     <>
       <Section title="Ad name" done={!!a.name}><input style={S.input} value={a.name} onChange={(e) => set({ name: e.target.value })} placeholder="Jaise: Video 7 - Shop now" /></Section>
       <Section title="Identity" done={!!a.page_id} hint="Ad kis naam aur tasveer se chalega."
-        right={!identity?.page_permission && onConnectPages ? <button type="button" style={S.btn(false)} onClick={onConnectPages}>Page aur Instagram connect karein</button> : null}>
+        right={needConnect && onConnectPages ? <button type="button" style={S.btn(false)} onClick={onConnectPages}>{identity.page_permission ? "Instagram connect karein" : "Page aur Instagram connect karein"}</button> : null}>
         <div style={S.grid2}>
           <Field label="Facebook Page">
             <IdentityPicker value={a.page_id} onChange={(id) => { const p = pages.find((x) => x.id === id); set({ page_id: id, instagram_user_id: p?.instagram?.id || a.instagram_user_id }); }} empty={pages.length ? "Page chunein" : "Koi Page nahi mila"}
@@ -236,11 +338,19 @@ function AdPanel({ storeId, a, set, isNew, identity, destination, onConnectPages
         </div>
         {!identity?.page_permission && <p style={S.muted}>Pages ke naam, tasveerein aur posts ke liye "Page aur Instagram connect karein" dabayein (Meta ek dafa ijazat maangega).</p>}
       </Section>
-      <Section title="Ad creative" done={!!m} hint="Media, text aur button.">
-        <Field label="Media">
+      <Section title="Ad creative" done={!!m || a.catalog_ad} hint="Media, text aur button.">
+        {catalog && (
+          <Field label="Creative source">
+            <div style={S.grid2}>
+              <Choice on={!a.catalog_ad} title="Manual upload" text="Apni video / tasveer" onClick={() => set({ catalog_ad: false })} />
+              <Choice on={!!a.catalog_ad} title="Catalog (product media)" text="Catalog ke products ki tasveerein, Meta khud chunega" onClick={() => set({ catalog_ad: true, product_set_id: productSetId || a.product_set_id })} />
+            </div>
+          </Field>
+        )}
+        {!a.catalog_ad && <Field label="Media">
           <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>
-            <div style={{ width: 110, height: 110, borderRadius: 10, border: "1px solid var(--ne-border)", overflow: "hidden", background: "var(--ne-bg)", display: "grid", placeItems: "center" }}>
-              {(m?.url || m?.thumbnail_url || m?.picture) ? <img src={m.url || m.thumbnail_url || m.picture} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <span style={S.muted}>Koi media nahi</span>}
+            <div style={{ width: 120, aspectRatio: m?.width && m?.height ? `${m.width} / ${m.height}` : "1", maxHeight: 200, borderRadius: 10, border: "1px solid var(--ne-border)", overflow: "hidden", background: "#111", display: "grid", placeItems: "center" }}>
+              {(m?.url || m?.thumbnail_url || m?.picture) ? <img src={m.url || m.thumbnail_url || m.picture} alt="" style={{ width: "100%", height: "100%", objectFit: "contain" }} /> : <span style={S.muted}>Koi media nahi</span>}
             </div>
             <div style={{ display: "grid", gap: 6 }}>
               <b style={{ fontSize: 13 }}>{m ? { image: "Tasveer", video: "Video", post: "Facebook post", instagram: "Instagram post" }[m.kind] : "Video ya tasveer chunein"}</b>
@@ -248,7 +358,7 @@ function AdPanel({ storeId, a, set, isNew, identity, destination, onConnectPages
               <div style={{ display: "flex", gap: 6 }}><button type="button" style={S.btn(true)} onClick={() => setLib(true)}>{m ? "Media badlein" : "Media library"}</button>{m && <button type="button" style={S.btn(false)} onClick={() => set({ media: null })}>Hatayein</button>}</div>
             </div>
           </div>
-        </Field>
+        </Field>}
         {!usesPost && (
           <>
             <MultiText label="Primary text" area max={2000} values={a.messages} onChange={(v) => set({ messages: v })} placeholder="Ad ka asal paigham" hint="Ek se zyada likhein to Meta har shakhs ke liye behtar wala dikhata hai (optimize text per person)." />
@@ -264,11 +374,39 @@ function AdPanel({ storeId, a, set, isNew, identity, destination, onConnectPages
         )}
         <Field label="Multi-advertiser ads"><Toggle on={a.multi_advertiser} label={a.multi_advertiser ? "On: ad doosre ads ke sath bhi dikh sakta hai" : "Off"} onChange={(v) => set({ multi_advertiser: v })} /></Field>
       </Section>
-      {a.enhancements && Object.keys(a.enhancements).length > 0 && (
-        <Section title={`Advantage+ creative enhancements (${Object.values(a.enhancements).filter((x) => x?.enroll_status === "OPT_IN").length}/${Object.keys(a.enhancements).length})`} done
+      {destination !== "WHATSAPP" && !a.catalog_ad && (m?.kind === "image" || m?.kind === "video") && (
+        <Section title={`Creative setup (${setupOn}/2)`} done hint="Meta ki tarah: ad ke neeche site links aur catalog ke products (Meta tab dikhata hai jab results behtar hon).">
+          <Field label="Site links" hint="Ad ke neeche aur links (sirf Facebook feed). Har link ka chhota naam (25 harf) aur URL.">
+            {(a.site_links || []).map((l, i) => (
+              <div key={i} style={{ display: "flex", gap: 6 }}>
+                <input style={{ ...S.input, maxWidth: 200 }} maxLength={25} placeholder="Naam (jaise Toothpaste)" value={l.title} onChange={(e) => set({ site_links: a.site_links.map((x, j) => (j === i ? { ...x, title: e.target.value } : x)) })} />
+                <input dir="ltr" style={S.input} placeholder="https://..." value={l.url} onChange={(e) => set({ site_links: a.site_links.map((x, j) => (j === i ? { ...x, url: e.target.value.trim() } : x)) })} />
+                <button type="button" style={{ ...S.btn(false), padding: "6px 10px" }} onClick={() => set({ site_links: a.site_links.filter((_, j) => j !== i) })}>×</button>
+              </div>
+            ))}
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              {(a.site_links || []).length < 10 && <button type="button" style={{ ...S.btn(false), padding: "5px 10px", fontSize: 12 }} onClick={() => set({ site_links: [...(a.site_links || []), { title: "", url: "" }] })}>+ Site link</button>}
+              {(a.site_links || []).length < 10 && products.length > 0 && (
+                <select style={{ ...S.input, maxWidth: 260 }} value="" onChange={(e) => { const p = products.find((x) => x.url === e.target.value); if (p) set({ site_links: [...(a.site_links || []), { title: p.title.slice(0, 25), url: p.url }] }); }}>
+                  <option value="">+ Store ka product as site link</option>{products.map((p) => <option key={p.handle} value={p.url}>{p.title}</option>)}
+                </select>
+              )}
+            </div>
+          </Field>
+          <Field label="Products" hint="Catalog ke products ad ke neeche dikhein (Meta ka 'Show products').">
+            {identity?.catalog_id ? (
+              <select style={S.input} value={a.associated_product_set_id} onChange={(e) => set({ associated_product_set_id: e.target.value })}>
+                <option value="">Off</option>{(identity.product_sets || []).map((p) => <option key={p.id} value={p.id}>{p.name}{p.count != null ? ` (${p.count} products)` : ""}</option>)}
+              </select>
+            ) : <span style={S.muted}>No catalog available (Meta Connect mein catalog chunein)</span>}
+          </Field>
+        </Section>
+      )}
+      {enh.length > 0 && (
+        <Section title={`Advantage+ creative enhancements (${enh.filter(([, x]) => x?.enroll_status === "OPT_IN").length}/${enh.length})`} done
           hint="Meta ad ko har shakhs ke hisaab se thora badal deta hai. Yahan har feature on / off karein (naya content lagane par lagta hai).">
           <div style={S.posGrid}>
-            {Object.entries(a.enhancements).map(([k, v]) => (
+            {enh.map(([k, v]) => (
               <label key={k} style={S.check}>
                 <input type="checkbox" checked={v?.enroll_status === "OPT_IN"} onChange={(e) => set({ enhancements: { ...a.enhancements, [k]: { ...(v || {}), enroll_status: e.target.checked ? "OPT_IN" : "OPT_OUT" } } })} />
                 {k.replace(/_/g, " ")}
@@ -283,11 +421,9 @@ function AdPanel({ storeId, a, set, isNew, identity, destination, onConnectPages
             <>
               <div style={S.grid2}>
                 <Field label="Store ka product">
-                  <select style={S.input} value={products.find((p) => p.url === a.link)?.url || (a.link === identity?.base_url ? a.link : "")} onChange={(e) => e.target.value && set({ link: e.target.value })}>
-                    <option value="">{products.length ? "Product chunein" : "Products load ho rahe hain..."}</option>
-                    {identity?.base_url && <option value={identity.base_url}>Store ka home page</option>}
-                    {products.map((p) => <option key={p.handle} value={p.url}>{p.title}</option>)}
-                  </select>
+                  <IdentityPicker square value={products.find((p) => p.url === a.link)?.url || (a.link === identity?.base_url ? a.link : "")} onChange={(v) => v && set({ link: v })}
+                    empty={products.length ? "Product chunein" : "Products load ho rahe hain..."}
+                    options={[...(identity?.base_url ? [{ id: identity.base_url, label: "Store ka home page", sub: identity.base_url.replace("https://", "") }] : []), ...products.map((p) => ({ id: p.url, label: p.title, picture: p.image, sub: `/products/${p.handle}` }))]} />
                 </Field>
                 <Field label="Display link (optional)"><input style={S.input} value={a.display_link} onChange={(e) => set({ display_link: e.target.value })} placeholder={identity?.base_url?.replace("https://", "") || "store.pk"} /></Field>
               </div>
@@ -297,7 +433,7 @@ function AdPanel({ storeId, a, set, isNew, identity, destination, onConnectPages
         </Section>
       )}
       <Section title="Tracking" done hint="Is ad account ka pixel khud track hota hai.">
-        <Field label="Website events"><span style={{ fontSize: 13 }}>Pixel {identity?.pixel_id || "connect nahi (Meta Connect mein chunein)"}</span></Field>
+        <Field label="Website events"><span style={{ fontSize: 13 }}>{identity?.pixel_id ? <><b>{identity.pixel_name || "Pixel"}</b> <span style={S.muted}>({identity.pixel_id})</span></> : "Pixel connect nahi (Meta Connect mein chunein)"}</span></Field>
         <Field label="URL parameters" hint="Orders mein Meta ka campaign / ad set / ad naam aata hai (utm)."><input dir="ltr" style={S.input} value={a.url_tags} onChange={(e) => set({ url_tags: e.target.value })} /></Field>
       </Section>
       {!isNew && (
@@ -325,6 +461,7 @@ export default function AdsManagerEditor({ storeId, tree, start, create, onClose
   const [base, setBase] = useState({}); // "level:id" -> form as loaded
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [allPrev, setAllPrev] = useState(false);
 
   useEffect(() => {
     let on = true;
@@ -403,16 +540,30 @@ export default function AdsManagerEditor({ storeId, tree, start, create, onClose
     setMsg(d.error ? { err: true, text: amError(d) } : { text: "Naya content ad par lag gaya. Meta dobara review karega." });
     if (!d.error) onChanged?.();
   };
-  const publish = async () => {
+  const duplicate = async () => {
+    if (!window.confirm(`Yeh ${sel.level === "campaign" ? "campaign (sab ad sets aur ads ke sath)" : sel.level === "adset" ? "ad set (sab ads ke sath)" : "ad"} duplicate karein? Copy paused banegi.`)) return;
+    setBusy(true); setMsg(null);
+    const d = await amApi(storeId, "duplicate", { level: sel.level, id: sel.id });
+    setBusy(false);
+    if (d.error) { setMsg({ err: true, text: amError(d) }); return; }
+    setMsg({ text: `Duplicate ban gaya (paused)${d.id ? ` · ID ${d.id}` : ""}. List mein " - Copy" naam se hai.` });
+    onChanged?.();
+  };
+  const publish = async (live) => {
     const c = forms["campaign:new"], s = forms["adset:new"], a = forms["ad:new"];
-    if (!a?.media || !a?.page_id) { setSel({ level: "ad", id: "new" }); setMsg({ err: true, text: "Ad mein Page aur media chunein." }); return; }
+    const catalogOn = !!(c?.catalog || forms[`campaign:${campaignId}`]?.catalog);
+    if (!a?.page_id || (!a?.media && !a?.catalog_ad)) { setSel({ level: "ad", id: "new" }); setMsg({ err: true, text: "Ad mein Page aur media chunein." }); return; }
+    if (catalogOn && s && !s.product_set_id) { setSel({ level: "adset", id: "new" }); setMsg({ err: true, text: "Ad set mein product set chunein." }); return; }
+    if (live && !window.confirm("Publish: campaign, ad set aur ad abhi On ho jayenge aur Meta review ke baad budget kharch hona shuru ho jayega. Publish karein?")) return;
     setBusy(true); setMsg(null);
     const parentCampaign = create.campaign || null;
     const cbo = parentCampaign ? !!(forms[`campaign:${campaignId}`]?.cbo) : !!c?.cbo;
     const d = await amApi(storeId, "create", {
       campaign_id: parentCampaign?.id || create.adset?.campaign_id, adset_id: create.adset?.id,
       campaign_name: c?.name, objective: c?.objective, cbo: c?.cbo, budget_mode: cbo ? c?.budget_mode : s?.budget_mode, budget: cbo ? c?.budget : s?.budget, bid_strategy: cbo ? c?.bid_strategy : s?.bid_strategy,
-      special_ad_categories: c?.special_ad_categories, budget_sharing: c?.budget_sharing,
+      special_ad_categories: c?.special_ad_categories, budget_sharing: c?.budget_sharing, spend_cap: c?.spend_cap || undefined, catalog: !!c?.catalog, publish: !!live,
+      product_set_id: (a.catalog_ad ? a.product_set_id : null) || s?.product_set_id || undefined,
+      lifetime_min_spend_target: s?.lifetime_min_spend_target, lifetime_spend_cap: s?.lifetime_spend_cap,
       adset_name: s?.name, destination: s?.destination || "WEBSITE", event: s?.event, optimization_goal: s?.optimization_goal || undefined, attribution: s?.attribution,
       bid_amount: s?.bid_amount, roas_floor: s?.roas_floor, daily_min_spend_target: s?.daily_min_spend_target, daily_spend_cap: s?.daily_spend_cap,
       start_time: s?.start_time || undefined, end_time: s?.end_time || undefined, targeting_json: s ? targetingForMeta(s.targeting) : undefined,
@@ -424,7 +575,7 @@ export default function AdsManagerEditor({ storeId, tree, start, create, onClose
       if (d.campaign_id || d.adset_id) onChanged?.();
       return;
     }
-    setMsg({ text: "Draft ban gaya: Meta mein paused hai. Ads Manager mein check karke On karein." });
+    setMsg({ text: live ? "Publish ho gaya: Meta review ke baad ad chalna shuru hoga." : "Draft ban gaya: Meta mein paused hai. Jab chahein On karein." });
     onChanged?.();
   };
 
@@ -445,6 +596,7 @@ export default function AdsManagerEditor({ storeId, tree, start, create, onClose
       <header style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 16px", background: "var(--ne-surface)", borderBottom: "1px solid var(--ne-border)" }}>
         <b style={{ fontSize: 15 }}>{isCreate ? "Naya campaign" : "Edit"}</b>
         <span style={{ ...S.muted, flex: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{[camp?.name || nm("campaign:new", "New campaign"), sel.level !== "campaign" ? (sel.level === "adset" ? nm(key, "Ad set") : "Ad set") : null, sel.level === "ad" ? nm(key, "Ad") : null].filter(Boolean).join("  ›  ")}</span>
+        {!isCreate && f && <button type="button" style={S.btn(false)} disabled={busy} onClick={duplicate}>⧉ Duplicate</button>}
         {!isCreate && f && <Toggle on={f.status === "ACTIVE"} label={f.status === "ACTIVE" ? "On" : "Off"} onChange={(on) => set({ status: on ? "ACTIVE" : "PAUSED" })} />}
         <button type="button" style={S.btn(false)} onClick={onClose}>Band karein</button>
       </header>
@@ -473,9 +625,9 @@ export default function AdsManagerEditor({ storeId, tree, start, create, onClose
         <main style={{ overflowY: "auto", padding: "18px 22px 40px" }}>
           <div style={{ maxWidth: 760, margin: "0 auto", display: "grid", gap: 14 }}>
             {!f && <div style={S.card}><span style={S.muted}>Load ho raha hai...</span></div>}
-            {f && sel.level === "campaign" && <CampaignPanel f={f} set={set} isNew={sel.id === "new"} obj={objs[key]} />}
+            {f && sel.level === "campaign" && <CampaignPanel f={f} set={set} isNew={sel.id === "new"} obj={objs[key]} identity={identity} />}
             {f && sel.level === "adset" && <AdsetPanel storeId={storeId} f={f} set={set} isNew={sel.id === "new"} campaign={campForm} identity={identity} audiences={audiences} obj={objs[key]} />}
-            {f && sel.level === "ad" && <AdPanel storeId={storeId} a={f} set={set} isNew={sel.id === "new"} identity={identity} destination={destination} onConnectPages={connectPages} onApplyContent={applyContent} busy={busy} />}
+            {f && sel.level === "ad" && <AdPanel storeId={storeId} a={f} set={set} isNew={sel.id === "new"} identity={identity} destination={destination} onConnectPages={connectPages} onApplyContent={applyContent} busy={busy} catalog={!!campForm?.catalog} productSetId={adsetFormNow?.product_set_id || forms[`adset:${tree?.ads?.find((x) => x.id === sel.id)?.adset_id}`]?.product_set_id || create?.adset?.product_set_id} />}
           </div>
         </main>
         <aside style={{ borderLeft: "1px solid var(--ne-border)", background: "var(--ne-surface)", padding: 14, overflowY: "auto", display: "grid", alignContent: "start", gap: 12 }}>
@@ -487,14 +639,28 @@ export default function AdsManagerEditor({ storeId, tree, start, create, onClose
               <span>Revenue<br /><b>{rs(s0.revenue)}</b></span><span>ROAS<br /><b>{s0.spend > 0 ? (s0.revenue / s0.spend).toFixed(2) : "—"}</b></span>
             </div>}
           </div>
-          {sel.level === "ad" && f && <><b style={{ fontSize: 12.5 }}>Ad preview</b><AdPreview ad={{ ...f, destination }} identity={identity} /></>}
+          {sel.level === "ad" && f && (() => {
+            const changed = sel.id === "new" || (base[key] && contentKey(f, destination) !== contentKey(base[key], destination));
+            const cr = changed ? { ...creativeOut(f, destination), name: f.name || "Preview" } : null;
+            const ready = !!f.page_id && (!!f.media || f.catalog_ad);
+            return (
+              <>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}><b style={{ fontSize: 12.5 }}>Ad preview</b>{ready && <button type="button" style={{ ...S.btn(false), padding: "4px 9px", fontSize: 11.5 }} onClick={() => setAllPrev(true)}>Sab placements</button>}</div>
+                {ready ? <PlacementPreview storeId={storeId} adId={sel.id === "new" ? null : sel.id} creative={cr} ready={ready} /> : <AdPreview ad={{ ...f, destination }} identity={identity} />}
+                {allPrev && <AllPreviews storeId={storeId} adId={sel.id === "new" ? null : sel.id} creative={cr} onClose={() => setAllPrev(false)} />}
+              </>
+            );
+          })()}
           {sel.level === "adset" && f && <div style={{ ...S.card, gap: 6 }}><b style={{ fontSize: 12.5 }}>Audience ka khulasa</b><span style={S.muted}>{[(f.targeting?.geo_locations?.countries || []).join(", "), ...(f.targeting?.geo_locations?.regions || []).map((r) => r.name), ...(f.targeting?.geo_locations?.cities || []).map((c) => c.name)].filter(Boolean).join(", ") || "—"}</span><span style={S.muted}>{f.targeting?.targeting_automation?.advantage_audience === 1 ? "Advantage+ audience on" : "Advantage+ audience off"} · {f.targeting?.publisher_platforms ? "Manual placements" : "Advantage+ placements"}</span></div>}
         </aside>
       </div>
       <footer style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 16px", background: "var(--ne-surface)", borderTop: "1px solid var(--ne-border)" }}>
         <span style={{ flex: 1, fontSize: 13, color: msg?.err ? "var(--ne-danger)" : "var(--ne-success)" }}>{msg?.text || (dirty ? "Tabdeeliyan save nahi hui" : "")}</span>
         <button type="button" style={S.btn(false)} onClick={onClose}>Band karein</button>
-        {isCreate ? <button type="button" style={S.btn(true)} disabled={busy} onClick={publish}>{busy ? "Ban raha hai..." : "Draft banayein (paused)"}</button>
+        {isCreate ? <>
+          <button type="button" style={S.btn(false)} disabled={busy} onClick={() => publish(false)}>{busy ? "Ban raha hai..." : "Draft mein save (paused)"}</button>
+          <button type="button" style={S.btn(true)} disabled={busy} onClick={() => publish(true)}>{busy ? "..." : "Publish"}</button>
+        </>
           : sel.level !== "ad" || dirty ? <button type="button" style={{ ...S.btn(true), opacity: dirty ? 1 : 0.5 }} disabled={busy || !dirty} onClick={save}>{busy ? "Save ho raha hai..." : "Save karein"}</button> : null}
       </footer>
     </div>

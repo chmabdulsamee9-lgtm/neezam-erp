@@ -56,7 +56,7 @@ export default function MediaLibrary({ storeId, pageId, instagramId, onPick, onC
     const s = await waitForVideo(storeId, v.id);
     setBusy(null);
     if (s.error) { setMsg({ text: amError(s) }); return; }
-    onPick({ kind: "video", id: v.id, thumbnail_url: s.thumbnail_url, name: v.title, length: v.length });
+    onPick({ kind: "video", id: v.id, thumbnail_url: s.thumbnail_url || v.picture, name: v.title, length: v.length, width: v.width, height: v.height });
   };
 
   const list = (items || []).filter((x) => !q || `${x.name || ""} ${x.title || ""} ${x.message || ""} ${x.caption || ""}`.toLowerCase().includes(q.toLowerCase()));
@@ -103,22 +103,26 @@ export default function MediaLibrary({ storeId, pageId, instagramId, onPick, onC
                 <input style={S.input} placeholder="Dhoondein" value={q} onChange={(e) => setQ(e.target.value)} />
                 {!items && <span style={S.muted}>Load ho raha hai...</span>}
                 {items && !list.length && !msg && <span style={S.muted}>Kuch nahi mila.</span>}
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(150px,1fr))", gap: 12 }}>
+                {/* like Meta's library: each file in its own shape (9:16, 4:5, 1:1...) with its full name */}
+                <div style={{ columns: "4 170px", columnGap: 12 }}>
                   {list.map((x) => {
-                    const pic = x.url || x.picture;
+                    const pic = x.full || x.url || x.picture;
                     const label = x.name || x.title || x.message || x.caption || "";
-                    const choose = () => (tab === "images" ? onPick({ kind: "image", hash: x.hash, url: x.full || x.url, name: x.name })
-                      : tab === "videos" ? pickVideo(x)
-                        : tab === "page_posts" ? onPick({ kind: "post", id: x.id, picture: x.picture, name: label })
-                          : onPick({ kind: "instagram", id: x.id, picture: x.picture, name: label }));
+                    const ratio = x.width && x.height ? `${x.width} / ${x.height}` : undefined;
+                    const choose = () => { if (busy) return; if (tab === "images") onPick({ kind: "image", hash: x.hash, url: x.full || x.url, name: x.name, width: x.width, height: x.height });
+                      else if (tab === "videos") pickVideo(x);
+                      else if (tab === "page_posts") onPick({ kind: "post", id: x.id, picture: x.picture, name: label });
+                      else onPick({ kind: "instagram", id: x.id, picture: x.picture, name: label }); };
                     return (
-                      <button key={x.hash || x.id} type="button" disabled={!!busy} onClick={choose} style={{ border: "1px solid var(--ne-border)", borderRadius: 10, overflow: "hidden", padding: 0, background: "var(--ne-surface)", cursor: "pointer", textAlign: "left", color: "var(--ne-text)" }}>
-                        <div style={{ position: "relative", aspectRatio: "1", background: "var(--ne-bg)" }}>
-                          {pic ? <img src={pic} alt="" loading="lazy" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} /> : <div style={{ height: "100%", display: "grid", placeItems: "center", ...S.muted }}>No preview</div>}
+                      <div key={x.hash || x.id} role="button" tabIndex={0} title={label} onClick={choose} onKeyDown={(e) => e.key === "Enter" && choose()}
+                        style={{ breakInside: "avoid", marginBottom: 12, border: "1px solid var(--ne-border)", borderRadius: 10, overflow: "hidden", background: "var(--ne-surface)", cursor: busy ? "default" : "pointer", color: "var(--ne-text)" }}>
+                        <div style={{ position: "relative", background: "#111", aspectRatio: ratio }}>
+                          {pic ? <img src={pic} alt="" loading="lazy" style={{ width: "100%", height: ratio ? "100%" : "auto", objectFit: "contain", display: "block", borderRadius: 0 }} /> : <div style={{ aspectRatio: "1", display: "grid", placeItems: "center", ...S.muted }}>No preview</div>}
                           {(tab === "videos" || x.type === "VIDEO" || x.type === "REELS") && <span style={{ position: "absolute", left: 6, bottom: 6, background: "rgba(0,0,0,.65)", color: "#fff", fontSize: 11, padding: "2px 7px", borderRadius: 6 }}>▶ {x.length ? `${Math.round(x.length)}s` : "video"}</span>}
+                          {x.width && x.height && <span style={{ position: "absolute", right: 6, bottom: 6, background: "rgba(0,0,0,.65)", color: "#fff", fontSize: 10.5, padding: "2px 6px", borderRadius: 6 }}>{x.width}×{x.height}</span>}
                         </div>
-                        <div style={{ padding: "6px 8px", fontSize: 11.5, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{label || "—"}</div>
-                      </button>
+                        <div style={{ padding: "6px 8px", fontSize: 11.5, lineHeight: 1.35, wordBreak: "break-word", display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{label || "—"}</div>
+                      </div>
                     );
                   })}
                 </div>

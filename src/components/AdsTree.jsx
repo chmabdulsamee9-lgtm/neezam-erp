@@ -14,7 +14,7 @@ const blank = { spend: 0, impressions: 0, clicks: 0, purchases: 0, revenue: 0 };
 
 // Ads manager: campaign -> ad set -> ad, Meta stats at every level, a product SKU per level for costing, on/off and budget.
 // The SKU of an ad is its own, else its ad set's, else its campaign's. Profit = revenue - purchases x product cost - spend.
-export default function AdsTree({ storeId, ordersStore, datePreset, reloadKey = 0 }) {
+export default function AdsTree({ storeId, ordersStore, datePreset, timeRange = null, reloadKey = 0 }) {
   const [lang] = useLanguage();
   const t = useTranslation(lang);
   const T = (k) => t(`adsTree.${k}`);
@@ -34,11 +34,16 @@ export default function AdsTree({ storeId, ordersStore, datePreset, reloadKey = 
   const load = useCallback(async () => {
     if (!storeId) return;
     setLoading(true);
-    const { data: d } = await call("/meta-ads-tree", { date_preset: datePreset });
+    const { data: d } = await call("/meta-ads-tree", { date_preset: datePreset, ...(timeRange ? { since: timeRange.since, until: timeRange.until } : {}) });
     setLoading(false);
-    if (d && !d.error) { setData(d); setError(""); return; }
+    if (d && !d.error) {
+      // like Ads Manager: active (on) first, then paused, at every level (campaign, ad set, ad)
+      const off = (x) => (x.status === "ACTIVE" ? 0 : 1);
+      const byOn = (arr) => [...(arr || [])].sort((a, b) => off(a) - off(b));
+      setData({ ...d, campaigns: byOn(d.campaigns), adsets: byOn(d.adsets), ads: byOn(d.ads) }); setError(""); return;
+    }
     setError(d?.error || "failed");
-  }, [storeId, datePreset, call]);
+  }, [storeId, datePreset, timeRange?.since, timeRange?.until, call]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { load(); }, [load, reloadKey]);
 

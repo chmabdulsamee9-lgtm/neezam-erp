@@ -10,6 +10,9 @@ const DATE_FILTERS = [
   { value: "yesterday", metaPreset: "yesterday" },
   { value: "7days", metaPreset: "last_7d" },
   { value: "30days", metaPreset: "last_30d" },
+  { value: "this_month", metaPreset: "this_month", label: "This month" },
+  { value: "last_month", metaPreset: "last_month", label: "Last month" },
+  { value: "maximum", metaPreset: "maximum", label: "Maximum" },
 ];
 
 // Meta Ads: the Ads Manager (campaign -> ad set -> ad with stats, products, profit, full editing) and a new campaign
@@ -21,6 +24,8 @@ export default function AdsAnalytics({ storeId, ordersStore }) {
   const [isMobile, setIsMobile] = useState(typeof window !== "undefined" && window.innerWidth <= 760);
   const [wizard, setWizard] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const [today] = useState(() => new Date().toISOString().slice(0, 10));
+  const [custom, setCustom] = useState(() => ({ since: new Date(Date.now() - 6 * 86400000).toISOString().slice(0, 10), until: new Date().toISOString().slice(0, 10) }));
 
   useEffect(() => {
     const onResize = () => setIsMobile(window.innerWidth <= 760);
@@ -63,11 +68,19 @@ export default function AdsAnalytics({ storeId, ordersStore }) {
 
       <div style={{ display: "flex", gap: 7, marginBottom: "1rem", flexWrap: "wrap" }}>
         {DATE_FILTERS.map((f) => (
-          <button key={f.value} style={dateBtnStyle(f.value)} onClick={() => setDateFilter(f.value)}>{t(DATE_FILTER_LABEL_KEYS[f.value])}</button>
+          <button key={f.value} style={dateBtnStyle(f.value)} onClick={() => setDateFilter(f.value)}>{f.label || t(DATE_FILTER_LABEL_KEYS[f.value])}</button>
         ))}
+        <button style={dateBtnStyle("custom")} onClick={() => setDateFilter("custom")}>Custom date</button>
+        {dateFilter === "custom" && (
+          <span style={{ display: "inline-flex", gap: 6, alignItems: "center", fontSize: 12 }}>
+            <input type="date" value={custom.since} max={custom.until} onChange={(e) => e.target.value && setCustom((c) => ({ ...c, since: e.target.value }))} style={{ padding: "5px 8px", borderRadius: 8, border: "1px solid var(--ne-border)", background: "var(--ne-surface-2)", color: "var(--ne-text)" }} />
+            <span>—</span>
+            <input type="date" value={custom.until} min={custom.since} max={today} onChange={(e) => e.target.value && setCustom((c) => ({ ...c, until: e.target.value }))} style={{ padding: "5px 8px", borderRadius: 8, border: "1px solid var(--ne-border)", background: "var(--ne-surface-2)", color: "var(--ne-text)" }} />
+          </span>
+        )}
       </div>
 
-      <AdsTree storeId={storeId} ordersStore={ordersStore} reloadKey={reloadKey} datePreset={DATE_FILTERS.find((f) => f.value === dateFilter)?.metaPreset || "today"} />
+      <AdsTree storeId={storeId} ordersStore={ordersStore} reloadKey={reloadKey} datePreset={DATE_FILTERS.find((f) => f.value === dateFilter)?.metaPreset || "today"} timeRange={dateFilter === "custom" ? custom : null} />
 
       {wizard && <AdsManagerEditor storeId={storeId} create={{}} onClose={() => setWizard(false)} onChanged={() => setReloadKey((k) => k + 1)} />}
     </div>
