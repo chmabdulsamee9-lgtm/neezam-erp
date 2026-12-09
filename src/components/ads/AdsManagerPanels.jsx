@@ -12,7 +12,9 @@ const IG_POS = [["stream", "Instagram feed"], ["story", "Instagram stories"], ["
 const toLocal = (iso) => (iso ? new Date(new Date(iso).getTime() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "");
 
 export function TargetingForm({ value, onChange }) {
-  const set = (p) => onChange({ ...value, ...p });
+  // which sections the user changed: only those are sent, the rest of the ad set's targeting stays as Meta has it
+  const SECTION = { countries: "geo", age_min: "age", age_max: "age", gender: "gender", placements: "placements", facebook_positions: "placements", instagram_positions: "placements", advantage_audience: "advantage" };
+  const set = (p) => onChange({ ...value, ...p, touched: [...new Set([...(value.touched || []), ...Object.keys(p).map((k) => SECTION[k]).filter(Boolean)])] });
   const toggle = (k, v) => set({ [k]: value[k].includes(v) ? value[k].filter((x) => x !== v) : [...value[k], v] });
   return (
     <div style={{ display: "grid", gap: 10 }}>
@@ -121,7 +123,7 @@ export function AdsEditor({ storeId, level, id, onClose, onSaved, onNewChild }) 
       if (f.bid_amount !== "") fields.bid_amount = f.bid_amount;
       if (f.start_time) fields.start_time = f.start_time;
       fields.end_time = f.end_time || "";
-      fields.targeting = { ...tg, cities: tg.cities };
+      if (tg.touched?.length) fields.targeting = tg;
     }
     const d = await amApi(storeId, "update", { level, id, fields });
     setBusy(false);
