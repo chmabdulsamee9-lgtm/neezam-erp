@@ -24,7 +24,7 @@ function IdentityPicker({ options, value, onChange, empty, square }) {
   const shown = q ? options.filter((o) => `${o.label} ${o.sub || ""}`.toLowerCase().includes(q.toLowerCase())) : options;
   return (
     <div style={{ position: "relative" }}>
-      <button type="button" onClick={() => setOpen(!open)} style={{ ...S.input, display: "flex", alignItems: "center", gap: 10, cursor: "pointer", textAlign: "left" }}>
+      <button type="button" onClick={() => setOpen(!open)} style={{ ...S.input, borderRadius: 12, display: "flex", alignItems: "center", gap: 10, cursor: "pointer", textAlign: "left" }}>
         {cur?.picture ? <img src={cur.picture} alt="" width={sz} height={sz} style={{ borderRadius: r, objectFit: "cover", flexShrink: 0 }} /> : <span style={{ width: sz, height: sz, borderRadius: r, background: "var(--ne-border)", display: "grid", placeItems: "center", fontSize: 12, fontWeight: 700, flexShrink: 0 }}>{(cur?.label || "?").slice(0, 1)}</span>}
         <span style={{ flex: 1, fontWeight: 600, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{cur ? cur.label : empty}</span><span style={S.muted}>▾</span>
       </button>
@@ -549,6 +549,16 @@ export default function AdsManagerEditor({ storeId, tree, start, create, onClose
     setMsg({ text: `Duplicate ban gaya (paused)${d.id ? ` · ID ${d.id}` : ""}. List mein " - Copy" naam se hai.` });
     onChanged?.();
   };
+  const remove = async () => {
+    const what = sel.level === "campaign" ? "campaign (sab ad sets aur ads ke sath)" : sel.level === "adset" ? "ad set (sab ads ke sath)" : "ad";
+    if (!window.confirm(`Yeh ${what} Meta se DELETE karein? Yeh wapas nahi hoga.`)) return;
+    setBusy(true); setMsg(null);
+    const d = await amApi(storeId, "delete", { level: sel.level, id: sel.id });
+    setBusy(false);
+    if (d.error) { setMsg({ err: true, text: amError(d) }); return; }
+    setMsg({ text: "Delete ho gaya." });
+    onChanged?.();
+  };
   const publish = async (live) => {
     const c = forms["campaign:new"], s = forms["adset:new"], a = forms["ad:new"];
     const catalogOn = !!(c?.catalog || forms[`campaign:${campaignId}`]?.catalog);
@@ -597,6 +607,7 @@ export default function AdsManagerEditor({ storeId, tree, start, create, onClose
         <b style={{ fontSize: 15 }}>{isCreate ? "Naya campaign" : "Edit"}</b>
         <span style={{ ...S.muted, flex: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{[camp?.name || nm("campaign:new", "New campaign"), sel.level !== "campaign" ? (sel.level === "adset" ? nm(key, "Ad set") : "Ad set") : null, sel.level === "ad" ? nm(key, "Ad") : null].filter(Boolean).join("  ›  ")}</span>
         {!isCreate && f && <button type="button" style={S.btn(false)} disabled={busy} onClick={duplicate}>⧉ Duplicate</button>}
+        {!isCreate && f && <button type="button" style={{ ...S.btn(false), color: "var(--ne-danger)" }} disabled={busy} onClick={remove}>🗑 Delete</button>}
         {!isCreate && f && <Toggle on={f.status === "ACTIVE"} label={f.status === "ACTIVE" ? "On" : "Off"} onChange={(on) => set({ status: on ? "ACTIVE" : "PAUSED" })} />}
         <button type="button" style={S.btn(false)} onClick={onClose}>Band karein</button>
       </header>
