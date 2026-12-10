@@ -18,7 +18,7 @@ export function useStoreProducts(storeId, baseUrl) {
   useEffect(() => {
     if (!storeId || !baseUrl) return;
     fetch(`https://api.eneezam.com/get-store-products?store_id=${storeId}`).then((r) => r.json()).then((d) => {
-      setList((d.products || []).filter((p) => p.handle).map((p) => ({ handle: p.handle, title: p.title, url: `${baseUrl}/products/${p.handle}`, image: p.images?.[0]?.src || p.image || null })));
+      setList((d.products || []).filter((p) => p.handle).map((p) => ({ handle: p.handle, title: p.title, url: `${baseUrl}/products/${p.handle}`, image: (typeof p.images?.[0] === "string" ? p.images[0] : p.images?.[0]?.src) || p.image || null })));
     }).catch(() => setList([]));
   }, [storeId, baseUrl]);
   return list;

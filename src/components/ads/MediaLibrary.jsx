@@ -115,7 +115,7 @@ export default function MediaLibrary({ storeId, pageId, instagramId, onPick, onC
                       else onPick({ kind: "instagram", id: x.id, picture: x.picture, name: label }); };
                     return (
                       <div key={x.hash || x.id} role="button" tabIndex={0} title={label} onClick={choose} onKeyDown={(e) => e.key === "Enter" && choose()}
-                        style={{ breakInside: "avoid", marginBottom: 12, border: "1px solid var(--ne-border)", borderRadius: 10, overflow: "hidden", background: "var(--ne-surface)", cursor: busy ? "default" : "pointer", color: "var(--ne-text)" }}>
+                        style={{ breakInside: "avoid", marginBottom: 12, border: "1px solid var(--ne-border)", borderRadius: 12, overflow: "hidden", background: "var(--ne-surface)", cursor: busy ? "default" : "pointer", color: "var(--ne-text)" }}>
                         <div style={{ position: "relative", background: "#111", aspectRatio: ratio }}>
                           {pic ? <img src={pic} alt="" loading="lazy" style={{ width: "100%", height: ratio ? "100%" : "auto", objectFit: "contain", display: "block", borderRadius: 0 }} /> : <div style={{ aspectRatio: "1", display: "grid", placeItems: "center", ...S.muted }}>No preview</div>}
                           {(tab === "videos" || x.type === "VIDEO" || x.type === "REELS") && <span style={{ position: "absolute", left: 6, bottom: 6, background: "rgba(0,0,0,.65)", color: "#fff", fontSize: 11, padding: "2px 7px", borderRadius: 6 }}>▶ {x.length ? `${Math.round(x.length)}s` : "video"}</span>}
