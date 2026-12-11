@@ -5,15 +5,15 @@
 export const PLANS = [
   {
     id: "essential", price: 5000,
-    limits: { staff: 1, ads: 3, budget: 15000, wa: 2000 },
+    limits: { staff: 1, ads: 3, budget: 15000, adsFee: 100, wa: 2000 },
   },
   {
     id: "grow", price: 9000, popular: true,
-    limits: { staff: 3, ads: 10, budget: 50000, wa: 10000 },
+    limits: { staff: 3, ads: 10, budget: 50000, adsFee: 100, wa: 10000 },
   },
   {
     id: "advance", price: 15000,
-    limits: { staff: 5, ads: 20, budget: 150000, wa: 30000 },
+    limits: { staff: 5, ads: 20, budget: 150000, adsFee: 100, wa: 30000 },
   },
 ];
 
@@ -32,6 +32,7 @@ export const COMPARE = [
   ["g_growth"],
   ["adsMax", "3", "10", "20"],
   ["adBudget", "Rs 15,000", "Rs 50,000", "Rs 1,50,000"],
+  ["adsFee", "Rs 100", "Rs 100", "Rs 100"],
   ["waMsgs", "2,000", "10,000", "30,000"],
   ["staff", "1", "3", "5"],
   ["g_site"],
@@ -98,7 +99,7 @@ const ur = {
   popular: "Sab se zyada pasand",
   planName: { essential: "Essential", grow: "Grow", advance: "Advance" },
   planTag: { essential: "Naya brand: Neezi AI aap ka poora store launch karta hai", grow: "Chalta hua brand: team, zyada ads, custom design", advance: "Bara brand: bari team, heavy ad spend" },
-  limit: { staff: "Staff", ads: "Ads (max)", budget: "Ad budget / din", wa: "WhatsApp messages*" },
+  limit: { staff: "Staff", ads: "Ads (max)", budget: "Ad budget / din", adsFee: "Ads charge / delivered order**", wa: "WhatsApp messages*" },
   planHi: {
     essential: ["Unlimited orders", "eNeezam store + apna domain", "Shopify connect shamil", "Courier + Nex", "PnL aur supplier ledger", "Neezi AI Store Launch: tayyar store, aap ke brand ke saath"],
     grow: ["Essential ka sab kuch", "Neezi AI Design Studio: har section apni marzi ka", "Logo se color scheme", "Apne prompt se design", "3x staff, 3x ads"],
@@ -109,11 +110,12 @@ const ur = {
   rows: {
     g_core: "Business", orders: "Unlimited orders", store: "eNeezam store + domain", shopify: "Shopify connect", courier: "Courier integration", nex: "Nex: Neezam Express",
     g_money: "Hisab", pnl: "PnL report", ledger: "Supplier ledger", dropship: "Dropshipping",
-    g_growth: "Growth", adsMax: "Ads (max)", adBudget: "Ad budget / din", waMsgs: "WhatsApp messages*", staff: "Staff",
+    g_growth: "Growth", adsMax: "Ads (max)", adBudget: "Ad budget / din", adsFee: "Ads charge / delivered order**", waMsgs: "WhatsApp messages*", staff: "Staff",
     g_site: "Website (Neezi)", aiBasic: "Neezi AI Store Launch", aiCustom: "Neezi AI Design Studio", logoColors: "Logo se colors", promptDesign: "Prompt se design",
   },
   waNote: "* WhatsApp messages eNeezam ki automation limit hai. Meta apni per-message fee seedha aap ke apne WhatsApp Business account se leta hai.",
   budgetNote: "Ad budget poore account ka rozana total hai: chahe 1 ad par lagayein ya sab mein baantein.",
+  adsFeeNote: "** Ads ka additional charge: har delivered order par Rs 100, jo aap ki NeX payment se kat jata hai.",
   nexTitle: "Nex · Neezam Express",
   nexBody: "Apna courier account jorein ya eNeezam ka courier account use karein. Dono option har plan mein.",
   neeziTitle: "Neezi · eNeezam AI",
@@ -189,7 +191,7 @@ const en = {
   popular: "Most popular",
   planName: { essential: "Essential", grow: "Grow", advance: "Advance" },
   planTag: { essential: "New brand: Neezi AI launches your whole store", grow: "Running brand: a team, more ads, custom design", advance: "Big brand: a large team, heavy ad spend" },
-  limit: { staff: "Staff", ads: "Ads (max)", budget: "Ad budget / day", wa: "WhatsApp messages*" },
+  limit: { staff: "Staff", ads: "Ads (max)", budget: "Ad budget / day", adsFee: "Ads charge / delivered order**", wa: "WhatsApp messages*" },
   planHi: {
     essential: ["Unlimited orders", "eNeezam store + your domain", "Shopify connect included", "Courier + Nex", "PnL and supplier ledger", "Neezi AI Store Launch: a ready store in your brand"],
     grow: ["Everything in Essential", "Neezi AI Design Studio: every section your way", "Colour scheme from your logo", "Design from your own prompt", "3x staff, 3x ads"],
@@ -200,11 +202,12 @@ const en = {
   rows: {
     g_core: "Business", orders: "Unlimited orders", store: "eNeezam store + domain", shopify: "Shopify connect", courier: "Courier integration", nex: "Nex: Neezam Express",
     g_money: "Accounts", pnl: "PnL report", ledger: "Supplier ledger", dropship: "Dropshipping",
-    g_growth: "Growth", adsMax: "Ads (max)", adBudget: "Ad budget / day", waMsgs: "WhatsApp messages*", staff: "Staff",
+    g_growth: "Growth", adsMax: "Ads (max)", adBudget: "Ad budget / day", adsFee: "Ads charge / delivered order**", waMsgs: "WhatsApp messages*", staff: "Staff",
     g_site: "Website (Neezi)", aiBasic: "Neezi AI Store Launch", aiCustom: "Neezi AI Design Studio", logoColors: "Colours from logo", promptDesign: "Design from prompt",
   },
   waNote: "* WhatsApp messages are eNeezam's automation limit. Meta charges its own per-message fee directly to your WhatsApp Business account.",
   budgetNote: "The ad budget is the daily total for the whole account: put it on one ad or spread it across all.",
+  adsFeeNote: "** Additional ads charge: Rs 100 per delivered order, deducted from your NeX payment.",
   nexTitle: "Nex · Neezam Express",
   nexBody: "Connect your own courier account or use eNeezam's. Both options on every plan.",
   neeziTitle: "Neezi · eNeezam AI",
