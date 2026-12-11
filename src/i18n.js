@@ -5254,9 +5254,10 @@ export const translations = {
 
 const STORAGE_KEY = 'ne_lang'
 
+// 2026-12-11: English is the default everywhere (user); Roman Urdu only for someone who picked it with the switch.
 export function getStoredLanguage() {
-  if (typeof window === 'undefined') return 'ur'
-  return localStorage.getItem(STORAGE_KEY) === 'en' ? 'en' : 'ur'
+  if (typeof window === 'undefined') return 'en'
+  try { return localStorage.getItem(STORAGE_KEY) === 'ur' ? 'ur' : 'en' } catch { return 'en' }
 }
 
 // Reads/writes localStorage immediately (instant UI response) and best-effort
@@ -5277,5 +5278,5 @@ export function useLanguage(profileId) {
 }
 
 export function useTranslation(lang) {
-  return useCallback((key) => translations[lang]?.[key] ?? translations.ur[key] ?? key, [lang])
+  return useCallback((key) => translations[lang]?.[key] ?? translations.en[key] ?? translations.ur[key] ?? key, [lang])
 }

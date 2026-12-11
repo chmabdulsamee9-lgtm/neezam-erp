@@ -325,6 +325,7 @@ export function PriceCards({ c }) {
             <div><span>{c.limit.staff}</span><b>{p.limits.staff}</b></div>
             <div><span>{c.limit.ads}</span><b>{p.limits.ads}</b></div>
             <div><span>{c.limit.budget}</span><b>{rs(p.limits.budget)}</b></div>
+            <div><span>{c.limit.adsFee}</span><b>{rs(p.limits.adsFee ?? 100)}</b></div>
             <div><span>{c.limit.wa}</span><b>{p.limits.wa.toLocaleString("en-PK")}</b></div>
           </div>
           <ul className="lp-plan-feat">{c.planHi[p.id].map((f) => <li key={f}><Icon name="check" size={12} />{f}</li>)}</ul>
@@ -340,7 +341,7 @@ export function PlanNotes({ c }) {
     <div className="lp-plan-notes" data-rv="up">
       <div className="lp-brandbox"><img src="/brand/nex-logo.svg" alt="NeX (Neezam Express) courier logo" width="104" height="39" loading="lazy" /><div><b>{c.nexTitle}</b><p>{c.nexBody}</p></div></div>
       <div className="lp-brandbox"><Neezi size={46} pose="wave" look={false} /><div><b>{c.neeziTitle}</b><p>{c.neeziBody}</p></div></div>
-      <p className="lp-fine">{c.budgetNote}<br />{c.waNote}</p>
+      <p className="lp-fine">{c.budgetNote}<br />{c.adsFeeNote}<br />{c.waNote}</p>
     </div>
   );
 }
