@@ -8,6 +8,7 @@ import App from './App.jsx'
 import { SyncProvider } from './context/SyncContext.jsx'
 import AppCrashBoundary from './components/AppCrashBoundary.jsx'
 import { installFetchRetry } from './lib/fetchResilience'
+import { consumeEnterLink } from './supabase'
 
 // before anything fetches: a read request dropped by a flaky HTTP/3 connection is tried again
 installFetchRetry()
@@ -17,7 +18,8 @@ if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && !['local
   window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}) })
 }
 
-createRoot(document.getElementById('root')).render(
+// Master Dashboard › Enter (a partner / supplier / reseller account): sign in with its one-time token before the app starts
+consumeEnterLink().finally(() => createRoot(document.getElementById('root')).render(
   <StrictMode>
     <BrowserRouter>
       <AppCrashBoundary>
@@ -27,4 +29,4 @@ createRoot(document.getElementById('root')).render(
       </AppCrashBoundary>
     </BrowserRouter>
   </StrictMode>,
-)
+))
