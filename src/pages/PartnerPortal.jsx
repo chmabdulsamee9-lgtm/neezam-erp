@@ -54,6 +54,119 @@ function SignIn() {
   );
 }
 
+/** "Mahina 1: 30% · Mahina 2-12: 20% · ..." from steps [{ from, pct }] */
+function stepsText(steps) {
+  if (!steps?.length) return "Abhi terms set nahi";
+  return steps.map((x, i) => {
+    const to = i + 1 < steps.length ? steps[i + 1].from - 1 : 24;
+    return `Mahina ${x.from}${to > x.from ? `-${to}` : ""}: ${x.pct}%`;
+  }).join(" · ");
+}
+
+/** month-by-month % a partner gives its sub-partner, out of its own share */
+function StepsEditor({ steps, setSteps, rates }) {
+  const set = (i, k, v) => setSteps(steps.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
+  return (
+    <div style={{ display: "grid", gap: 8 }}>
+      {steps.map((x, i) => {
+        const to = i + 1 < steps.length ? Number(steps[i + 1].from) - 1 : 24;
+        return (
+          <div key={i} style={{ display: "flex", gap: 8, alignItems: "end", flexWrap: "wrap" }}>
+            <label style={{ fontSize: 12.5 }}>Mahina se<input style={{ ...input, marginTop: 4, width: 90 }} type="number" min={1} max={24} disabled={i === 0} value={x.from} onChange={(e) => set(i, "from", e.target.value)} /></label>
+            <span style={{ ...muted, paddingBottom: 10 }}>tak {to}</span>
+            <label style={{ fontSize: 12.5 }}>Sub-partner ko %<input style={{ ...input, marginTop: 4, width: 110 }} type="number" min={0} max={100} step="0.5" value={x.pct} onChange={(e) => set(i, "pct", e.target.value)} /></label>
+            {i > 0 && <button type="button" style={btn(false)} onClick={() => setSteps(steps.filter((_, j) => j !== i))}>Hatayein</button>}
+          </div>
+        );
+      })}
+      {steps.length < 6 && <div><button type="button" style={btn(false)} onClick={() => setSteps([...steps, { from: Math.min(24, Number(steps[steps.length - 1]?.from || 0) + 1), pct: "" }])}>+ Aur mahina</button></div>}
+      <p style={muted}>Yeh store ki payment ka % hai, aap ke apne hisse mein se: mahina 1-12 mein zyada se zyada {rates.y1}%, 13-24 mein {rates.y2}%. Baqi aap ka.</p>
+    </div>
+  );
+}
+
+const NEW_SUB = { name: "", email: "", phone: "", password: "" };
+
+/** a partner's own sub-partners: make one, see its stores, change its terms (for stores that come later) */
+function Team({ d, busy, setBusy, setMsg, load }) {
+  const [form, setForm] = useState(NEW_SUB);
+  const [steps, setSteps] = useState([{ from: 1, pct: "" }, { from: 13, pct: "" }]);
+  const [editing, setEditing] = useState(null);
+  const [editSteps, setEditSteps] = useState([]);
+  const call = async (path, body, ok) => {
+    setBusy(true); setMsg("");
+    const r = await partnerApi(path, body);
+    setBusy(false);
+    setMsg(r.error || ok);
+    if (!r.error) load();
+    return !r.error;
+  };
+  const create = async (e) => {
+    e.preventDefault();
+    if (await call("team-create", { ...form, steps }, `Sub-partner ban gaya. Woh partners.eneezam.com par ${form.email} aur yeh password se login karega (baad mein khud badal sakta hai).`)) setForm(NEW_SUB);
+  };
+  return (
+    <div style={{ ...card, display: "grid", gap: 14 }}>
+      <div><b>Meri Team (sub-partners)</b><p style={muted}>Aap apni team bana sakte hain. Sub-partner apne codes banata hai; us ke stores ka hissa aap ke hisse mein se mahina-war banta hai. Nayi terms sirf naye stores par lagti hain.</p></div>
+      {d.team.length === 0 && <p style={muted}>Abhi team mein koi nahi.</p>}
+      {d.team.map((m) => (
+        <div key={m.id} style={{ border: "1px solid var(--ne-border)", borderRadius: 12, padding: 12, display: "grid", gap: 8 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
+            <div><b>{m.name}</b>{!m.active && <span style={{ color: "var(--ne-danger)", fontSize: 12 }}> · eNeezam ne band kiya</span>}<div style={muted}>{m.email}{m.phone ? ` · ${m.phone}` : ""}</div><div style={muted}>Terms: {stepsText(m.terms)}</div></div>
+            <div style={{ display: "flex", gap: 14, flexWrap: "wrap", fontSize: 13, alignItems: "center" }}>
+              <span>Stores <b>{m.totals.clients}</b> ({m.totals.paying} paying)</span><span>Us ko <b>{rs(m.totals.sub_earned)}</b></span><span>Aap ko <b>{rs(m.totals.my_earned)}</b></span>
+              <button style={btn(false)} disabled={busy} onClick={() => { setEditing(editing === m.id ? null : m.id); setEditSteps(m.terms.length ? m.terms : [{ from: 1, pct: "" }]); }}>Terms badlein</button>
+            </div>
+          </div>
+          {editing === m.id && (
+            <div style={{ display: "grid", gap: 8 }}>
+              <StepsEditor steps={editSteps} setSteps={setEditSteps} rates={d.rates} />
+              <div><button style={btn(true)} disabled={busy} onClick={() => call("team-terms", { sub_id: m.id, steps: editSteps }, "Nayi terms save ho gayin (sirf naye stores par).").then((ok) => ok && setEditing(null))}>Save</button></div>
+            </div>
+          )}
+          {m.clients.length > 0 && (
+            <div style={{ overflowX: "auto" }}>
+              <table style={{ borderCollapse: "collapse", width: "100%" }}>
+                <thead><tr>{["Store", "Code", "Subscription shuru", "Plan", "Payments", "Us ko", "Aap ko"].map((h) => <th key={h} style={th}>{h}</th>)}</tr></thead>
+                <tbody>{m.clients.map((c) => (
+                  <tr key={c.store_id}><td style={{ ...td, fontWeight: 600 }}>{c.store_name}</td><td style={td}>{c.code}</td><td style={td}>{c.onboarded ? dayText(c.onboarded) : c.status === "trial" ? "Trial" : "-"}</td><td style={td}>{c.plan || "-"}</td><td style={td}>{rs(c.revenue)}</td><td style={td}>{rs(c.sub_earned)}</td><td style={{ ...td, fontWeight: 700 }}>{rs(c.parent_earned)}</td></tr>
+                ))}</tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      ))}
+      <form onSubmit={create} style={{ display: "grid", gap: 10, borderTop: "1px solid var(--ne-border)", paddingTop: 12 }}>
+        <b style={{ fontSize: 14 }}>Naya sub-partner</b>
+        <div className="pp-g">
+          <label style={{ fontSize: 12.5 }}>Naam<input style={{ ...input, marginTop: 4 }} required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
+          <label style={{ fontSize: 12.5 }}>Email (login)<input style={{ ...input, marginTop: 4 }} required type="email" autoComplete="off" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></label>
+          <label style={{ fontSize: 12.5 }}>Pehla password (8+ harf)<input style={{ ...input, marginTop: 4 }} required minLength={8} type="text" autoComplete="new-password" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></label>
+          <label style={{ fontSize: 12.5 }}>Phone (optional)<input style={{ ...input, marginTop: 4 }} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></label>
+        </div>
+        <StepsEditor steps={steps} setSteps={setSteps} rates={d.rates} />
+        <div><button type="submit" style={btn(true)} disabled={busy}>Sub-partner banayein</button></div>
+      </form>
+    </div>
+  );
+}
+
+/** any partner changes its own password (a sub-partner gets its first one from its partner) */
+function Password({ busy, setMsg }) {
+  const [pass, setPass] = useState("");
+  const save = async (e) => {
+    e.preventDefault();
+    const { error } = await supabase.auth.updateUser({ password: pass });
+    setMsg(error ? "Password nahi badla" : "Password badal gaya."); if (!error) setPass("");
+  };
+  return (
+    <form onSubmit={save} style={{ ...card, display: "flex", gap: 10, alignItems: "end", flexWrap: "wrap" }}>
+      <label style={{ fontSize: 12.5, flex: "1 1 220px" }}>Apna password badlein (8+ harf)<input style={{ ...input, marginTop: 4 }} type="password" autoComplete="new-password" minLength={8} required value={pass} onChange={(e) => setPass(e.target.value)} /></label>
+      <button type="submit" style={btn(false)} disabled={busy}>Badlein</button>
+    </form>
+  );
+}
+
 const Stat = ({ label, value, sub }) => (
   <div style={{ ...card, padding: 14 }}>
     <div style={{ fontSize: 12, color: "var(--ne-muted)" }}>{label}</div>
@@ -98,7 +211,9 @@ function Dashboard({ onSignOut }) {
     <Shell onSignOut={onSignOut}>
       <style>{".pp-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}.pp-g{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;align-items:end}@media(max-width:820px){.pp-stats,.pp-g{grid-template-columns:1fr 1fr}}"}</style>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap", alignItems: "end" }}>
-        <div><h1 style={{ margin: 0, fontSize: 22 }}>Assalam o Alaikum, {d.partner.name}</h1><p style={muted}>Aap ka hissa: pehle 12 mahine {d.rates.y1}%, agle 12 mahine {d.rates.y2}% (har store ki pehli payment se).</p></div>
+        <div><h1 style={{ margin: 0, fontSize: 22 }}>Assalam o Alaikum, {d.partner.name}</h1>{d.partner.is_sub
+          ? <p style={muted}>Aap {d.parent?.name} ki team mein hain. Aap ka hissa (har store ki pehli payment se): {stepsText(d.terms)}. Jo store aa chuke un par wohi terms jo us waqt thin.</p>
+          : <p style={muted}>Aap ka hissa: pehle 12 mahine {d.rates.y1}%, agle 12 mahine {d.rates.y2}% (har store ki pehli payment se).</p>}</div>
         {d.partner.has_agreement && <button style={btn(false)} onClick={agreement}><Icon name="clipboard" size={13} /> Partner agreement (PDF)</button>}
       </div>
       {msg && <div role="status" style={{ ...card, padding: 10, fontSize: 13 }}>{msg}</div>}
@@ -106,7 +221,7 @@ function Dashboard({ onSignOut }) {
       <div className="pp-stats">
         <Stat label="Stores" value={t.clients} sub={`${t.paying} payment kar rahe hain`} />
         <Stat label="Un ki subscription payments" value={rs(t.revenue)} />
-        <Stat label="Aap ka revenue bana" value={rs(t.earned)} />
+        <Stat label="Aap ka revenue bana" value={rs(t.earned)} sub={d.team ? `Apne stores ${rs(t.own_earned)} · Team se ${rs(t.team_earned)}` : undefined} />
         <Stat label="eNeezam ne pay kar diya" value={rs(t.paid)} sub={`Baqi: ${rs(t.balance)}`} />
       </div>
 
@@ -145,6 +260,8 @@ function Dashboard({ onSignOut }) {
         <p style={muted}>Discount sirf pehli payment par lagta hai. Har store ek hi code use kar sakta hai.</p>
       </div>
 
+      {d.team && <Team d={d} busy={busy} setBusy={setBusy} setMsg={setMsg} load={load} />}
+
       <div style={{ ...card, display: "grid", gap: 8 }}>
         <b>eNeezam ki payments aap ko</b>
         {d.payouts.length === 0 && <p style={muted}>Abhi koi payment nahi.</p>}
@@ -154,6 +271,7 @@ function Dashboard({ onSignOut }) {
           </div>
         ))}
       </div>
+      <Password busy={busy} setMsg={setMsg} />
     </Shell>
   );
 }
