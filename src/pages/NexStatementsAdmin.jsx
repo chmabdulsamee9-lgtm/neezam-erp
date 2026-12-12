@@ -109,6 +109,8 @@ function CourierFile({ period, onDone }) {
     // shipping column (its VAT is in the VAT column already); the COD surcharge counts as DEX's other charges
     const returnCols = sheet.headers.map((h, i) => (/return shipping|failed delivery/i.test(h || "") ? i : -1)).filter((i) => i >= 0);
     const otherCols = sheet.headers.map((h, i) => (/cod surcharge/i.test(h || "") ? i : -1)).filter((i) => i >= 0);
+    // income / sales tax DEX itself took in the file: kept per parcel and shown as a payment difference by itself
+    const taxCols = sheet.headers.map((h, i) => (/^(income|sales) tax$/i.test((h || "").trim()) ? i : -1)).filter((i) => i >= 0);
     const at = (r, k) => (cols[k] >= 0 ? num(r[cols[k]]) : null);
     // DEX sometimes moves a parcel to a new tracking number; the old one (what eNeezam booked) is in "Original TrackingNumber"
     const origCol = sheet.headers.findIndex((h) => /original\s*tracking/i.test(h || ""));
@@ -124,6 +126,7 @@ function CourierFile({ period, onDone }) {
         shipping: (() => { const sh = at(r, "shipping"), rf = returnCols.map((i) => num(r[i])).filter((x) => x !== null); return sh === null && !rf.length ? null : Math.abs(sh || 0) + rf.reduce((a, b) => a + Math.abs(b), 0); })(),
         vat: at(r, "vat"), fuel: at(r, "fuel"), payable: at(r, "payable"),
         other: others.length ? others.reduce((a, b) => a + Math.abs(b), 0) : null,
+        tax: (() => { const tx = taxCols.map((i) => num(r[i])).filter((x) => x !== null); return tx.length ? tx.reduce((a, b) => a + Math.abs(b), 0) : null; })(),
         charges: at(r, "charges"),
       };
     }).filter((r) => /\d/.test(r.tracking));
@@ -515,7 +518,9 @@ function DexPayoutBlock({ t, period, payment, fuel, onSaved }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const hasFile = t.file_rows > 0;
-  const payable = hasFile ? t.file_payable : t.cod - t.file_shipping - t.file_vat;
+  // no DEX file yet: DEX's shipping and VAT by the default NeX card (its rates), as an estimate
+  const shipShown = hasFile ? t.file_shipping : t.exp_ship, vatShown = hasFile ? t.file_vat : t.exp_vat;
+  const payable = hasFile ? t.file_payable : t.cod - shipShown - vatShown;
   const got = payment ? +payment.amount : null;
   const adj = payment ? Number(payment.adjustment) || 0 : 0;
   const expected = t.cod - t.dex_cost; // DEX should send this for the cycle (13% fuel until its payment is written)
@@ -532,8 +537,14 @@ function DexPayoutBlock({ t, period, payment, fuel, onSaved }) {
       <div style={blockTitle}>DEX statement {hasFile && <span style={{ textTransform: "none", fontWeight: 400 }}>({t.file_rows} parcels file se)</span>}</div>
       {!hasFile && <div style={{ ...muted, fontSize: 11.5, marginBottom: 5 }}>See More mein "Courier file se check" se DEX ki file daalein.</div>}
       <Line label="Total COD Amount" value={hasFile ? t.file_cod : t.cod} />
-      <Line label="Total Shipping Fee" value={t.file_shipping} minus />
-      <Line label="VAT" value={t.file_vat} minus />
+      <Line label={hasFile ? "Total Shipping Fee" : "Total Shipping Fee (andaza)"} value={shipShown} minus />
+      <Line label={hasFile ? "VAT" : "VAT (andaza)"} value={vatShown} minus />
+      {t.file_tax > 0 && (
+        <div style={{ fontSize: 11.5, margin: "2px 0 4px", padding: "6px 8px", borderRadius: 8, background: "color-mix(in srgb, var(--ne-danger) 10%, transparent)" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 700 }}><span>Payment farq (file check se)</span><span style={{ color: "var(--ne-danger)" }}>-{money(t.file_tax)}</span></div>
+          <div style={muted}>Wajah: DEX ne apni file mein income + sales tax kaata. Yeh DEX ko nahi lena chahiye: wapas aaye to us cycle mein "Payment farq" (+) likhein.</div>
+        </div>
+      )}
       <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, marginBottom: 5, fontWeight: 700 }}><span>Payable (fuel ke baghair)</span><span>{money(payable)}</span></div>
       {got != null ? (
         <>
@@ -592,7 +603,7 @@ function SummaryBlock() {
   const withAdj = s.cycles.filter((c) => c.adjustment);
   return (
     <div style={{ ...card, padding: 14, display: "grid", gap: 10 }}>
-      <b>Sab statements ka total <span style={{ ...muted, fontWeight: 400 }}>({s.cycles.length} cycles, {t.count} parcels, sirf saved statements)</span></b>
+      <b>Sab statements ka total <span style={{ ...muted, fontWeight: 400 }}>({s.cycles.length} cycles, {t.count} parcels{s.cycles.some((c) => !c.saved) ? "; jo cycles abhi save nahi hui un ka andaza bhi shamil" : ""})</span></b>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 8 }}>
         {tile("Total COD", t.cod)}
         {tile("Shipping (merchants se)", t.m_shipping)}
@@ -601,6 +612,7 @@ function SummaryBlock() {
         {tile("DEX shipping", t.dex_shipping, null, `VAT ${money(t.dex_vat)} · other ${money(t.dex_other)}`)}
         {tile("DEX fuel", t.dex_fuel, null, "payment wali cycles mein asal, baqi 13%")}
         {tile("DEX se aayi", t.received, "var(--ne-success)", t.adjustment ? `farq (doosri cycles ka) ${money(t.adjustment)}` : null)}
+        {t.file_tax > 0 && tile("DEX ne file mein tax kaata", t.file_tax, "var(--ne-danger)", "file check se; wapas aana chahiye")}
         {tile("DEX se aani baqi", t.pending, t.pending > 0 ? "var(--ne-warning)" : null, "jin cycles ki payment nahi likhi (andaza)")}
         {tile("Merchants ko dena", t.merchant_payable, null, `diya ${money(t.merchants_paid)} · baqi ${money(t.merchants_pending)}`)}
         {tile("Margin (farq)", t.margin, t.margin >= 0 ? "var(--ne-success)" : "var(--ne-danger)")}
@@ -655,15 +667,16 @@ export default function NexStatementsAdmin() {
 }
 
 function totalsOf(lines, fuelPct = DEFAULT_DEX_FUEL) {
-  const t = { count: 0, delivered: 0, returned: 0, cod: 0, shipping: 0, fuel: 0, vat: 0, income_tax: 0, sales_tax: 0, payable: 0, courier_rows: 0, courier_charges: 0, merchant_courier: 0, merchant_tax: 0, margin: 0, dex_cost: 0, file_rows: 0, file_payable: 0, file_charges: 0, file_shipping: 0, file_vat: 0, file_cod: 0, dex_fuel: 0 };
+  const t = { count: 0, delivered: 0, returned: 0, cod: 0, shipping: 0, fuel: 0, vat: 0, income_tax: 0, sales_tax: 0, payable: 0, courier_rows: 0, courier_charges: 0, merchant_courier: 0, merchant_tax: 0, margin: 0, dex_cost: 0, file_rows: 0, file_payable: 0, file_charges: 0, file_shipping: 0, file_vat: 0, file_cod: 0, dex_fuel: 0, file_tax: 0, exp_ship: 0, exp_vat: 0 };
   for (const l of lines) {
     const m = marginOf(l, fuelPct);
     if (m != null) { t.courier_rows++; t.dex_cost += dexCostOf(l, fuelPct); t.merchant_courier += (+l.shipping_fee || 0) + (+l.fuel_adjustment || 0) + (+l.vat || 0); t.merchant_tax += (+l.income_tax || 0) + (+l.sales_tax || 0); t.margin += m; }
     if (l.courier_shipping != null || l.courier_charges != null || l.courier_payable != null) {
       t.file_rows++; t.file_charges += +l.courier_charges || 0; t.courier_charges += +l.courier_charges || 0; t.file_payable += +l.courier_payable || 0;
-      t.file_shipping += +l.courier_shipping || 0; t.file_vat += +l.courier_vat || 0; t.file_cod += +l.courier_cod || 0;
+      t.file_shipping += +l.courier_shipping || 0; t.file_vat += +l.courier_vat || 0; t.file_cod += +l.courier_cod || 0; t.file_tax += +l.courier_tax || 0;
       t.dex_fuel += ((+l.courier_shipping || 0) * fuelPct) / 100;
     }
+    else if (l.dex_exp_ship != null) { t.exp_ship += +l.dex_exp_ship || 0; t.exp_vat += +l.dex_exp_vat || 0; t.dex_fuel += ((+l.dex_exp_ship || 0) * fuelPct) / 100; }
     t.count++; if (l.status === "Returned") t.returned++; else t.delivered++;
     t.cod += +l.cod_amount || 0; t.shipping += +l.shipping_fee || 0; t.fuel += +l.fuel_adjustment || 0; t.vat += +l.vat || 0;
     t.income_tax += +l.income_tax || 0; t.sales_tax += +l.sales_tax || 0; t.payable += +l.net_payable || 0;
