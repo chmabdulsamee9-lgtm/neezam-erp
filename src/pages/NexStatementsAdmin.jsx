@@ -656,7 +656,7 @@ function totalsOf(lines, fuelPct = DEFAULT_DEX_FUEL) {
   for (const l of lines) {
     const m = marginOf(l, fuelPct);
     if (m != null) { t.courier_rows++; t.dex_cost += dexCostOf(l, fuelPct); t.merchant_courier += (+l.shipping_fee || 0) + (+l.fuel_adjustment || 0) + (+l.vat || 0); t.merchant_tax += (+l.income_tax || 0) + (+l.sales_tax || 0); t.margin += m; }
-    if (l.courier_shipping != null || l.courier_charges != null) {
+    if (l.courier_shipping != null || l.courier_charges != null || l.courier_payable != null) {
       t.file_rows++; t.file_charges += +l.courier_charges || 0; t.courier_charges += +l.courier_charges || 0; t.file_payable += +l.courier_payable || 0;
       t.file_shipping += +l.courier_shipping || 0; t.file_vat += +l.courier_vat || 0; t.file_cod += +l.courier_cod || 0;
       t.dex_fuel += ((+l.courier_shipping || 0) * fuelPct) / 100;
@@ -691,7 +691,8 @@ function marginOf(l, fuelPct = DEFAULT_DEX_FUEL) {
 // what DEX takes for a parcel: the file's shipping + VAT + other fees, and the cycle's fuel % on the shipping fee;
 // before the DEX file, the default NeX card (DEX's rates) + 13% fuel + VAT on shipping
 function dexCostOf(l, fuelPct = DEFAULT_DEX_FUEL) {
-  if (l.courier_shipping != null) return (+l.courier_shipping || 0) + (+l.courier_vat || 0) + (+l.courier_other || 0) + ((+l.courier_shipping || 0) * fuelPct) / 100;
+  // a row in DEX's file (a returned parcel there has no shipping fee, only return fees and a payable) uses the file
+  if (l.courier_shipping != null || l.courier_payable != null || l.courier_charges != null) return (+l.courier_shipping || 0) + (+l.courier_vat || 0) + (+l.courier_other || 0) + ((+l.courier_shipping || 0) * fuelPct) / 100;
   if (l.dex_exp_ship != null) return (+l.dex_exp_ship || 0) + (+l.dex_exp_vat || 0) + ((+l.dex_exp_ship || 0) * fuelPct) / 100;
   return l.dex_expected != null ? +l.dex_expected : null;
 }
