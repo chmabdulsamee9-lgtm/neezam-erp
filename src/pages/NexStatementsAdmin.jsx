@@ -105,8 +105,10 @@ function CourierFile({ period, onDone }) {
   };
   const run = async () => {
     if (cols.tracking < 0) { setMsg("Tracking number wala column chunein."); return; }
-    // return, failed-delivery and COD surcharge fees count as DEX's other charges
-    const otherCols = sheet.headers.map((h, i) => (/return shipping|failed delivery|cod surcharge/i.test(h || "") ? i : -1)).filter((i) => i >= 0);
+    // a return's "Return Shipping Fee" is its shipping fee (user 2026-12-12): it goes in the shipping column (its VAT is
+    // in the VAT column already); failed-delivery and COD surcharge fees count as DEX's other charges
+    const returnCol = sheet.headers.findIndex((h) => /return shipping/i.test(h || ""));
+    const otherCols = sheet.headers.map((h, i) => (/failed delivery|cod surcharge/i.test(h || "") ? i : -1)).filter((i) => i >= 0);
     const at = (r, k) => (cols[k] >= 0 ? num(r[cols[k]]) : null);
     // DEX sometimes moves a parcel to a new tracking number; the old one (what eNeezam booked) is in "Original TrackingNumber"
     const origCol = sheet.headers.findIndex((h) => /original\s*tracking/i.test(h || ""));
@@ -119,7 +121,8 @@ function CourierFile({ period, onDone }) {
         date: dateCol >= 0 ? String(r[dateCol] || "").trim() : "",
         status: cols.status >= 0 ? r[cols.status] || "" : "",
         cod: at(r, "cod"), weight: cols.weight >= 0 ? r[cols.weight] || "" : "",
-        shipping: at(r, "shipping"), vat: at(r, "vat"), fuel: at(r, "fuel"), payable: at(r, "payable"),
+        shipping: (() => { const sh = at(r, "shipping"), rf = returnCol >= 0 ? num(r[returnCol]) : null; return sh === null && rf === null ? null : Math.abs(sh || 0) + Math.abs(rf || 0); })(),
+        vat: at(r, "vat"), fuel: at(r, "fuel"), payable: at(r, "payable"),
         other: others.length ? others.reduce((a, b) => a + Math.abs(b), 0) : null,
         charges: at(r, "charges"),
       };
@@ -707,15 +710,17 @@ function FileVal({ label, value, ok, title, unit = "rs" }) {
 function fileChecks(l) {
   const exp = (k) => (l[k] != null ? Number(l[k]) : null);
   const cod = l.status === "Delivered" ? Number(l.cod_amount) || 0 : 0;
-  // a returned parcel: DEX takes no shipping fee, only its return / failed-delivery fees and their VAT
-  const expPay = l.status === "Returned" ? -((Number(l.courier_other) || 0) + (Number(l.courier_vat) || 0))
+  // a returned parcel: DEX takes its return shipping fee (in the shipping column), VAT and any other fees
+  const expPay = l.status === "Returned" ? -((Number(l.courier_shipping) || 0) + (Number(l.courier_other) || 0) + (Number(l.courier_vat) || 0))
     : exp("dex_exp_ship") != null ? cod - exp("dex_exp_ship") - (exp("dex_exp_vat") || 0) - (Number(l.courier_other) || 0) : null;
   return {
     cod: { value: l.courier_cod, ok: near(l.courier_cod, cod), title: `eNeezam COD ${money(cod)}` },
     weight: { value: l.billing_weight_kg, ok: l.billing_weight_kg != null && Number(l.billing_weight_kg) <= (Number(l.weight_kg) || 0.5) + 0.001, title: `DEX ka billing weight; merchant se ${Number(l.weight_kg) || 0.5} kg ka liya` },
-    shipping: { value: l.courier_shipping, ok: near(l.courier_shipping, exp("dex_exp_ship")), title: `Default NeX rate (DEX ka) ${money(exp("dex_exp_ship"))}` },
+    shipping: l.status === "Returned"
+      ? { value: l.courier_shipping, ok: l.courier_shipping != null && Number(l.courier_shipping) <= (exp("dex_exp_ship") ?? Infinity) + 1, title: `Return shipping fee; delivery rate ${money(exp("dex_exp_ship"))} se zyada nahi honi chahiye` }
+      : { value: l.courier_shipping, ok: near(l.courier_shipping, exp("dex_exp_ship")), title: `Default NeX rate (DEX ka) ${money(exp("dex_exp_ship"))}` },
     vat: l.status === "Returned"
-      ? { value: l.courier_vat, ok: near(l.courier_vat, ((Number(l.courier_other) || 0) * 16) / 100), title: "Return fee par 16% VAT" }
+      ? { value: l.courier_vat, ok: near(l.courier_vat, (((Number(l.courier_shipping) || 0) + (Number(l.courier_other) || 0)) * 16) / 100), title: "Return shipping fee par 16% VAT" }
       : { value: l.courier_vat, ok: near(l.courier_vat, exp("dex_exp_vat")), title: `Hona chahiye ${money(exp("dex_exp_vat"))}` },
     payable: { value: l.courier_payable, ok: near(l.courier_payable, expPay), title: `Hona chahiye ${money(expPay)} (COD − DEX shipping − VAT − other)` },
   };
