@@ -17,7 +17,13 @@ function Field({ label, children }) {
   return <label style={{ display: "grid", gap: 4, fontSize: 12.5, color: "var(--ne-muted)" }}>{label}{children}</label>;
 }
 
-function PartnerCard({ p, plans, busy, run, onMsg }) {
+/** "Mahina 1: 30% · Mahina 2-12: 20% · ..." */
+const stepsText = (steps) => (steps?.length ? steps.map((x, i) => {
+  const to = i + 1 < steps.length ? steps[i + 1].from - 1 : 24;
+  return `M${x.from}${to > x.from ? `-${to}` : ""}: ${x.pct}%`;
+}).join(" · ") : "terms nahi");
+
+function PartnerCard({ p, parentName, plans, busy, run, onMsg }) {
   const [open, setOpen] = useState(false);
   const [edit, setEdit] = useState({ name: p.name, phone: p.phone || "", note: p.note || "", y1_pct: p.y1_pct ?? "", y2_pct: p.y2_pct ?? "", active: p.active });
   const [pay, setPay] = useState({ amount: "", paid_on: new Date().toISOString().slice(0, 10), reference: "", note: "" });
@@ -37,7 +43,7 @@ function PartnerCard({ p, plans, busy, run, onMsg }) {
   return (
     <div style={{ ...card, display: "grid", gap: 12 }}>
       <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
-        <div><b style={{ fontSize: 15 }}>{p.name}</b>{!p.active && <span style={{ color: "var(--ne-danger)", fontSize: 12 }}> · Band</span>}<div style={muted}>{p.email}{p.phone ? ` · ${p.phone}` : ""} · {p.rates.y1}% / {p.rates.y2}%</div></div>
+        <div><b style={{ fontSize: 15 }}>{p.name}</b>{!p.active && <span style={{ color: "var(--ne-danger)", fontSize: 12 }}> · Band</span>}<div style={muted}>{p.email}{p.phone ? ` · ${p.phone}` : ""} · {p.parent_id ? `Sub-partner (${parentName} ki team) · ${stepsText(p.terms)}` : `${p.rates.y1}% / ${p.rates.y2}%`}</div>{p.team?.length > 0 && <div style={muted}>Team: {p.team.length} sub-partner · apne stores {rs(t.own_earned)} · team se {rs(t.team_earned)}</div>}</div>
         <div style={{ display: "flex", gap: 14, flexWrap: "wrap", fontSize: 12.5 }}>
           <span>Stores <b>{t.clients}</b> ({t.paying} paying)</span><span>Revenue <b>{rs(t.revenue)}</b></span><span>Bana <b>{rs(t.earned)}</b></span><span>Diya <b>{rs(t.paid)}</b></span><span>Baqi <b style={{ color: t.balance > 0 ? "var(--ne-warning)" : "var(--ne-text)" }}>{rs(t.balance)}</b></span>
           <button style={btn(false)} onClick={() => setOpen(!open)}>{open ? "Band karein" : "Tafseel"}</button>
@@ -53,6 +59,16 @@ function PartnerCard({ p, plans, busy, run, onMsg }) {
               </table>
             )}
           </div>
+
+          {p.team?.length > 0 && (
+            <div style={{ overflowX: "auto" }}>
+              <b style={{ fontSize: 13 }}>Team ke stores (hissa: sub-partner / partner)</b>
+              <table style={{ borderCollapse: "collapse", width: "100%" }}>
+                <thead><tr>{["Sub-partner", "Store", "Subscription shuru", "Payments", "Sub ko", "Partner ko"].map((h) => <th key={h} style={th}>{h}</th>)}</tr></thead>
+                <tbody>{p.team.flatMap((m) => m.clients.map((c) => <tr key={`${m.id}-${c.store_id}`}><td style={td}>{m.name}</td><td style={{ ...td, fontWeight: 600 }}>{c.store_name}</td><td style={td}>{c.onboarded ? dayText(c.onboarded) : "-"}</td><td style={td}>{rs(c.revenue)}</td><td style={td}>{rs(c.sub_earned)}</td><td style={{ ...td, fontWeight: 700 }}>{rs(c.parent_earned)}</td></tr>))}</tbody>
+              </table>
+            </div>
+          )}
 
           <div className="pa-two">
             <div style={{ display: "grid", gap: 8 }}>
@@ -92,11 +108,11 @@ function PartnerCard({ p, plans, busy, run, onMsg }) {
               <div className="pa-g">
                 <Field label="Naam"><input style={input} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></Field>
                 <Field label="Phone"><input style={input} value={edit.phone} onChange={(e) => setEdit({ ...edit, phone: e.target.value })} /></Field>
-                <Field label="Pehle 12 mahine % (khali = program wala)"><input style={input} type="number" min={0} max={100} value={edit.y1_pct} onChange={(e) => setEdit({ ...edit, y1_pct: e.target.value })} /></Field>
-                <Field label="Agle 12 mahine % (khali = program wala)"><input style={input} type="number" min={0} max={100} value={edit.y2_pct} onChange={(e) => setEdit({ ...edit, y2_pct: e.target.value })} /></Field>
+                {!p.parent_id && <Field label="Pehle 12 mahine % (khali = program wala)"><input style={input} type="number" min={0} max={100} value={edit.y1_pct} onChange={(e) => setEdit({ ...edit, y1_pct: e.target.value })} /></Field>}
+                {!p.parent_id && <Field label="Agle 12 mahine % (khali = program wala)"><input style={input} type="number" min={0} max={100} value={edit.y2_pct} onChange={(e) => setEdit({ ...edit, y2_pct: e.target.value })} /></Field>}
               </div>
               <Field label="Note"><input style={input} value={edit.note} onChange={(e) => setEdit({ ...edit, note: e.target.value })} /></Field>
-              <label style={{ fontSize: 12.5, display: "flex", gap: 6, alignItems: "center" }}><input type="checkbox" checked={edit.active} onChange={(e) => setEdit({ ...edit, active: e.target.checked })} /> Active (band karne se partner login to karega magar kuch nahi dekh sakega)</label>
+              <label style={{ fontSize: 12.5, display: "flex", gap: 6, alignItems: "center" }}><input type="checkbox" checked={edit.active} onChange={(e) => setEdit({ ...edit, active: e.target.checked })} /> Active (band karne se partner login to karega magar kuch nahi dekh sakega{p.parent_id ? "; sub-partner band ho to agli payments ka us ka hissa us ke partner ko" : ""})</label>
               <div><button style={btn(true)} disabled={busy} onClick={() => run(() => partnerApi("admin/update", { partner_id: p.id, ...edit }), "Save ho gaya.")}>Save</button></div>
             </div>
             <div style={{ display: "grid", gap: 8, alignContent: "start" }}>
@@ -177,7 +193,11 @@ export default function PartnersAdmin({ onExit }) {
         )}
 
         {data && data.partners.length === 0 && <div style={card}><p style={{ ...muted, margin: 0 }}>Abhi koi partner nahi.</p></div>}
-        {data && data.partners.map((p) => <PartnerCard key={p.id} p={p} plans={plans} busy={busy} run={run} onMsg={setMsg} />)}
+        {data && data.partners.filter((p) => !p.parent_id).flatMap((p) => [p, ...data.partners.filter((x) => x.parent_id === p.id)]).map((p) => (
+          <div key={p.id} style={p.parent_id ? { marginLeft: 24 } : undefined}>
+            <PartnerCard p={p} parentName={data.partners.find((x) => x.id === p.parent_id)?.name || ""} plans={plans} busy={busy} run={run} onMsg={setMsg} />
+          </div>
+        ))}
       </div>
     </div>
   );
