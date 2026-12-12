@@ -105,10 +105,10 @@ function CourierFile({ period, onDone }) {
   };
   const run = async () => {
     if (cols.tracking < 0) { setMsg("Tracking number wala column chunein."); return; }
-    // a return's "Return Shipping Fee" is its shipping fee (user 2026-12-12): it goes in the shipping column (its VAT is
-    // in the VAT column already); failed-delivery and COD surcharge fees count as DEX's other charges
-    const returnCol = sheet.headers.findIndex((h) => /return shipping/i.test(h || ""));
-    const otherCols = sheet.headers.map((h, i) => (/failed delivery|cod surcharge/i.test(h || "") ? i : -1)).filter((i) => i >= 0);
+    // a return's fee ("Return Shipping Fee" / "Failed Delivery Fee") is its shipping fee (user 2026-12-12): it goes in the
+    // shipping column (its VAT is in the VAT column already); the COD surcharge counts as DEX's other charges
+    const returnCols = sheet.headers.map((h, i) => (/return shipping|failed delivery/i.test(h || "") ? i : -1)).filter((i) => i >= 0);
+    const otherCols = sheet.headers.map((h, i) => (/cod surcharge/i.test(h || "") ? i : -1)).filter((i) => i >= 0);
     const at = (r, k) => (cols[k] >= 0 ? num(r[cols[k]]) : null);
     // DEX sometimes moves a parcel to a new tracking number; the old one (what eNeezam booked) is in "Original TrackingNumber"
     const origCol = sheet.headers.findIndex((h) => /original\s*tracking/i.test(h || ""));
@@ -121,7 +121,7 @@ function CourierFile({ period, onDone }) {
         date: dateCol >= 0 ? String(r[dateCol] || "").trim() : "",
         status: cols.status >= 0 ? r[cols.status] || "" : "",
         cod: at(r, "cod"), weight: cols.weight >= 0 ? r[cols.weight] || "" : "",
-        shipping: (() => { const sh = at(r, "shipping"), rf = returnCol >= 0 ? num(r[returnCol]) : null; return sh === null && rf === null ? null : Math.abs(sh || 0) + Math.abs(rf || 0); })(),
+        shipping: (() => { const sh = at(r, "shipping"), rf = returnCols.map((i) => num(r[i])).filter((x) => x !== null); return sh === null && !rf.length ? null : Math.abs(sh || 0) + rf.reduce((a, b) => a + Math.abs(b), 0); })(),
         vat: at(r, "vat"), fuel: at(r, "fuel"), payable: at(r, "payable"),
         other: others.length ? others.reduce((a, b) => a + Math.abs(b), 0) : null,
         charges: at(r, "charges"),
