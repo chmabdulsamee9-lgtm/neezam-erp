@@ -404,7 +404,11 @@ function PeriodCard({ cycle, current }) {
           </div>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          {t && <div style={{ fontSize: 13, fontWeight: 700, color: t.payable >= 0 ? "var(--ne-success)" : "var(--ne-danger)" }}>{money(t.payable)}</div>}
+          {t && <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            {/* every brand of the cycle saved and paid to the merchant */}
+            {saved.length > 0 && saved.length === view.brands.length && released === saved.length && <span title="Is cycle ki sab statements merchants ko paid ho chuki hain" style={{ fontSize: 11, fontWeight: 800, color: "var(--ne-success)", border: "1px solid var(--ne-success)", borderRadius: 999, padding: "2px 9px", background: "color-mix(in srgb, var(--ne-success) 10%, transparent)" }}>✓ Paid</span>}
+            <div style={{ fontSize: 13, fontWeight: 700, color: t.payable >= 0 ? "var(--ne-success)" : "var(--ne-danger)" }}>{money(t.payable)}</div>
+          </div>}
           {t && t.count > 0 && <button onClick={exportCsv} title="Is cycle ki rows (CSV)" style={{ ...btn(false), padding: "5px 8px" }}><Icon name="download" size={13} /></button>}
           <button style={{ ...btn(false), padding: "5px 10px", fontSize: 11 }}>{open ? "See Less" : "See More"}</button>
         </div>
