@@ -207,6 +207,8 @@ const GeminiUsageMonitor = lazyPage(() => import('./pages/GeminiUsageMonitor'), 
 const UiEditor = lazyPage(() => import('./pages/UiEditor'), 'master-dashboard/ui-editor', { skeleton: false })
 import NeeziJobPill from './components/NeeziJobPill'
 import { nexApi } from './lib/nexApi'
+import { MasterTabs, StatTile, ToolsGrid, AccountsTab } from './components/master/MasterParts'
+import { useMasterAccounts, useIsNarrow, mCard, mMuted, mBtn, mInput } from './components/master/masterUi'
 const AgnesMonitor = lazyPage(() => import('./pages/AgnesMonitor'), 'master-dashboard/agnes-monitor')
 const PlanCheckout = lazyPage(() => import('./pages/PlanCheckout'), 'billing', { skeleton: false })
 const BillingAdmin = lazyPage(() => import('./pages/BillingAdmin'), 'master-dashboard/billing', { skeleton: false })
@@ -428,6 +430,11 @@ function neeziLevelOf(planName) {
 
 function MasterDashboard({ allStores, pendingProfiles, onApprove, onEnterStore, onSignOut, userEmail, cfUrl, onDataChanged, allPlansList, onDenyOrDelete, allAddonsList, t, session, logActivity }) {
   const navigate = useNavigate()
+  // 2026-12-12 redesign: tabs (brands, partners, suppliers, resellers, approvals, tools, settings), search, phone layout
+  const [mTab, setMTab] = useState(pendingProfiles.length ? 'approvals' : 'brands')
+  const [brandQ, setBrandQ] = useState('')
+  const accounts = useMasterAccounts(cfUrl)
+  const mNarrow = useIsNarrow()
   const [editingAdmin, setEditingAdmin] = useState(null)
   const [editingStore, setEditingStore] = useState(null)
   const [editStoreName, setEditStoreName] = useState('')
@@ -750,30 +757,137 @@ function MasterDashboard({ allStores, pendingProfiles, onApprove, onEnterStore, 
     setEditSaving(false)
   }
 
+  const TABS = [
+    { key: 'brands', label: 'Brands', icon: 'store', count: allStores.length },
+    { key: 'partner', label: 'Partners', icon: 'team', count: Array.isArray(accounts.partner) ? accounts.partner.length : null },
+    { key: 'supplier', label: 'Suppliers', icon: 'package', count: Array.isArray(accounts.supplier) ? accounts.supplier.length : null },
+    { key: 'reseller', label: 'Resellers', icon: 'shop', count: Array.isArray(accounts.reseller) ? accounts.reseller.length : null },
+    { key: 'approvals', label: 'Approvals', icon: 'pending', count: pendingProfiles.length, alert: pendingProfiles.length > 0 },
+    { key: 'tools', label: 'Tools', icon: 'layout' },
+    { key: 'settings', label: 'Settings', icon: 'settings' },
+  ]
+  const brandRows = brandQ.trim()
+    ? allStores.filter((s) => [s.store_name, s.eneezam_id, s.shopify_url, s.admin?.email, s.admin?.full_name, s.admin?.phone].some((v) => String(v || '').toLowerCase().includes(brandQ.trim().toLowerCase())))
+    : allStores
+  const pad = mNarrow ? '12px' : '20px'
   return (
     <div className="ne-app-shell ne-master" style={{ height: '100%', overflow: 'auto' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '1rem 1.5rem', borderBottom: '1px solid var(--ne-border)' }}>
-        <div>
+      <div style={{ position: 'sticky', top: 0, zIndex: 5, background: 'var(--ne-bg)', borderBottom: '1px solid var(--ne-border)', padding: `12px ${pad}`, display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <div style={{ minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Monogram size={24} />
             <Wordmark size={18} />
             <span style={{ fontSize: 15, fontWeight: 700, color: 'var(--ne-text)' }}>{t('master.headerSuffix')}</span>
           </div>
-          <p style={{ margin: '2px 0 0', fontSize: 12, color: 'var(--ne-muted)' }}>{t('master.headerSubtitle')}</p>
+          {!mNarrow && <p style={{ margin: '2px 0 0', fontSize: 12, color: 'var(--ne-muted)' }}>{t('master.headerSubtitle')}</p>}
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <span style={{ fontSize: 12, color: 'var(--ne-muted)' }}>{userEmail}</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          {!mNarrow && <span style={{ fontSize: 12, color: 'var(--ne-muted)' }}>{userEmail}</span>}
           <button onClick={onSignOut}
-            style={{ padding: '6px 14px', borderRadius: 8, border: '1px solid var(--ne-border)', background: 'transparent', color: '#F26D6D', fontSize: 12, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            style={{ padding: '6px 12px', borderRadius: 8, border: '1px solid var(--ne-border)', background: 'transparent', color: '#F26D6D', fontSize: 12, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
             <Icon name="logout" size={13} /> {t('action.logout')}
           </button>
         </div>
       </div>
 
-      <div style={{ padding: '1.5rem' }}>
-        {pendingProfiles.length > 0 && (
-          <div style={{ marginBottom: '2rem' }}>
-            <h2 style={{ fontSize: 14, color: 'var(--ne-warning)', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}><Icon name="pending" size={14} /> {t('master.pendingApprovals')} ({pendingProfiles.length})</h2>
+      <div style={{ padding: pad, display: 'grid', gap: 14, maxWidth: 1400, margin: '0 auto' }}>
+        <div style={{ display: 'grid', gap: 8, gridTemplateColumns: mNarrow ? 'repeat(2, minmax(0,1fr))' : 'repeat(auto-fit, minmax(170px, 1fr))' }}>
+          <StatTile icon="store" label="Brands" value={allStores.length} onClick={() => setMTab('brands')} />
+          <StatTile icon="team" label="Partners" value={Array.isArray(accounts.partner) ? accounts.partner.length : null} color="var(--ne-success)" onClick={() => setMTab('partner')} />
+          <StatTile icon="package" label="Suppliers" value={Array.isArray(accounts.supplier) ? accounts.supplier.length : null} color="#A855F7" onClick={() => setMTab('supplier')} />
+          <StatTile icon="shop" label="Resellers" value={Array.isArray(accounts.reseller) ? accounts.reseller.length : null} color="#0EA5E9" onClick={() => setMTab('reseller')} />
+          <StatTile icon="pending" label="Approval baaqi" value={pendingProfiles.length} color={pendingProfiles.length ? 'var(--ne-warning)' : 'var(--ne-muted)'} onClick={() => setMTab('approvals')} />
+        </div>
+
+        <MasterTabs tabs={TABS} active={mTab} onChange={setMTab} />
+
+        {mTab === 'brands' && (
+          <div style={{ display: 'grid', gap: 12 }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <div style={{ position: 'relative', flex: '1 1 240px' }}>
+                <span style={{ position: 'absolute', left: 10, top: 9, color: 'var(--ne-muted)' }}><Icon name="search" size={14} /></span>
+                <input style={{ ...mInput, paddingLeft: 32 }} placeholder="Brand, eNeezam ID, owner, email, phone dhoondein" value={brandQ} onChange={(e) => setBrandQ(e.target.value)} />
+              </div>
+              <button onClick={() => setShowManualAddForm(v => !v)} style={mBtn(showManualAddForm)}><Icon name="plus" size={13} /> Manual store add</button>
+            </div>
+        {showManualAddForm && (
+          <div style={{ background: 'var(--ne-surface-2)', border: '1px solid var(--ne-border)', borderRadius: 14, padding: 16, marginBottom: 20, display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))' }}>
+            <input placeholder="Store Name" value={manualStore.store_name} onChange={e => setManualStore(s => ({ ...s, store_name: e.target.value }))} style={inputStyle} />
+            <input placeholder="Shopify URL (optional)" value={manualStore.shopify_url} onChange={e => setManualStore(s => ({ ...s, shopify_url: e.target.value }))} style={inputStyle} />
+            <input placeholder="Owner Email" value={manualStore.owner_email} onChange={e => setManualStore(s => ({ ...s, owner_email: e.target.value }))} style={inputStyle} />
+            <input placeholder="Owner Password" type="password" value={manualStore.owner_password} onChange={e => setManualStore(s => ({ ...s, owner_password: e.target.value }))} style={inputStyle} />
+            <input placeholder="Owner Full Name" value={manualStore.owner_full_name} onChange={e => setManualStore(s => ({ ...s, owner_full_name: e.target.value }))} style={inputStyle} />
+            <input placeholder="Owner Phone" value={manualStore.owner_phone} onChange={e => setManualStore(s => ({ ...s, owner_phone: e.target.value }))} style={inputStyle} />
+            <div style={{ gridColumn: '1 / -1', display: 'flex', gap: 10, alignItems: 'center' }}>
+              <button onClick={handleCreateManualStore} disabled={manualStoreSaving}
+                style={{ padding: '10px 20px', background: manualStoreSaving ? 'var(--ne-border)' : 'var(--ne-accent)', color: '#fff', border: 'none', borderRadius: 9, fontWeight: 700, cursor: manualStoreSaving ? 'default' : 'pointer' }}>
+                {manualStoreSaving ? 'Creating...' : 'Create Store'}
+              </button>
+              {manualStoreError && <span style={{ color: 'var(--ne-danger)', fontSize: 12 }}>{manualStoreError}</span>}
+              {manualStoreSuccess && <span style={{ color: 'var(--ne-success)', fontSize: 12 }}>Store created!</span>}
+            </div>
+          </div>
+        )}
+            {brandQ && <div style={mMuted}>{brandRows.length} / {allStores.length} brands</div>}
+            <div style={{ display: 'grid', gap: 10, gridTemplateColumns: mNarrow ? '1fr' : 'repeat(auto-fill, minmax(290px, 1fr))' }}>
+              {brandRows.map(s => (
+            <div key={s.id} style={{ background: 'var(--ne-surface-2)', border: '1px solid var(--ne-border)', borderRadius: 14, padding: '16px', display: 'flex', flexDirection: 'column', gap: 10, boxShadow: '0 2px 8px rgba(0,0,0,.18)' }}>
+              <div>
+                <div style={{ fontWeight: 700, fontSize: 15 }}>{s.store_name}</div>
+                <div style={{ fontSize: 11, color: 'var(--ne-accent)', fontWeight: 600 }}>{s.eneezam_id || '—'}</div>
+                <div style={{ fontSize: 12, color: 'var(--ne-muted)' }}>{s.shopify_url || t('common.shopifyNotConnected')}</div>
+              </div>
+
+              {s.admin && (
+                <div style={{ background: 'var(--ne-surface)', border: '1px solid var(--ne-border)', borderRadius: 10, padding: '8px 10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--ne-text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.admin.full_name || '—'}</div>
+                    <div style={{ fontSize: 10.5, color: 'var(--ne-muted-2)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.admin.email} · {s.admin.phone || t('common.noPhone')}</div>
+                  </div>
+                  <button onClick={() => openEditAdmin(s.admin, s)}
+                    style={{ background: 'transparent', border: 'none', color: 'var(--ne-accent)', cursor: 'pointer', fontSize: 11, fontWeight: 600, flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    <Icon name="edit" size={11} /> {t('master.editAdmin')}
+                  </button>
+                </div>
+              )}
+
+              <div style={{ display: 'flex', gap: 6 }}>
+                {statCard(s.today_count ?? '—', t('master.today'), 'var(--ne-success)', 'var(--ne-success-soft)')}
+                {statCard(s.yesterday_count ?? '—', t('master.yesterday'), 'var(--ne-accent)', 'var(--ne-accent-soft)')}
+                {statCard(s.approved_count ?? '—', t('master.approvedStat'), 'var(--ne-warning)', 'var(--ne-warning-soft)')}
+                {statCard(s.lifetime_count ?? '—', t('master.lifetime'), '#A855F7', 'rgba(168,85,247,.15)')}
+              </div>
+              {s.eneezam_id && subsByEneezamId[s.eneezam_id] && (
+                <div style={{ fontSize: 11, color: 'var(--ne-muted)' }}>
+                  <b style={{ color: 'var(--ne-text)' }}>{subsByEneezamId[s.eneezam_id].plans?.name || 'No plan'}</b> · {NEEZI_LEVELS[neeziLevelOf(subsByEneezamId[s.eneezam_id].plans?.name)].split(':')[0]} ·{' '}
+                  {Number(subsByEneezamId[s.eneezam_id].quota_consumed_count) || 0} / {subsByEneezamId[s.eneezam_id].monthly_order_limit ?? t('master.unlimited')} {t('master.quotaUsedLabel')}
+                </div>
+              )}
+              <div style={{ display: 'flex', gap: 8 }}>
+                <button onClick={() => onEnterStore(s)}
+                  style={{ flex: 1, padding: '9px', borderRadius: 10, border: 'none', background: 'var(--ne-grad)', color: '#fff', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
+                  → {t('master.enter')}
+                </button>
+                <button onClick={() => openManageAccess(s)}
+                  style={{ padding: '9px 12px', borderRadius: 10, border: '1px solid var(--ne-border)', background: 'transparent', color: 'var(--ne-text)', fontSize: 12, fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  <Icon name="key" size={13} /> {t('master.manageAccess')}
+                </button>
+                <button onClick={() => setDeleteConfirmId(s.id)}
+                  style={{ padding: '9px 12px', borderRadius: 10, border: '1px solid var(--ne-danger)', background: 'transparent', color: 'var(--ne-danger)', fontSize: 12, fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}>
+                  <Icon name="trash" size={13} />
+                </button>
+              </div>
+            </div>
+              ))}
+              {brandRows.length === 0 && <div style={{ color: 'var(--ne-muted)', fontSize: 13 }}>{allStores.length ? 'Kuch nahi mila.' : t('master.noBrands')}</div>}
+            </div>
+          </div>
+        )}
+
+        {(mTab === 'partner' || mTab === 'supplier' || mTab === 'reseller') && <AccountsTab kind={mTab} list={accounts[mTab]} cfUrl={cfUrl} navigate={navigate} />}
+
+        {mTab === 'approvals' && (
+          pendingProfiles.length === 0 ? <div style={mMuted}>Koi approval baaqi nahi.</div> : (
             <div style={{ display: 'grid', gap: 8 }}>
               {pendingProfiles.map(p => {
                 const defaultAddonIds = p.subscription?.selected_addon_ids || []
@@ -823,13 +937,25 @@ function MasterDashboard({ allStores, pendingProfiles, onApprove, onEnterStore, 
                 )
               })}
             </div>
-          </div>
+          )
         )}
 
-        <div style={{ marginBottom: 20 }}>
-          <h2 style={{ fontSize: 14, color: 'var(--ne-muted)', display: 'flex', alignItems: 'center', gap: 6, marginBottom: 10 }}><Icon name="key" size={14} /> {t('master.geminiKeysLabel')} ({geminiKeys.length})</h2>
+        {mTab === 'tools' && (
+          <ToolsGrid navigate={navigate} extra={(
+            <div style={{ display: 'grid', gap: 8 }}>
+              <div><button onClick={() => setShowActivityLog((v) => !v)} style={mBtn(showActivityLog)}><Icon name="activity-log" size={13} /> {showActivityLog ? t('master.hideActivityLog') : t('master.viewActivityLog')}</button></div>
+              {showActivityLog && <ActivityLog allStoresList={allStores} />}
+            </div>
+          )} />
+        )}
 
-          <div style={{ background: 'var(--ne-surface-2)', border: '1px solid var(--ne-border)', borderRadius: 14, padding: 16, marginBottom: 12, display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))' }}>
+        {mTab === 'settings' && (
+          <div style={{ ...mCard, display: 'grid', gap: 12 }}>
+            <div>
+              <b style={{ fontSize: 14, display: 'flex', alignItems: 'center', gap: 6 }}><Icon name="key" size={14} /> {t('master.geminiKeysLabel')} ({geminiKeys.length})</b>
+              <div style={{ ...mMuted, fontSize: 11.5 }}>Neezi aur baqi AI features yeh keys istemal karte hain. Nayi key pehle check hoti hai, phir save.</div>
+            </div>
+          <div style={{ background: 'var(--ne-surface-2)', border: '1px solid var(--ne-border)', borderRadius: 12, padding: 12, marginBottom: 0, display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))' }}>
             <input placeholder={t('master.geminiKeyLabelPlaceholder')} value={newKeyLabel} onChange={e => setNewKeyLabel(e.target.value)} style={inputStyle} />
             <input type="password" placeholder={t('master.geminiKeyPlaceholder')} value={newKeyValue} onChange={e => setNewKeyValue(e.target.value)} style={inputStyle} />
             <div style={{ gridColumn: '1 / -1', display: 'flex', gap: 10, alignItems: 'center' }}>
@@ -871,137 +997,8 @@ function MasterDashboard({ allStores, pendingProfiles, onApprove, onEnterStore, 
               ))}
             </div>
           )}
-        </div>
-
-        <div style={{ marginBottom: 16, display: 'flex', gap: 10 }}>
-          <button onClick={() => setShowActivityLog((v) => !v)}
-            style={{ padding: '8px 16px', borderRadius: 9, border: '1px solid var(--ne-border)', background: showActivityLog ? 'var(--ne-accent-soft)' : 'transparent', color: 'var(--ne-text)', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <Icon name="activity-log" size={13} /> {showActivityLog ? t('master.hideActivityLog') : t('master.viewActivityLog')}
-          </button>
-          <button onClick={() => navigate('/master-dashboard/dev-monitor')}
-            style={{ padding: '8px 16px', borderRadius: 9, border: '1px solid var(--ne-border)', background: 'transparent', color: 'var(--ne-text)', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <Icon name="dev-monitor" size={13} /> {t('nav.dev-monitor')}
-          </button>
-          <button onClick={() => navigate('/master-dashboard/gemini-monitor')}
-            style={{ padding: '8px 16px', borderRadius: 9, border: '1px solid var(--ne-border)', background: 'transparent', color: 'var(--ne-text)', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <Icon name="zap" size={13} /> {t('nav.gemini-monitor')}
-          </button>
-          <button onClick={() => navigate('/master-dashboard/agnes-monitor')}
-            style={{ padding: '8px 16px', borderRadius: 9, border: '1px solid var(--ne-border)', background: 'transparent', color: 'var(--ne-text)', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <Icon name="sparkle" size={13} /> Agnes AI
-          </button>
-          <button onClick={() => navigate('/master-dashboard/billing')}
-            style={{ padding: '8px 16px', borderRadius: 9, border: '1px solid var(--ne-border)', background: 'transparent', color: 'var(--ne-text)', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <Icon name="card" size={13} /> Payments
-          </button>
-          <button onClick={() => navigate('/master-dashboard/partners')}
-            style={{ padding: '8px 16px', borderRadius: 9, border: '1px solid var(--ne-border)', background: 'transparent', color: 'var(--ne-text)', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <Icon name="team" size={13} /> Partners
-          </button>
-          <button onClick={() => navigate('/master-dashboard/seo')}
-            style={{ padding: '8px 16px', borderRadius: 9, border: '1px solid var(--ne-border)', background: 'transparent', color: 'var(--ne-text)', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <Icon name="chart" size={13} /> SEO Agent
-          </button>
-          <button onClick={() => navigate('/master-dashboard/nex')}
-            style={{ padding: '8px 16px', borderRadius: 9, border: '1px solid var(--ne-border)', background: 'transparent', color: 'var(--ne-text)', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <Icon name="truck" size={13} /> NeX
-          </button>
-          <button onClick={() => navigate('/master-dashboard/marketplace')}
-            style={{ padding: '8px 16px', borderRadius: 9, border: '1px solid var(--ne-border)', background: 'transparent', color: 'var(--ne-text)', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <Icon name="store" size={13} /> Marketplace
-          </button>
-          <button onClick={() => navigate('/master-dashboard/ui-editor')}
-            style={{ padding: '8px 16px', borderRadius: 9, border: '1px solid var(--ne-border)', background: 'transparent', color: 'var(--ne-text)', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <Icon name="palette" size={13} /> UI Editor
-          </button>
-        </div>
-
-        {showActivityLog && (
-          <div style={{ marginBottom: 20 }}>
-            <ActivityLog allStoresList={allStores} />
           </div>
         )}
-
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-          <h2 style={{ fontSize: 14, color: 'var(--ne-muted)', display: 'flex', alignItems: 'center', gap: 6 }}><Icon name="store" size={14} /> {t('master.allBrands')} ({allStores.length})</h2>
-          <button onClick={() => setShowManualAddForm(v => !v)}
-            style={{ padding: '8px 16px', borderRadius: 9, border: '1px solid var(--ne-border)', background: showManualAddForm ? 'var(--ne-accent-soft)' : 'transparent', color: 'var(--ne-text)', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}>
-            + Manual Store Add
-          </button>
-        </div>
-
-        {showManualAddForm && (
-          <div style={{ background: 'var(--ne-surface-2)', border: '1px solid var(--ne-border)', borderRadius: 14, padding: 16, marginBottom: 20, display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))' }}>
-            <input placeholder="Store Name" value={manualStore.store_name} onChange={e => setManualStore(s => ({ ...s, store_name: e.target.value }))} style={inputStyle} />
-            <input placeholder="Shopify URL (optional)" value={manualStore.shopify_url} onChange={e => setManualStore(s => ({ ...s, shopify_url: e.target.value }))} style={inputStyle} />
-            <input placeholder="Owner Email" value={manualStore.owner_email} onChange={e => setManualStore(s => ({ ...s, owner_email: e.target.value }))} style={inputStyle} />
-            <input placeholder="Owner Password" type="password" value={manualStore.owner_password} onChange={e => setManualStore(s => ({ ...s, owner_password: e.target.value }))} style={inputStyle} />
-            <input placeholder="Owner Full Name" value={manualStore.owner_full_name} onChange={e => setManualStore(s => ({ ...s, owner_full_name: e.target.value }))} style={inputStyle} />
-            <input placeholder="Owner Phone" value={manualStore.owner_phone} onChange={e => setManualStore(s => ({ ...s, owner_phone: e.target.value }))} style={inputStyle} />
-            <div style={{ gridColumn: '1 / -1', display: 'flex', gap: 10, alignItems: 'center' }}>
-              <button onClick={handleCreateManualStore} disabled={manualStoreSaving}
-                style={{ padding: '10px 20px', background: manualStoreSaving ? 'var(--ne-border)' : 'var(--ne-accent)', color: '#fff', border: 'none', borderRadius: 9, fontWeight: 700, cursor: manualStoreSaving ? 'default' : 'pointer' }}>
-                {manualStoreSaving ? 'Creating...' : 'Create Store'}
-              </button>
-              {manualStoreError && <span style={{ color: 'var(--ne-danger)', fontSize: 12 }}>{manualStoreError}</span>}
-              {manualStoreSuccess && <span style={{ color: 'var(--ne-success)', fontSize: 12 }}>Store created!</span>}
-            </div>
-          </div>
-        )}
-        <div style={{ display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))' }}>
-          {allStores.map(s => (
-            <div key={s.id} style={{ background: 'var(--ne-surface-2)', border: '1px solid var(--ne-border)', borderRadius: 14, padding: '16px', display: 'flex', flexDirection: 'column', gap: 10, boxShadow: '0 2px 8px rgba(0,0,0,.18)' }}>
-              <div>
-                <div style={{ fontWeight: 700, fontSize: 15 }}>{s.store_name}</div>
-                <div style={{ fontSize: 11, color: 'var(--ne-accent)', fontWeight: 600 }}>{s.eneezam_id || '—'}</div>
-                <div style={{ fontSize: 12, color: 'var(--ne-muted)' }}>{s.shopify_url || t('common.shopifyNotConnected')}</div>
-              </div>
-
-              {s.admin && (
-                <div style={{ background: 'var(--ne-surface)', border: '1px solid var(--ne-border)', borderRadius: 10, padding: '8px 10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: 12, fontWeight: 600, color: 'var(--ne-text)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.admin.full_name || '—'}</div>
-                    <div style={{ fontSize: 10.5, color: 'var(--ne-muted-2)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{s.admin.email} · {s.admin.phone || t('common.noPhone')}</div>
-                  </div>
-                  <button onClick={() => openEditAdmin(s.admin, s)}
-                    style={{ background: 'transparent', border: 'none', color: 'var(--ne-accent)', cursor: 'pointer', fontSize: 11, fontWeight: 600, flexShrink: 0, display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                    <Icon name="edit" size={11} /> {t('master.editAdmin')}
-                  </button>
-                </div>
-              )}
-
-              <div style={{ display: 'flex', gap: 6 }}>
-                {statCard(s.today_count ?? '—', t('master.today'), 'var(--ne-success)', 'var(--ne-success-soft)')}
-                {statCard(s.yesterday_count ?? '—', t('master.yesterday'), 'var(--ne-accent)', 'var(--ne-accent-soft)')}
-                {statCard(s.approved_count ?? '—', t('master.approvedStat'), 'var(--ne-warning)', 'var(--ne-warning-soft)')}
-                {statCard(s.lifetime_count ?? '—', t('master.lifetime'), '#A855F7', 'rgba(168,85,247,.15)')}
-              </div>
-              {s.eneezam_id && subsByEneezamId[s.eneezam_id] && (
-                <div style={{ fontSize: 11, color: 'var(--ne-muted)' }}>
-                  <b style={{ color: 'var(--ne-text)' }}>{subsByEneezamId[s.eneezam_id].plans?.name || 'No plan'}</b> · {NEEZI_LEVELS[neeziLevelOf(subsByEneezamId[s.eneezam_id].plans?.name)].split(':')[0]} ·{' '}
-                  {Number(subsByEneezamId[s.eneezam_id].quota_consumed_count) || 0} / {subsByEneezamId[s.eneezam_id].monthly_order_limit ?? t('master.unlimited')} {t('master.quotaUsedLabel')}
-                </div>
-              )}
-              <div style={{ display: 'flex', gap: 8 }}>
-                <button onClick={() => onEnterStore(s)}
-                  style={{ flex: 1, padding: '9px', borderRadius: 10, border: 'none', background: 'var(--ne-grad)', color: '#fff', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
-                  → {t('master.enter')}
-                </button>
-                <button onClick={() => openManageAccess(s)}
-                  style={{ padding: '9px 12px', borderRadius: 10, border: '1px solid var(--ne-border)', background: 'transparent', color: 'var(--ne-text)', fontSize: 12, fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                  <Icon name="key" size={13} /> {t('master.manageAccess')}
-                </button>
-                <button onClick={() => setDeleteConfirmId(s.id)}
-                  style={{ padding: '9px 12px', borderRadius: 10, border: '1px solid var(--ne-danger)', background: 'transparent', color: 'var(--ne-danger)', fontSize: 12, fontWeight: 600, cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}>
-                  <Icon name="trash" size={13} />
-                </button>
-              </div>
-            </div>
-          ))}
-          {allStores.length === 0 && (
-            <div style={{ color: 'var(--ne-muted)', fontSize: 13 }}>{t('master.noBrands')}</div>
-          )}
-        </div>
       </div>
 
       {deleteConfirmId && (
