@@ -707,12 +707,16 @@ function FileVal({ label, value, ok, title, unit = "rs" }) {
 function fileChecks(l) {
   const exp = (k) => (l[k] != null ? Number(l[k]) : null);
   const cod = l.status === "Delivered" ? Number(l.cod_amount) || 0 : 0;
-  const expPay = exp("dex_exp_ship") != null ? cod - exp("dex_exp_ship") - (exp("dex_exp_vat") || 0) - (Number(l.courier_other) || 0) : null;
+  // a returned parcel: DEX takes no shipping fee, only its return / failed-delivery fees and their VAT
+  const expPay = l.status === "Returned" ? -((Number(l.courier_other) || 0) + (Number(l.courier_vat) || 0))
+    : exp("dex_exp_ship") != null ? cod - exp("dex_exp_ship") - (exp("dex_exp_vat") || 0) - (Number(l.courier_other) || 0) : null;
   return {
     cod: { value: l.courier_cod, ok: near(l.courier_cod, cod), title: `eNeezam COD ${money(cod)}` },
     weight: { value: l.billing_weight_kg, ok: l.billing_weight_kg != null && Number(l.billing_weight_kg) <= (Number(l.weight_kg) || 0.5) + 0.001, title: `DEX ka billing weight; merchant se ${Number(l.weight_kg) || 0.5} kg ka liya` },
     shipping: { value: l.courier_shipping, ok: near(l.courier_shipping, exp("dex_exp_ship")), title: `Default NeX rate (DEX ka) ${money(exp("dex_exp_ship"))}` },
-    vat: { value: l.courier_vat, ok: near(l.courier_vat, exp("dex_exp_vat")), title: `Hona chahiye ${money(exp("dex_exp_vat"))}` },
+    vat: l.status === "Returned"
+      ? { value: l.courier_vat, ok: near(l.courier_vat, ((Number(l.courier_other) || 0) * 16) / 100), title: "Return fee par 16% VAT" }
+      : { value: l.courier_vat, ok: near(l.courier_vat, exp("dex_exp_vat")), title: `Hona chahiye ${money(exp("dex_exp_vat"))}` },
     payable: { value: l.courier_payable, ok: near(l.courier_payable, expPay), title: `Hona chahiye ${money(expPay)} (COD − DEX shipping − VAT − other)` },
   };
 }
