@@ -32,6 +32,9 @@ function summaryOf(settings) {
     const v = settings?.[k];
     if (typeof v === "string" && v.trim()) return v.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 48);
   }
+  // a bubble / tile with no own name: the collection it shows ("hair-care" -> "Hair care"), else a caption
+  const c = settings?.collection || settings?.caption;
+  if (typeof c === "string" && c.trim()) { const v = c.replace(/[-_]+/g, " ").trim(); return (v.charAt(0).toUpperCase() + v.slice(1)).slice(0, 48); }
   return "";
 }
 
