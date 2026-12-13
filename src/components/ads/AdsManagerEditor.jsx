@@ -311,10 +311,14 @@ function AdPanel({ storeId, a, set, isNew, identity, destination, onConnectPages
   const [lib, setLib] = useState(false);
   const products = useStoreProducts(storeId, identity?.base_url);
   const pages = useMemo(() => identity?.pages || [], [identity]);
+  // Instagram: the chosen Page's own account; when the Page has none, the business's named accounts (user 2026-12-12)
+  const page = pages.find((p) => p.id === a.page_id) || null;
   const igs = useMemo(() => {
-    const all = [...pages.map((p) => p.instagram).filter(Boolean), ...(identity?.instagram_accounts || [])];
+    if (page?.instagram) return [page.instagram];
+    const all = (identity?.instagram_accounts || []).filter((x) => x.username);
     return all.filter((x, i) => all.findIndex((y) => y.id === x.id) === i);
-  }, [pages, identity]);
+  }, [page, identity]);
+  const waNumber = page?.whatsapp || identity?.whatsapp || null;
   const m = a.media;
   const usesPost = m?.kind === "post" || m?.kind === "instagram";
   const needConnect = identity && (!identity.page_permission || !identity.instagram_permission);
@@ -324,7 +328,7 @@ function AdPanel({ storeId, a, set, isNew, identity, destination, onConnectPages
     <>
       <Section title="Ad name" done={!!a.name}><input style={S.input} value={a.name} onChange={(e) => set({ name: e.target.value })} placeholder="Jaise: Video 7 - Shop now" /></Section>
       <Section title="Identity" done={!!a.page_id} hint="Ad kis naam aur tasveer se chalega."
-        right={needConnect && onConnectPages ? <button type="button" style={S.btn(false)} onClick={onConnectPages}>{identity.page_permission ? "Instagram connect karein" : "Page aur Instagram connect karein"}</button> : null}>
+        right={null}>
         <div style={S.grid2}>
           <Field label="Facebook Page">
             <IdentityPicker value={a.page_id} onChange={(id) => { const p = pages.find((x) => x.id === id); set({ page_id: id, instagram_user_id: p?.instagram?.id || a.instagram_user_id }); }} empty={pages.length ? "Page chunein" : "Koi Page nahi mila"}
@@ -335,8 +339,14 @@ function AdPanel({ storeId, a, set, isNew, identity, destination, onConnectPages
             <IdentityPicker value={a.instagram_user_id} onChange={(id) => set({ instagram_user_id: id })} empty="Facebook Page hi use karein"
               options={[{ id: "", label: "Facebook Page hi use karein", sub: "Instagram par Page ka naam aur tasveer" }, ...igs.map((x) => ({ id: x.id, label: `@${x.username || x.id}`, picture: x.picture }))]} />
           </Field>
+          <Field label="Threads profile">
+            <div style={{ ...S.input, display: "flex", alignItems: "center", color: "var(--ne-muted)" }}>{a.instagram_user_id ? "Instagram account use hoga" : "Facebook Page use hoga"}</div>
+          </Field>
+          <Field label="WhatsApp phone number">
+            <div style={{ ...S.input, display: "flex", alignItems: "center", color: waNumber ? "var(--ne-text)" : "var(--ne-muted)" }}>{waNumber ? `+${String(waNumber).replace(/^\+/, "")}` : "Facebook Page use hoga"}</div>
+          </Field>
         </div>
-        {!identity?.page_permission && <p style={S.muted}>Pages ke naam, tasveerein aur posts ke liye "Page aur Instagram connect karein" dabayein (Meta ek dafa ijazat maangega).</p>}
+        {needConnect && <p style={S.muted}>Pages ke naam, tasveerein aur Instagram ke liye Meta Connect page se store ko ek dafa dobara connect karein (ab ek hi connect mein sab ijazat aati hai).</p>}
       </Section>
       <Section title="Ad creative" done={!!m || a.catalog_ad} hint="Media, text aur button.">
         {catalog && (
