@@ -126,7 +126,7 @@ export default function NeeziCampaignWizard({ storeId, storeName, open, onClose,
           degrees_of_freedom_spec: neeziEnhancements({ withStandard }),
         });
         const body = (withStandard) => ({
-          publish: false, ad_name: `V${slot.creative + 1}${["", " - Text B", " - Text C", " - Text D"][slot.text]}`, creative: creative(withStandard),
+          publish: false, child_status: "ACTIVE", ad_name: `V${slot.creative + 1}${["", " - Text B", " - Text C", " - Text D"][slot.text]}`, creative: creative(withStandard),
           ...(campaignId ? { campaign_id: campaignId } : { campaign_name: campaignName, objective: "OUTCOME_SALES", cbo: false, budget_sharing: false, special_ad_categories: [] }),
           ...(adsetId ? { adset_id: adsetId } : {
             adset_name: `Neezi ${product.title.slice(0, 40)} - Ad set ${i + 1} - ${s.budget}`, destination: "WEBSITE", pixel_id: identity.pixel_id,
@@ -149,17 +149,13 @@ export default function NeeziCampaignWizard({ storeId, storeName, open, onClose,
       }
     }
     set("live", "run");
-    for (const [level, ids] of [["ad", created.ads], ["adset", created.adsets], ["campaign", [campaignId]]]) {
-      for (const id of ids) {
-        // Meta allows few status changes in a row ("(#613) ... 1 calls per 30 seconds"): wait and try again
-        let d = await amApi(storeId, "update", { level, id, fields: { status: "ACTIVE" } });
-        for (let k = 0; k < 4 && d.error && /#613|rate limit/i.test(amError(d)); k++) {
-          set("live", "run", "Meta ki speed limit: 35 second ruk kar dobara");
-          await new Promise((r) => setTimeout(r, 35000));
-          d = await amApi(storeId, "update", { level, id, fields: { status: "ACTIVE" } });
-        }
-        if (d.error) return fail("live", `${level} ${id}: ${amError(d)} (campaign Paused bani hai, Ads Manager se check karein)`);
-      }
+    // ad sets and ads are already On inside the paused campaign: one change starts it (and any that are still paused)
+    for (let k = 0; k < 20; k++) {
+      const d = await amApi(storeId, "activate-campaign", { campaign_id: campaignId });
+      if (d.error) return fail("live", `${amError(d)} (campaign Paused bani hai, Ads Manager editor se "Poori campaign On" dabayein)`);
+      if (d.ok) break;
+      set("live", "run", `Meta ki speed limit: ${d.left} baaqi, ${d.retry_after} second ruk kar dobara`);
+      await new Promise((r) => setTimeout(r, (d.retry_after || 35) * 1000));
     }
     set("live", "done");
     setRun((r) => ({ ...r, done: true, campaignId }));

@@ -569,6 +569,21 @@ export default function AdsManagerEditor({ storeId, tree, start, create, onClose
     setMsg({ text: "Delete ho gaya." });
     onChanged?.();
   };
+  // the whole campaign on (its ads, ad sets and itself), waiting whenever Meta says too many changes in a row
+  const campaignOn = async () => {
+    if (!window.confirm("Poori campaign On karein? Is ke sab ad sets aur ads On honge aur budget kharch hona shuru hoga.")) return;
+    setBusy(true); setMsg(null);
+    for (let k = 0; k < 20; k++) {
+      const d = await amApi(storeId, "activate-campaign", { campaign_id: sel.id });
+      if (d.error) { setBusy(false); setMsg({ err: true, text: amError(d) }); return; }
+      if (d.ok) break;
+      setMsg({ text: `Meta ki speed limit: ${d.left} baaqi, ${d.retry_after} second ruk kar dobara...` });
+      await new Promise((r) => setTimeout(r, (d.retry_after || 35) * 1000));
+    }
+    setBusy(false);
+    setMsg({ text: "Poori campaign On ho gayi." });
+    onChanged?.();
+  };
   const publish = async (live) => {
     const c = forms["campaign:new"], s = forms["adset:new"], a = forms["ad:new"];
     const catalogOn = !!(c?.catalog || forms[`campaign:${campaignId}`]?.catalog);
@@ -618,6 +633,7 @@ export default function AdsManagerEditor({ storeId, tree, start, create, onClose
         <span style={{ ...S.muted, flex: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{[camp?.name || nm("campaign:new", "New campaign"), sel.level !== "campaign" ? (sel.level === "adset" ? nm(key, "Ad set") : "Ad set") : null, sel.level === "ad" ? nm(key, "Ad") : null].filter(Boolean).join("  ›  ")}</span>
         {!isCreate && f && <button type="button" style={S.btn(false)} disabled={busy} onClick={duplicate}>⧉ Duplicate</button>}
         {!isCreate && f && <button type="button" style={{ ...S.btn(false), color: "var(--ne-danger)" }} disabled={busy} onClick={remove}>🗑 Delete</button>}
+        {!isCreate && f && sel.level === "campaign" && <button type="button" style={S.btn(true)} disabled={busy} onClick={campaignOn}>▶ Poori campaign On</button>}
         {!isCreate && f && <Toggle on={f.status === "ACTIVE"} label={f.status === "ACTIVE" ? "On" : "Off"} onChange={(on) => set({ status: on ? "ACTIVE" : "PAUSED" })} />}
         <button type="button" style={S.btn(false)} onClick={onClose}>Band karein</button>
       </header>
