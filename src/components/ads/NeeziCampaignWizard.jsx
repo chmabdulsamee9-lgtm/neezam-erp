@@ -110,6 +110,7 @@ export default function NeeziCampaignWizard({ storeId, storeName, open, onClose,
     const day = new Date().toLocaleDateString("en-GB").replace(/\//g, "-");
     const campaignName = `Neezi - ${product.title.slice(0, 60)} - Sales - ${day}`;
     let campaignId = null;
+    let withStd = true;
     const created = { adsets: [], ads: [] };
     for (const [i, s] of plan.adsets.entries()) {
       let adsetId = null;
@@ -133,11 +134,15 @@ export default function NeeziCampaignWizard({ storeId, storeName, open, onClose,
             bid_strategy: "LOWEST_COST_WITHOUT_CAP", targeting_json: NEEZI_TARGETING,
           }),
         });
-        let d = await amApi(storeId, "create", body(true));
-        // Meta has retired "standard enhancements" for some accounts: the same ad without it
-        if (d.error && /standard enhancement/i.test(amError(d))) d = await amApi(storeId, "create", body(false));
-        if (d.campaign_id) campaignId = d.campaign_id;
-        if (d.adset_id) { adsetId = d.adset_id; created.adsets.push(d.adset_id); }
+        const keep = (d) => {
+          // whatever was made stays in use, even when the ad itself failed (else a retry would make a second campaign)
+          if (d.campaign_id) campaignId = d.campaign_id;
+          if (d.adset_id && d.adset_id !== adsetId) { adsetId = d.adset_id; created.adsets.push(d.adset_id); }
+        };
+        let d = await amApi(storeId, "create", body(withStd));
+        keep(d);
+        // Meta has retired "standard enhancements" for some accounts: the same ad without it, in the same campaign / ad set
+        if (d.error && withStd && /standard enhancement/i.test(amError(d))) { withStd = false; d = await amApi(storeId, "create", body(false)); keep(d); }
         if (d.error || !d.ad_id) return fail(key, amError(d) || "Ad nahi bana");
         created.ads.push(d.ad_id);
         set(key, "done");
