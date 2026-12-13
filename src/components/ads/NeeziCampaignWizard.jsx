@@ -21,6 +21,37 @@ function Step({ n, title, done, children }) {
   );
 }
 
+/** the product list with each product's picture, name and lowest price (a native select cannot show pictures) */
+function ProductPicker({ products, value, onChange }) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const cur = products.find((p) => String(p.id) === value) || null;
+  const row = (p) => (
+    <span style={{ display: "flex", gap: 10, alignItems: "center", minWidth: 0, textAlign: "left" }}>
+      {firstImage(p) ? <img src={firstImage(p)} alt="" style={{ width: 40, height: 40, objectFit: "cover", borderRadius: 8, flexShrink: 0 }} /> : <span style={{ width: 40, height: 40, borderRadius: 8, background: "var(--ne-border)", flexShrink: 0 }} />}
+      <span style={{ minWidth: 0 }}><span style={{ display: "block", fontSize: 13, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.title}</span><span style={{ ...S.muted, fontSize: 11.5 }}>{rs(lowestPrice(p))} se</span></span>
+    </span>
+  );
+  const list = products.filter((p) => !q || p.title.toLowerCase().includes(q.toLowerCase()));
+  return (
+    <div style={{ position: "relative" }}>
+      <button type="button" onClick={() => setOpen(!open)} style={{ ...S.input, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, cursor: "pointer", minHeight: 52 }}>
+        {cur ? row(cur) : <span style={S.muted}>Product chunein</span>}<span aria-hidden>▾</span>
+      </button>
+      {open && (
+        <div style={{ position: "absolute", left: 0, right: 0, top: "calc(100% + 4px)", zIndex: 5, background: "var(--ne-surface)", border: "1px solid var(--ne-border)", borderRadius: 12, boxShadow: "0 12px 30px rgba(0,0,0,.25)", maxHeight: 320, overflowY: "auto", padding: 6, display: "grid", gap: 2 }}>
+          <input style={S.input} placeholder="Product dhoondein" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
+          {list.map((p) => (
+            <button key={p.id} type="button" onClick={() => { onChange(String(p.id)); setOpen(false); setQ(""); }}
+              style={{ border: "none", borderRadius: 10, padding: 6, cursor: "pointer", background: String(p.id) === value ? "var(--ne-accent-soft, rgba(99,102,241,.14))" : "transparent", color: "var(--ne-text)" }}>{row(p)}</button>
+          ))}
+          {!list.length && <span style={{ ...S.muted, padding: 8 }}>Kuch nahi mila.</span>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function NeeziCampaignWizard({ storeId, storeName, open, onClose, onDone }) {
   const [identity, setIdentity] = useState(null);
   const [products, setProducts] = useState(null);
@@ -159,11 +190,7 @@ export default function NeeziCampaignWizard({ storeId, storeName, open, onClose,
         ) : !identity || products === null ? <div style={S.muted}>Load ho raha hai...</div> : (
           <>
             <Step n={1} title="Product" done={!!product}>
-              <select style={S.input} value={productId} onChange={(e) => pickProduct(e.target.value)}>
-                <option value="">Product chunein</option>
-                {products.map((p) => <option key={p.id} value={String(p.id)}>{p.title} · {rs(lowestPrice(p))}</option>)}
-              </select>
-              {product && <div style={{ display: "flex", gap: 10, alignItems: "center" }}>{firstImage(product) && <img src={firstImage(product)} alt="" style={{ width: 46, height: 46, objectFit: "cover", borderRadius: 10 }} />}<span style={{ fontSize: 13 }}>{product.title}<br /><span style={S.muted}>Sab se kam qeemat {rs(price)}</span></span></div>}
+              <ProductPicker products={products} value={productId} onChange={pickProduct} />
             </Step>
 
             <Step n={2} title="Budget (rozana)" done={product && Number(budget) >= tiers.min}>
