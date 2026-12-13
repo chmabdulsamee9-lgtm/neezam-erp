@@ -577,7 +577,7 @@ export default function AdsManagerEditor({ storeId, tree, start, create, onClose
       const d = await amApi(storeId, "activate-campaign", { campaign_id: sel.id });
       if (d.error) { setBusy(false); setMsg({ err: true, text: amError(d) }); return; }
       if (d.ok) break;
-      setMsg({ text: `Meta ki speed limit: ${d.left} baaqi, ${d.retry_after} second ruk kar dobara...` });
+      setMsg({ text: `Meta ki speed limit: ${d.left ?? "kuch"} baaqi, ${d.retry_after} second ruk kar dobara...` });
       await new Promise((r) => setTimeout(r, (d.retry_after || 35) * 1000));
     }
     setBusy(false);
