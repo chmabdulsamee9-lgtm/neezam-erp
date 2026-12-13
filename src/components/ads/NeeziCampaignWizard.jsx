@@ -146,7 +146,13 @@ export default function NeeziCampaignWizard({ storeId, storeName, open, onClose,
     set("live", "run");
     for (const [level, ids] of [["ad", created.ads], ["adset", created.adsets], ["campaign", [campaignId]]]) {
       for (const id of ids) {
-        const d = await amApi(storeId, "update", { level, id, fields: { status: "ACTIVE" } });
+        // Meta allows few status changes in a row ("(#613) ... 1 calls per 30 seconds"): wait and try again
+        let d = await amApi(storeId, "update", { level, id, fields: { status: "ACTIVE" } });
+        for (let k = 0; k < 4 && d.error && /#613|rate limit/i.test(amError(d)); k++) {
+          set("live", "run", "Meta ki speed limit: 35 second ruk kar dobara");
+          await new Promise((r) => setTimeout(r, 35000));
+          d = await amApi(storeId, "update", { level, id, fields: { status: "ACTIVE" } });
+        }
         if (d.error) return fail("live", `${level} ${id}: ${amError(d)} (campaign Paused bani hai, Ads Manager se check karein)`);
       }
     }
