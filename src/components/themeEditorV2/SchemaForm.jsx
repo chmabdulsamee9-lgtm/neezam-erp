@@ -1,4 +1,6 @@
-import { useMemo, useRef, useState } from "react";
+import { useContext, useMemo, useRef, useState } from "react";
+import { ThemeStoreContext } from "./themeStore";
+import { supabase } from "../../supabase";
 import Icon from "../Icon";
 import { Field, TextControl, NumberControl, SelectControl, ToggleControl, RangeControl, ColorControl, Group } from "../themeEditor/controls";
 import { inputStyle } from "../themeEditor/controlStyles";
@@ -6,6 +8,8 @@ import { safeHref, safeImageUrl, sanitizeRichtext, sanitizeCss } from "../../lib
 
 // Settings form generated from a v2 schema field list. Every control is controlled: values come from the draft and
 // each change calls onChange(fieldId, value). Labels are schema keys resolved through `sl` (ur/en).
+
+const CF_URL = "https://neezam-erp.chmabdulsamee9.workers.dev";
 
 const hint = { margin: "4px 0 0", fontSize: 11.5, color: "var(--ne-muted)", lineHeight: 1.4 };
 const err = { margin: "4px 0 0", fontSize: 11.5, color: "var(--ne-danger)" };
@@ -36,25 +40,64 @@ function SchemeControl({ id, label, value, options, onChange, sl, settings }) {
 }
 
 function ImageV2Control({ label, value, onChange, t }) {
+  const storeId = useContext(ThemeStoreContext);
   const v = value && typeof value === "object" ? value : { url: "", alt: "" };
   const [broken, setBroken] = useState(false);
   const [prev, setPrev] = useState(v.url);
+  const [busy, setBusy] = useState(false);
+  const [drag, setDrag] = useState(false);
+  const [upErr, setUpErr] = useState("");
+  const [showLink, setShowLink] = useState(false);
+  const fileRef = useRef(null);
   if (prev !== v.url) { setPrev(v.url); setBroken(false); }
   const bad = v.url && !safeImageUrl(v.url);
+  // a picture from the computer: saved to the store's Storage as WebP (same route as product pictures), its link goes in
+  const upload = async (files) => {
+    const file = [...(files || [])].find((x) => /^image\//.test(x.type));
+    if (!file || !storeId) return;
+    if (file.size > 15 * 1024 * 1024) { setUpErr(t("themeEditor.v2.uploadTooBig")); return; }
+    setBusy(true); setUpErr("");
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const wide = /banner|hero|slide|background|cover/i.test(label || "");
+      const res = await fetch(`${CF_URL}/growth/upload-image?store_id=${encodeURIComponent(storeId)}&kind=${wide ? "banner" : "product"}`, { method: "POST", headers: { Authorization: `Bearer ${session?.access_token}`, "Content-Type": file.type }, body: file });
+      const d = await res.json().catch(() => ({}));
+      if (d.url) onChange({ ...v, url: d.url, alt: v.alt || file.name.replace(/\.[a-z0-9]+$/i, "").replace(/[-_]+/g, " ").slice(0, 120) });
+      else setUpErr(d.error || t("themeEditor.v2.uploadFailed"));
+    } catch { setUpErr(t("themeEditor.v2.uploadFailed")); }
+    setBusy(false);
+    if (fileRef.current) fileRef.current.value = "";
+  };
+  const onDrop = (e) => { e.preventDefault(); setDrag(false); upload(e.dataTransfer?.files); };
   return (
     <Field label={label} error={bad ? t("themeEditor.invalidImage") : null}>
-      <div style={{ display: "flex", gap: 10 }}>
-        <div aria-hidden="true" style={{ width: 56, height: 56, flex: "none", borderRadius: 10, border: "1px solid var(--ne-border)", background: "var(--ne-surface-2)", overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--ne-muted)" }}>
-          {v.url && !bad && !broken ? <img src={v.url} alt="" onError={() => setBroken(true)} style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <Icon name="image" size={18} />}
+      <div
+        role="button" tabIndex={0} aria-label={`${label}: ${t("themeEditor.v2.uploadDrop")}`}
+        onClick={() => !busy && fileRef.current?.click()}
+        onKeyDown={(e) => { if ((e.key === "Enter" || e.key === " ") && !busy) { e.preventDefault(); fileRef.current?.click(); } }}
+        onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragEnter={(e) => { e.preventDefault(); setDrag(true); }}
+        onDragLeave={() => setDrag(false)} onDrop={onDrop}
+        style={{ position: "relative", display: "flex", alignItems: "center", gap: 10, padding: 8, borderRadius: 12, cursor: busy ? "wait" : "pointer", border: `1.5px dashed ${drag ? "var(--ne-accent)" : "var(--ne-border)"}`, background: drag ? "var(--ne-accent-soft)" : "transparent", transition: "background .15s, border-color .15s" }}>
+        <div aria-hidden="true" style={{ width: 64, height: 64, flex: "none", borderRadius: 10, border: "1px solid var(--ne-border)", background: "var(--ne-surface-2)", overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--ne-muted)" }}>
+          {v.url && !bad && !broken ? <img src={v.url} alt="" onError={() => setBroken(true)} style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <Icon name="image" size={20} />}
         </div>
-        <div style={{ flex: 1, minWidth: 0, display: "grid", gap: 6 }}>
-          <input type="text" value={v.url} placeholder="https://..." aria-label={label} onChange={(e) => onChange({ ...v, url: e.target.value })} style={inputStyle} />
-          <input type="text" value={v.alt} placeholder={t("themeEditor.v2.altText")} aria-label={`${label}: ${t("themeEditor.v2.altText")}`} maxLength={200} onChange={(e) => onChange({ ...v, alt: e.target.value })} style={inputStyle} />
-          {v.url && <button type="button" onClick={() => onChange({ url: "", alt: "" })} style={{ justifySelf: "start", background: "none", border: "none", padding: 0, color: "var(--ne-muted)", fontSize: 11.5, cursor: "pointer", textDecoration: "underline" }}>{t("themeEditor.removeImage")}</button>}
+        <div style={{ flex: 1, minWidth: 0, fontSize: 12, color: "var(--ne-muted)", lineHeight: 1.4 }}>
+          <b style={{ display: "block", color: "var(--ne-text)", fontSize: 12.5 }}>{busy ? t("themeEditor.v2.uploading") : v.url ? t("themeEditor.v2.uploadReplace") : t("themeEditor.v2.uploadPick")}</b>
+          {t("themeEditor.v2.uploadDrop")}
         </div>
+        <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/gif" hidden onChange={(e) => upload(e.target.files)} />
       </div>
+      <div style={{ display: "grid", gap: 6, marginTop: 6 }}>
+        {(showLink || (v.url && !/\/storage\/v1\/object\/public\//.test(v.url))) ? (
+          <input type="text" value={v.url} placeholder="https://..." aria-label={`${label}: ${t("themeEditor.v2.imageLink")}`} onChange={(e) => onChange({ ...v, url: e.target.value })} style={inputStyle} />
+        ) : (
+          <button type="button" onClick={() => setShowLink(true)} style={{ justifySelf: "start", background: "none", border: "none", padding: 0, color: "var(--ne-muted)", fontSize: 11.5, cursor: "pointer", textDecoration: "underline" }}>{t("themeEditor.v2.useLink")}</button>
+        )}
+        <input type="text" value={v.alt} placeholder={t("themeEditor.v2.altText")} aria-label={`${label}: ${t("themeEditor.v2.altText")}`} maxLength={200} onChange={(e) => onChange({ ...v, alt: e.target.value })} style={inputStyle} />
+        {v.url && <button type="button" onClick={() => onChange({ url: "", alt: "" })} style={{ justifySelf: "start", background: "none", border: "none", padding: 0, color: "var(--ne-muted)", fontSize: 11.5, cursor: "pointer", textDecoration: "underline" }}>{t("themeEditor.removeImage")}</button>}
+      </div>
+      {upErr && <p style={err}>{upErr}</p>}
       {broken && <p style={err}>{t("themeEditor.imageLoadFailed")}</p>}
-      <p style={hint}>{t("themeEditor.v2.uploadLater")}</p>
     </Field>
   );
 }
