@@ -105,7 +105,7 @@ function ImageV2Control({ label, value, onChange, t }) {
 }
 
 /** link: free text plus quick picks (store pages, categories, products) */
-function LinkV2Control({ label, value, onChange, t, catalog, external }) {
+function LinkV2Control({ label, value, onChange, t, catalog, external, collections = [] }) {
   const bad = value && (!safeHref(value) || (external && !/^https?:\/\//i.test(value)));
   const picks = useMemo(() => {
     if (external) return [];
@@ -114,10 +114,11 @@ function LinkV2Control({ label, value, onChange, t, catalog, external }) {
       { value: "/", label: t("themeEditor.v2.linkHome") },
       { value: "/collection", label: t("themeEditor.v2.linkShopAll") },
       { value: "/cart", label: t("themeEditor.v2.linkCart") },
+      ...collections.map((c) => ({ value: `/collection?c=${encodeURIComponent(c.handle)}`, label: `${t("themeEditor.v2.collection")}: ${c.title}` })),
       ...cats.map((c) => ({ value: `/collection?category=${encodeURIComponent(c)}`, label: `${t("themeEditor.v2.category")}: ${c}` })),
       ...catalog.slice(0, 40).map((p) => ({ value: `/products/${encodeURIComponent(p.handle)}`, label: `${t("themeEditor.v2.product")}: ${p.title}` })),
     ];
-  }, [catalog, t, external]);
+  }, [catalog, t, external, collections]);
   return (
     <Field label={label} error={bad ? t("themeEditor.invalidLink") : null}>
       <input type="text" value={value ?? ""} placeholder={external ? "https://" : "/collection"} aria-label={label} onChange={(e) => onChange(e.target.value)}
@@ -186,7 +187,7 @@ function RichTextControl({ label, value, onChange, t }) {
   );
 }
 
-export function FieldControl({ field: f, value, onChange, sl, t, catalog, theme, settings }) {
+export function FieldControl({ field: f, value, onChange, sl, t, catalog, theme, settings, collections = [] }) {
   const label = sl(f.label || `f.${f.id}`);
   const id = `f-${f.id}`;
   switch (f.type) {
@@ -225,7 +226,7 @@ export function FieldControl({ field: f, value, onChange, sl, t, catalog, theme,
     case "image":
       return <ImageV2Control label={label} value={value} onChange={onChange} t={t} />;
     case "link":
-      return <LinkV2Control label={label} value={value} onChange={onChange} t={t} catalog={catalog} />;
+      return <LinkV2Control label={label} value={value} onChange={onChange} t={t} catalog={catalog} collections={collections} />;
     case "url":
       return <LinkV2Control label={label} value={value} onChange={onChange} t={t} catalog={catalog} external />;
     case "font":
@@ -233,7 +234,11 @@ export function FieldControl({ field: f, value, onChange, sl, t, catalog, theme,
     case "product":
       return <PickerControl label={label} value={value} onChange={onChange} t={t} options={catalog.map((p) => ({ value: p.handle, label: p.title }))} />;
     case "collection":
-      return <PickerControl label={label} value={value} onChange={onChange} t={t} options={[...new Set(catalog.map((p) => p.category).filter(Boolean))].map((c) => ({ value: c, label: c }))} />;
+      // the store's own collections (Products > Collections) first, then the product categories
+      return <PickerControl label={label} value={value} onChange={onChange} t={t} options={[
+        ...collections.map((c) => ({ value: c.handle, label: `${c.title} · ${t("themeEditor.v2.collection")}` })),
+        ...[...new Set(catalog.map((p) => p.category).filter(Boolean))].filter((c) => !collections.some((x) => x.handle === c)).map((c) => ({ value: c, label: `${c} · ${t("themeEditor.v2.category")}` })),
+      ]} />;
     case "datetime":
       return (
         <Field label={label} id={id}>
@@ -246,25 +251,25 @@ export function FieldControl({ field: f, value, onChange, sl, t, catalog, theme,
 }
 
 /** all fields of a section or block */
-export function SchemaFields({ fields, values, onChange, sl, t, catalog, theme, settings }) {
+export function SchemaFields({ fields, values, onChange, sl, t, catalog, theme, settings, collections }) {
   return (
     <div>
       {fields.map((f) => (
-        <FieldControl key={f.id} field={f} value={values?.[f.id]} onChange={(v) => onChange(f.id, v)} sl={sl} t={t} catalog={catalog} theme={theme} settings={settings} />
+        <FieldControl key={f.id} field={f} value={values?.[f.id]} onChange={(v) => onChange(f.id, v)} sl={sl} t={t} catalog={catalog} theme={theme} settings={settings} collections={collections} />
       ))}
     </div>
   );
 }
 
 /** theme settings: one collapsible group per schema group; the first group starts open */
-export function ThemeSettingsV2({ theme, settings, onChange, sl, t, catalog }) {
+export function ThemeSettingsV2({ theme, settings, onChange, sl, t, catalog, collections }) {
   const [open, setOpen] = useState(() => new Set([theme.settingsSchema[0]?.id]));
   const toggle = (id) => setOpen((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   return (
     <div>
       {theme.settingsSchema.map((g) => (
         <Group key={g.id} title={sl(`g.${g.id}`)} open={open.has(g.id)} onToggle={() => toggle(g.id)}>
-          <SchemaFields fields={g.fields} values={settings} onChange={onChange} sl={sl} t={t} catalog={catalog} theme={theme} settings={settings} />
+          <SchemaFields fields={g.fields} values={settings} onChange={onChange} sl={sl} t={t} catalog={catalog} theme={theme} settings={settings} collections={collections} />
         </Group>
       ))}
     </div>

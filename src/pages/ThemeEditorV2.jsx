@@ -155,6 +155,12 @@ function ScrollBar({ metrics, dual, onScrollTo, label }) {
   );
 }
 
+// sections that fill themselves from the store's collections while they have no blocks: "Edit these" turns that list into blocks
+const AUTO_FILL = {
+  "category-bubbles": { block: "item", max: 10 },
+  "collection-list": { block: "collection", max: 12, categoriesOnNova: true },
+};
+
 export default function ThemeEditorV2({ storeId, themeId, onNavigate, onOpenThemeEditor, initialTheme }) {
   const [lang] = useLanguage();
   const t = useTranslation(lang);
@@ -168,6 +174,8 @@ export default function ThemeEditorV2({ storeId, themeId, onNavigate, onOpenThem
   const [themeName, setThemeName] = useState("");
   const [status, setStatus] = useState("draft");
   const [products, setProducts] = useState([]);
+  // the store's own collections (Products > Collections): pickers, links and the "edit these bubbles" fill
+  const [collections, setCollections] = useState([]);
   const [token, setToken] = useState(null);
   const [page, setPage] = useState("home");
   const [productHandle, setProductHandle] = useState("");
@@ -246,6 +254,9 @@ export default function ThemeEditorV2({ storeId, themeId, onNavigate, onOpenThem
           fetchJsonRetry(`${CF_URL}/generate-theme-edit-token`, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify({ store_id: storeId }) }),
           fetch(`${CF_URL}/get-store-products?store_id=${encodeURIComponent(storeId)}`).then((r) => r.json()).catch(() => ({})),
         ]);
+        fetch(`${CF_URL}/growth/collections?store_id=${encodeURIComponent(storeId)}`, { headers }).then((r) => r.json()).then((d) => {
+          if (!cancelled) setCollections((d.items || []).filter((c) => c.handle && c.published !== false).map((c) => ({ handle: c.handle, title: c.title || c.handle, image_url: c.image_url || "", count: (c.product_handles || []).length })));
+        }).catch(() => {});
         if (!themeData.theme) throw new Error(themeData.error || t("themeEditor.loadFailed"));
         if (!tokenData.token) throw new Error(tokenData.error || t("themeEditor.tokenFailed"));
         if (cancelled) return;
@@ -459,6 +470,28 @@ export default function ThemeEditorV2({ storeId, themeId, onNavigate, onOpenThem
     if (!sel) return;
     if (sel.blockId) commit((d) => V2.setBlockSetting(d, sel.scope, sel.sectionId, sel.blockId, key, value), `${sel.sectionId}.${sel.blockId}.${key}`);
     else commit((d) => V2.setSectionSetting(d, sel.scope, sel.sectionId, key, value), `${sel.sectionId}.${key}`);
+  };
+  // the bubbles the storefront shows by itself (store collections with products, else product categories) as blocks
+  const fillBubbles = () => {
+    if (!sel || !selSection) return;
+    const spec = AUTO_FILL[selSection.type];
+    if (!spec) return;
+    // same order as the storefront: store collections with products (the Nova collection list keeps categories), else categories
+    const useCols = !(spec.categoriesOnNova && draft?.theme_id === "nova");
+    const fromCols = useCols ? collections.filter((c) => c.count > 0).slice(0, spec.max).map((c) => ({ collection: c.handle, image: c.image_url ? { url: c.image_url, alt: c.title } : null })) : [];
+    const items = fromCols.length ? fromCols : [...new Set(products.map((p) => p.category).filter(Boolean))].slice(0, spec.max).map((c) => ({ collection: c, image: null }));
+    if (!items.length) { act.addBlock(sel.scope, sel.sectionId, spec.block); return; }
+    commit((d) => {
+      let cfg = d;
+      for (const it of items) {
+        const r = V2.addBlock(cfg, sel.scope, sel.sectionId, spec.block);
+        if (!r.id) break;
+        cfg = V2.setBlockSetting(r.config, sel.scope, sel.sectionId, r.id, "collection", it.collection);
+        if (it.image) cfg = V2.setBlockSetting(cfg, sel.scope, sel.sectionId, r.id, "image", it.image);
+      }
+      return cfg;
+    });
+    setExpanded((e) => new Set([...e, sel.sectionId]));
   };
   const onThemeField = (key, value) => commit((d) => V2.setThemeSetting(d, key, value), `set.${key}`);
   const onMeta = (patch, key) => {
@@ -732,23 +765,30 @@ export default function ThemeEditorV2({ storeId, themeId, onNavigate, onOpenThem
               const values = selBlock ? selBlock.settings : selSection.settings;
               return (
                 <>
-                  {fields.length ? <SchemaFields fields={fields} values={values} onChange={onField} sl={sl} t={t} catalog={products} theme={theme} settings={draft.settings} />
+                  {fields.length ? <SchemaFields fields={fields} values={values} onChange={onField} sl={sl} t={t} catalog={products} theme={theme} settings={draft.settings} collections={collections} />
                     : <p style={{ color: "var(--ne-muted)" }}>{t("themeEditor.v2.noSettings")}</p>}
                   {!selBlock && selDef?.blocks?.length > 0 && <p style={{ color: "var(--ne-muted)", marginTop: 4 }}>{t("themeEditor.v2.blocksInTree")}</p>}
+                  {/* bubbles made automatically (no blocks yet): turn them into blocks so each picture, name and link can be changed */}
+                  {!selBlock && AUTO_FILL[selSection.type] && !(selSection.block_order || []).length && (
+                    <div style={{ marginTop: 12, padding: 12, borderRadius: 12, background: "var(--ne-accent-soft)", fontSize: 12.5, lineHeight: 1.45 }}>
+                      <p style={{ margin: "0 0 8px" }}>{t("themeEditor.v2.bubblesAuto")}</p>
+                      <button type="button" className="te-btn primary" onClick={fillBubbles}>{t("themeEditor.v2.bubblesEdit")}</button>
+                    </div>
+                  )}
                   {/* the logo and favicon are theme settings (Branding); the header is where people look for them */}
                   {!selBlock && selSection.type === "header" && (() => {
                     const brand = (theme.settingsSchema.find((g) => g.id === "branding")?.fields || []).filter((x) => ["logo", "logo_inverse", "logo_width", "favicon"].includes(x.id));
                     return brand.length ? (
                       <div style={{ marginTop: 14, paddingTop: 12, borderTop: "1px solid var(--ne-border)" }}>
                         <p style={{ margin: "0 0 8px", fontSize: 12.5, fontWeight: 700 }}>{t("themeEditor.v2.logoFavicon")}</p>
-                        <SchemaFields fields={brand} values={draft.settings} onChange={onThemeField} sl={sl} t={t} catalog={products} theme={theme} settings={draft.settings} />
+                        <SchemaFields fields={brand} values={draft.settings} onChange={onThemeField} sl={sl} t={t} catalog={products} theme={theme} settings={draft.settings} collections={collections} />
                       </div>
                     ) : null;
                   })()}
                 </>
               );
             })()}
-            {view === "theme" && <div className="te2-ts"><ThemeSettingsV2 theme={theme} settings={draft.settings} onChange={onThemeField} sl={sl} t={t} catalog={products} /></div>}
+            {view === "theme" && <div className="te2-ts"><ThemeSettingsV2 theme={theme} settings={draft.settings} onChange={onThemeField} sl={sl} t={t} catalog={products} collections={collections} /></div>}
             {view === "products" && <ProductMetaPanel t={t} products={products} productId={metaProductId} onProductId={setMetaProductId} meta={draft.product_meta?.[metaProductId]} onMeta={onMeta} />}
           </div>
 
