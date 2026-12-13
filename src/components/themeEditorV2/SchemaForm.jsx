@@ -59,7 +59,9 @@ function ImageV2Control({ label, value, onChange, t }) {
     setBusy(true); setUpErr("");
     try {
       const { data: { session } } = await supabase.auth.getSession();
-      const wide = /banner|hero|slide|background|cover/i.test(label || "");
+      // a wide picture (banner, slide) is kept bigger than a product-size one
+      const dims = await createImageBitmap(file).then((b) => { const d = [b.width, b.height]; b.close?.(); return d; }).catch(() => null);
+      const wide = dims ? dims[0] >= dims[1] * 1.6 : /banner|hero|slide|background|cover/i.test(label || "");
       const res = await fetch(`${CF_URL}/growth/upload-image?store_id=${encodeURIComponent(storeId)}&kind=${wide ? "banner" : "product"}`, { method: "POST", headers: { Authorization: `Bearer ${session?.access_token}`, "Content-Type": file.type }, body: file });
       const d = await res.json().catch(() => ({}));
       if (d.url) onChange({ ...v, url: d.url, alt: v.alt || file.name.replace(/\.[a-z0-9]+$/i, "").replace(/[-_]+/g, " ").slice(0, 120) });
