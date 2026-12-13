@@ -154,7 +154,7 @@ export default function NeeziCampaignWizard({ storeId, storeName, open, onClose,
       const d = await amApi(storeId, "activate-campaign", { campaign_id: campaignId });
       if (d.error) return fail("live", `${amError(d)} (campaign Paused bani hai, Ads Manager editor se "Poori campaign On" dabayein)`);
       if (d.ok) break;
-      set("live", "run", `Meta ki speed limit: ${d.left} baaqi, ${d.retry_after} second ruk kar dobara`);
+      set("live", "run", `Meta ki speed limit: ${d.left ?? "kuch"} baaqi, ${d.retry_after} second ruk kar dobara`);
       await new Promise((r) => setTimeout(r, (d.retry_after || 35) * 1000));
     }
     set("live", "done");
