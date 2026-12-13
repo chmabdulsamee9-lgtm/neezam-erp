@@ -7,6 +7,7 @@ import { EDITOR_CSS, Dialog } from "../components/themeEditor/shell";
 import ProductMetaPanel from "../components/themeEditorV2/ProductMetaPanel";
 import Tree, { AddSectionPopup, SelectionMenu } from "../components/themeEditorV2/Tree";
 import { SchemaFields, ThemeSettingsV2 } from "../components/themeEditorV2/SchemaForm";
+import { ThemeStoreContext } from "../components/themeEditorV2/themeStore";
 import Tip from "../components/themeEditorV2/Tip";
 import * as V2 from "../lib/themeV2/engine.generated";
 import { fetchJsonRetry } from "../lib/fetchRetry";
@@ -627,6 +628,7 @@ export default function ThemeEditorV2({ storeId, themeId, onNavigate, onOpenThem
   const statusText = saving ? t("themeEditor.saving") : dirty ? t("themeEditor.unsaved") : savedAt ? `${t("themeEditor.savedPrefix")} ${savedAt.toLocaleTimeString()}` : "";
 
   return (
+    <ThemeStoreContext.Provider value={storeId}>
     <div className="te-root te2-root">
       <style>{EDITOR_CSS + V2_CSS}</style>
       <div className={`te2-body${panelOpen ? " panel-open" : ""}`}>
@@ -820,5 +822,6 @@ export default function ThemeEditorV2({ storeId, themeId, onNavigate, onOpenThem
           )} />
       )}
     </div>
+    </ThemeStoreContext.Provider>
   );
 }
