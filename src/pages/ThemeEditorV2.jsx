@@ -176,6 +176,7 @@ export default function ThemeEditorV2({ storeId, themeId, onNavigate, onOpenThem
   const [products, setProducts] = useState([]);
   // the store's own collections (Products > Collections): pickers, links and the "edit these bubbles" fill
   const [collections, setCollections] = useState([]);
+  const [menus, setMenus] = useState([]);
   const [token, setToken] = useState(null);
   const [page, setPage] = useState("home");
   const [productHandle, setProductHandle] = useState("");
@@ -238,6 +239,15 @@ export default function ThemeEditorV2({ storeId, themeId, onNavigate, onOpenThem
     const { data: { session } } = await supabase.auth.getSession();
     return { Authorization: `Bearer ${session?.access_token}` };
   };
+  // menus and collections live in the store (not the theme): read here, changed through the menu / collection dialogs
+  const loadStoreData = useCallback(async () => {
+    if (!storeId) return;
+    const headers = await authHeaders();
+    const get = (kind) => fetch(`${CF_URL}/growth/${kind}?store_id=${encodeURIComponent(storeId)}`, { headers }).then((r) => r.json()).catch(() => ({}));
+    const [c, m] = await Promise.all([get("collections"), get("menus")]);
+    setCollections((c.items || []).filter((x) => x.handle && x.published !== false).map((x) => ({ handle: x.handle, title: x.title || x.handle, image_url: x.image_url || "", count: (x.product_handles || []).length })));
+    setMenus((m.items || []).filter((x) => x.handle));
+  }, [storeId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* ------------------------------------------------------------ load */
   useEffect(() => {
@@ -254,9 +264,7 @@ export default function ThemeEditorV2({ storeId, themeId, onNavigate, onOpenThem
           fetchJsonRetry(`${CF_URL}/generate-theme-edit-token`, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify({ store_id: storeId }) }),
           fetch(`${CF_URL}/get-store-products?store_id=${encodeURIComponent(storeId)}`).then((r) => r.json()).catch(() => ({})),
         ]);
-        fetch(`${CF_URL}/growth/collections?store_id=${encodeURIComponent(storeId)}`, { headers }).then((r) => r.json()).then((d) => {
-          if (!cancelled) setCollections((d.items || []).filter((c) => c.handle && c.published !== false).map((c) => ({ handle: c.handle, title: c.title || c.handle, image_url: c.image_url || "", count: (c.product_handles || []).length })));
-        }).catch(() => {});
+        loadStoreData();
         if (!themeData.theme) throw new Error(themeData.error || t("themeEditor.loadFailed"));
         if (!tokenData.token) throw new Error(tokenData.error || t("themeEditor.tokenFailed"));
         if (cancelled) return;
@@ -661,7 +669,7 @@ export default function ThemeEditorV2({ storeId, themeId, onNavigate, onOpenThem
   const statusText = saving ? t("themeEditor.saving") : dirty ? t("themeEditor.unsaved") : savedAt ? `${t("themeEditor.savedPrefix")} ${savedAt.toLocaleTimeString()}` : "";
 
   return (
-    <ThemeStoreContext.Provider value={storeId}>
+    <ThemeStoreContext.Provider value={{ storeId, collections, menus, products, reloadStore: loadStoreData, refreshPreview: () => { setPreview("loading"); setFrameKey((k) => k + 1); } }}>
     <div className="te-root te2-root">
       <style>{EDITOR_CSS + V2_CSS}</style>
       <div className={`te2-body${panelOpen ? " panel-open" : ""}`}>
