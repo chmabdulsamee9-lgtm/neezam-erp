@@ -735,6 +735,16 @@ export default function ThemeEditorV2({ storeId, themeId, onNavigate, onOpenThem
                   {fields.length ? <SchemaFields fields={fields} values={values} onChange={onField} sl={sl} t={t} catalog={products} theme={theme} settings={draft.settings} />
                     : <p style={{ color: "var(--ne-muted)" }}>{t("themeEditor.v2.noSettings")}</p>}
                   {!selBlock && selDef?.blocks?.length > 0 && <p style={{ color: "var(--ne-muted)", marginTop: 4 }}>{t("themeEditor.v2.blocksInTree")}</p>}
+                  {/* the logo and favicon are theme settings (Branding); the header is where people look for them */}
+                  {!selBlock && selSection.type === "header" && (() => {
+                    const brand = (theme.settingsSchema.find((g) => g.id === "branding")?.fields || []).filter((x) => ["logo", "logo_inverse", "logo_width", "favicon"].includes(x.id));
+                    return brand.length ? (
+                      <div style={{ marginTop: 14, paddingTop: 12, borderTop: "1px solid var(--ne-border)" }}>
+                        <p style={{ margin: "0 0 8px", fontSize: 12.5, fontWeight: 700 }}>{t("themeEditor.v2.logoFavicon")}</p>
+                        <SchemaFields fields={brand} values={draft.settings} onChange={onThemeField} sl={sl} t={t} catalog={products} theme={theme} settings={draft.settings} />
+                      </div>
+                    ) : null;
+                  })()}
                 </>
               );
             })()}
