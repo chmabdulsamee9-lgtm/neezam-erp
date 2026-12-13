@@ -31,10 +31,11 @@ export default function AdsTree({ storeId, ordersStore, datePreset, timeRange = 
 
   const call = useCallback((path, extra = {}) => workerFetch(CF_URL, path, { method: "POST", body: JSON.stringify({ store_id: storeId, ...extra }) }), [storeId]);
 
-  const load = useCallback(async () => {
+  // the worker keeps the tree a few minutes (Meta's small call limit); Refresh and every change ask for it fresh
+  const load = useCallback(async (fresh) => {
     if (!storeId) return;
     setLoading(true);
-    const { data: d } = await call("/meta-ads-tree", { date_preset: datePreset, ...(timeRange ? { since: timeRange.since, until: timeRange.until } : {}) });
+    const { data: d } = await call("/meta-ads-tree", { date_preset: datePreset, ...(timeRange ? { since: timeRange.since, until: timeRange.until } : {}), fresh: fresh === true });
     setLoading(false);
     if (d && !d.error) {
       // like Ads Manager: active (on) first, then paused, at every level (campaign, ad set, ad)
@@ -45,7 +46,7 @@ export default function AdsTree({ storeId, ordersStore, datePreset, timeRange = 
     setError(d?.error || "failed");
   }, [storeId, datePreset, timeRange?.since, timeRange?.until, call]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => { load(); }, [load, reloadKey]);
+  useEffect(() => { load(Boolean(reloadKey)); }, [load, reloadKey]);
 
   // products (SKU list) + the current cost of each SKU (product_costs is versioned by effective_from)
   useEffect(() => {
@@ -134,7 +135,7 @@ export default function AdsTree({ storeId, ordersStore, datePreset, timeRange = 
     setBusy(`up:${id}`);
     const { data: d } = await call("/meta-ad-update", { level, object_id: id, ...fields });
     setBusy("");
-    if (d?.success) { setBudgetEdit(null); await load(); return; }
+    if (d?.success) { setBudgetEdit(null); await load(true); return; }
     setError(d?.meta_message ? `${T("updateFailed")} (${d.meta_message})` : T("updateFailed"));
   };
 
@@ -225,8 +226,15 @@ export default function AdsTree({ storeId, ordersStore, datePreset, timeRange = 
           <h2 style={{ margin: 0, fontSize: 16 }}>{T("title")}</h2>
           <p style={{ margin: "2px 0 0", fontSize: 12, color: "var(--ne-muted)" }}>{T("subtitle")}</p>
         </div>
-        <button type="button" className="ne-acc-outline" onClick={load} disabled={loading}><Icon name="refresh" size={13} /> {loading ? T("loading") : T("refresh")}</button>
+        <button type="button" className="ne-acc-outline" onClick={() => load(true)} disabled={loading}><Icon name="refresh" size={13} /> {loading ? T("loading") : T("refresh")}</button>
       </div>
+      {data && (data.cached || data.stale_parts) && (
+        <div style={{ fontSize: 11.5, color: data.stale || data.stale_parts ? "var(--ne-warning)" : "var(--ne-muted)", marginBottom: 8 }}>
+          {data.stale || data.stale_parts
+            ? `Meta ne abhi limit lagayi hai: ${data.stale_parts ? "kuch hissa" : "data"} pichla saved dikh raha hai${data.age_s != null ? ` (${Math.max(1, Math.round(data.age_s / 60))} minute purana)` : ""}. Thori der baad Refresh karein.`
+            : `Data ${Math.max(1, Math.round((data.age_s || 0) / 60))} minute purana (Meta ki calls bachane ke liye). Taaza ke liye Refresh.`}
+        </div>
+      )}
 
       {errText && <div className="ne-assets-warn" style={{ marginBottom: 10 }}>{errText}</div>}
 
@@ -292,10 +300,10 @@ export default function AdsTree({ storeId, ordersStore, datePreset, timeRange = 
       )}
       {data && <p style={{ fontSize: 11.5, color: "var(--ne-muted)", marginTop: 8 }}>{T("footnote")}</p>}
       {editing && (
-        <AdsManagerEditor storeId={storeId} tree={data} start={editing} onClose={() => setEditing(null)} onChanged={load}
+        <AdsManagerEditor storeId={storeId} tree={data} start={editing} onClose={() => setEditing(null)} onChanged={() => load(true)}
           onNewChild={(parent) => { setEditing(null); setAdding(parent); }} />
       )}
-      {adding && <AdsManagerEditor storeId={storeId} tree={data} create={adding} onClose={() => setAdding(null)} onChanged={load} />}
+      {adding && <AdsManagerEditor storeId={storeId} tree={data} create={adding} onClose={() => setAdding(null)} onChanged={() => load(true)} />}
     </div>
   );
 }
