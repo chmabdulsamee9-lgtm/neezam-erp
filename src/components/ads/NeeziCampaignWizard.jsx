@@ -1,0 +1,230 @@
+// "Setup campaign with Neezi" (user 2026-12-12): product -> budget -> identity -> Sales -> content, then Neezi writes the
+// texts and builds the campaign (all PAUSED), and switches it on at the end. The steps run like the Neezi theme setup:
+// a timeline; closing the window keeps it going (a small pill shows the progress). Setup rules: neeziPlan.js.
+import { useEffect, useMemo, useRef, useState } from "react";
+import { amApi, amError, DEFAULT_URL_TAGS } from "../../lib/metaAm";
+import { S } from "./amStyles";
+import MediaLibrary from "./MediaLibrary";
+import { lowestPrice, budgetTiers, recommendedCreatives, planCampaign, NEEZI_TARGETING, neeziEnhancements } from "./neeziPlan";
+
+const rs = (n) => `Rs ${Math.round(Number(n) || 0).toLocaleString("en-PK")}`;
+const firstImage = (p) => (typeof p?.images?.[0] === "string" ? p.images[0] : p?.images?.[0]?.src) || p?.image?.src || p?.image || null;
+
+function Step({ n, title, done, children }) {
+  return (
+    <div style={{ ...S.subBox, display: "grid", gap: 8 }}>
+      <b style={{ fontSize: 13.5, display: "flex", gap: 8, alignItems: "center" }}>
+        <span style={{ width: 22, height: 22, borderRadius: 99, display: "grid", placeItems: "center", fontSize: 11, color: "#fff", background: done ? "var(--ne-success)" : "var(--ne-grad)" }}>{done ? "✓" : n}</span>{title}
+      </b>
+      {children}
+    </div>
+  );
+}
+
+export default function NeeziCampaignWizard({ storeId, storeName, open, onClose, onDone }) {
+  const [identity, setIdentity] = useState(null);
+  const [products, setProducts] = useState(null);
+  const [productId, setProductId] = useState("");
+  const [budget, setBudget] = useState("");
+  const [pageId, setPageId] = useState("");
+  const [igId, setIgId] = useState("");
+  const [media, setMedia] = useState([]);
+  const [lib, setLib] = useState(false);
+  const [run, setRun] = useState(null); // { steps: [{ label, state }], error, done, ids }
+  const running = useRef(false);
+
+  useEffect(() => {
+    if (!open || identity) return;
+    amApi(storeId, "identity").then((d) => {
+      setIdentity(d);
+      const p = (d.pages || [])[0];
+      if (p) { setPageId(p.id); setIgId(p.instagram?.id || ""); }
+    });
+    fetch(`https://api.eneezam.com/get-store-products?store_id=${storeId}`).then((r) => r.json()).then((d) => setProducts((d.products || []).filter((p) => p.handle && lowestPrice(p)))).catch(() => setProducts([]));
+  }, [open, identity, storeId]);
+
+  const product = useMemo(() => (products || []).find((p) => String(p.id) === productId) || null, [products, productId]);
+  const price = lowestPrice(product);
+  const tiers = budgetTiers(price);
+  const page = (identity?.pages || []).find((p) => p.id === pageId) || null;
+  const recCreatives = price && budget ? recommendedCreatives(budget, price) : 2;
+  const link = product && identity?.base_url ? `${identity.base_url}/products/${product.handle}` : "";
+  const ready = product && Number(budget) >= tiers.min && pageId && media.length > 0 && link && identity?.pixel_id;
+
+  const pickProduct = (id) => {
+    setProductId(id);
+    const p = (products || []).find((x) => String(x.id) === id);
+    if (p) setBudget(String(budgetTiers(lowestPrice(p)).recommended));
+  };
+
+  const launch = async () => {
+    if (running.current || !ready) return;
+    running.current = true;
+    const plan = planCampaign({ budget: Number(budget), price, creatives: media.length });
+    const steps = [
+      { key: "texts", label: `Neezi ${plan.texts} text${plan.texts > 1 ? "s" : ""} likh raha hai` },
+      ...plan.adsets.flatMap((s, i) => s.ads.map((_, j) => ({ key: `ad${i}-${j}`, label: `Ad set ${i + 1} · Ad ${j + 1} ban raha hai` }))),
+      { key: "live", label: "Campaign live ho rahi hai" },
+    ].map((s) => ({ ...s, state: "wait" }));
+    const set = (key, state, note) => setRun((r) => ({ ...r, steps: r.steps.map((s) => (s.key === key ? { ...s, state, note: note ?? s.note } : s)) }));
+    setRun({ steps, error: null, done: false, minimized: false });
+    const fail = (key, msg) => { set(key, "error", msg); setRun((r) => ({ ...r, error: msg })); running.current = false; };
+
+    set("texts", "run");
+    const tx = await amApi(storeId, "neezi-texts", { title: product.title, description: product.body_html || product.description || "", price, brand: storeName, count: plan.texts });
+    if (tx.error || !tx.texts?.length) return fail("texts", amError(tx) || "Text nahi bana");
+    const texts = tx.texts;
+    set("texts", "done", texts[0].headline);
+
+    const day = new Date().toLocaleDateString("en-GB").replace(/\//g, "-");
+    const campaignName = `Neezi - ${product.title.slice(0, 60)} - Sales - ${day}`;
+    let campaignId = null;
+    const created = { adsets: [], ads: [] };
+    for (const [i, s] of plan.adsets.entries()) {
+      let adsetId = null;
+      for (const [j, slot] of s.ads.entries()) {
+        const key = `ad${i}-${j}`;
+        set(key, "run");
+        const m = media[slot.creative];
+        const t = texts[slot.text] || texts[0];
+        const creative = (withStandard) => ({
+          name: `V${slot.creative + 1} - ${["A", "B", "C", "D"][slot.text]}`, page_id: pageId, instagram_user_id: igId || undefined, destination: "WEBSITE", source: "media",
+          video_id: m.kind === "video" ? m.id : undefined, thumbnail_url: m.kind === "video" ? m.thumbnail_url : undefined, image_hash: m.kind === "image" ? m.hash : undefined,
+          messages: [t.primary], headlines: [t.headline], descriptions: [t.description || ""], cta: "SHOP_NOW", link, url_tags: DEFAULT_URL_TAGS,
+          degrees_of_freedom_spec: neeziEnhancements({ withStandard }),
+        });
+        const body = (withStandard) => ({
+          publish: false, ad_name: `V${slot.creative + 1}${["", " - Text B", " - Text C", " - Text D"][slot.text]}`, creative: creative(withStandard),
+          ...(campaignId ? { campaign_id: campaignId } : { campaign_name: campaignName, objective: "OUTCOME_SALES", cbo: false, budget_sharing: false, special_ad_categories: [] }),
+          ...(adsetId ? { adset_id: adsetId } : {
+            adset_name: `Neezi ${product.title.slice(0, 40)} - Ad set ${i + 1} - ${s.budget}`, destination: "WEBSITE", pixel_id: identity.pixel_id,
+            optimization_goal: "OFFSITE_CONVERSIONS", attribution: "7d_click_1d_view_1d_engaged", budget_mode: "daily", budget: s.budget,
+            bid_strategy: "LOWEST_COST_WITHOUT_CAP", targeting_json: NEEZI_TARGETING,
+          }),
+        });
+        let d = await amApi(storeId, "create", body(true));
+        // Meta has retired "standard enhancements" for some accounts: the same ad without it
+        if (d.error && /standard enhancement/i.test(amError(d))) d = await amApi(storeId, "create", body(false));
+        if (d.campaign_id) campaignId = d.campaign_id;
+        if (d.adset_id) { adsetId = d.adset_id; created.adsets.push(d.adset_id); }
+        if (d.error || !d.ad_id) return fail(key, amError(d) || "Ad nahi bana");
+        created.ads.push(d.ad_id);
+        set(key, "done");
+      }
+    }
+    set("live", "run");
+    for (const [level, ids] of [["ad", created.ads], ["adset", created.adsets], ["campaign", [campaignId]]]) {
+      for (const id of ids) {
+        const d = await amApi(storeId, "update", { level, id, fields: { status: "ACTIVE" } });
+        if (d.error) return fail("live", `${level} ${id}: ${amError(d)} (campaign Paused bani hai, Ads Manager se check karein)`);
+      }
+    }
+    set("live", "done");
+    setRun((r) => ({ ...r, done: true, campaignId }));
+    running.current = false;
+    onDone?.();
+  };
+
+  const pill = run && run.minimized;
+  if (!open && !pill) return null;
+  if (pill || (!open && run)) {
+    const cur = run.steps.find((s) => s.state === "run") || run.steps.findLast?.((s) => s.state === "done");
+    return (
+      <button type="button" onClick={() => setRun((r) => ({ ...r, minimized: false }))} style={{ position: "fixed", right: 16, bottom: 16, zIndex: 1000010, ...S.btn(true), borderRadius: 999, padding: "10px 16px" }}>
+        {run.error ? "Neezi: masla aaya, dekhein" : run.done ? "Neezi: campaign live ✓" : `Neezi: ${cur?.label || "kaam jari"}...`}
+      </button>
+    );
+  }
+
+  return (
+    <div role="dialog" aria-modal="true" aria-label="Setup campaign with Neezi" style={{ position: "fixed", inset: 0, background: "rgba(15,18,30,.55)", zIndex: 1000005, display: "grid", placeItems: "center", padding: 12 }}>
+      <div style={{ width: 720, maxWidth: "100%", maxHeight: "92vh", overflowY: "auto", background: "var(--ne-surface)", borderRadius: 16, boxShadow: "0 24px 70px rgba(0,0,0,.35)", padding: 18, display: "grid", gap: 12 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+          <div><b style={{ fontSize: 17 }}>✨ Setup campaign with Neezi</b><div style={S.muted}>Sales campaign: Neezi texts likhega, ad sets aur ads banayega, phir live karega.</div></div>
+          <button type="button" style={S.btn(false)} onClick={() => (run && !run.done && !run.error ? setRun((r) => ({ ...r, minimized: true })) : (setRun(null), onClose()))}>{run && !run.done && !run.error ? "Chhupayein (kaam jari rahega)" : "Band karein"}</button>
+        </div>
+
+        {run ? (
+          <div style={{ display: "grid", gap: 8 }}>
+            {run.steps.map((s) => (
+              <div key={s.key} style={{ display: "flex", gap: 10, alignItems: "center", fontSize: 13 }}>
+                <span style={{ width: 22, height: 22, borderRadius: 99, display: "grid", placeItems: "center", fontSize: 12, color: "#fff", background: s.state === "done" ? "var(--ne-success)" : s.state === "error" ? "var(--ne-danger)" : s.state === "run" ? "var(--ne-accent)" : "var(--ne-border)" }}>{s.state === "done" ? "✓" : s.state === "error" ? "!" : s.state === "run" ? "…" : ""}</span>
+                <span style={{ fontWeight: s.state === "run" ? 700 : 500 }}>{s.label}</span>
+                {s.note && <span style={{ ...S.muted, fontSize: 11.5 }}>{s.note}</span>}
+              </div>
+            ))}
+            {run.error && <div role="alert" style={{ color: "var(--ne-danger)", fontSize: 13 }}>{run.error}</div>}
+            {run.done && <div style={{ color: "var(--ne-success)", fontWeight: 700 }}>Campaign live ho gayi. Ads Manager mein dekhein.</div>}
+          </div>
+        ) : !identity || products === null ? <div style={S.muted}>Load ho raha hai...</div> : (
+          <>
+            <Step n={1} title="Product" done={!!product}>
+              <select style={S.input} value={productId} onChange={(e) => pickProduct(e.target.value)}>
+                <option value="">Product chunein</option>
+                {products.map((p) => <option key={p.id} value={String(p.id)}>{p.title} · {rs(lowestPrice(p))}</option>)}
+              </select>
+              {product && <div style={{ display: "flex", gap: 10, alignItems: "center" }}>{firstImage(product) && <img src={firstImage(product)} alt="" style={{ width: 46, height: 46, objectFit: "cover", borderRadius: 10 }} />}<span style={{ fontSize: 13 }}>{product.title}<br /><span style={S.muted}>Sab se kam qeemat {rs(price)}</span></span></div>}
+            </Step>
+
+            <Step n={2} title="Budget (rozana)" done={product && Number(budget) >= tiers.min}>
+              {product ? (
+                <>
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                    <button type="button" style={S.btn(Number(budget) === tiers.recommended)} onClick={() => setBudget(String(tiers.recommended))}>Recommended {rs(tiers.recommended)}</button>
+                    <button type="button" style={S.btn(Number(budget) === tiers.min)} onClick={() => setBudget(String(tiers.min))}>Kam se kam {rs(tiers.min)}</button>
+                  </div>
+                  <input style={S.input} inputMode="numeric" value={budget} onChange={(e) => setBudget(e.target.value.replace(/\D/g, ""))} />
+                  {Number(budget) < tiers.min && <span style={{ color: "var(--ne-danger)", fontSize: 12 }}>Kam se kam {rs(tiers.min)} rozana (qeemat ka 60%).</span>}
+                  {Number(budget) >= tiers.min && <span style={S.muted}>{planCampaign({ budget: Number(budget), price, creatives: 1 }).adsets.length === 2 ? `2 ad sets, har ek ${rs(Number(budget) / 2)}` : `1 ad set, ${rs(budget)}`} · har ad set mein 2 ads</span>}
+                </>
+              ) : <span style={S.muted}>Pehle product chunein.</span>}
+            </Step>
+
+            <Step n={3} title="Identity" done={!!pageId}>
+              <div style={S.grid2}>
+                <label style={{ display: "grid", gap: 4, fontSize: 12 }}>Facebook Page (recommended)
+                  <select style={S.input} value={pageId} onChange={(e) => { setPageId(e.target.value); const p = identity.pages.find((x) => x.id === e.target.value); setIgId(p?.instagram?.id || ""); }}>
+                    {!(identity.pages || []).length && <option value="">Koi Page nahi mila</option>}
+                    {(identity.pages || []).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                  </select>
+                </label>
+                <label style={{ display: "grid", gap: 4, fontSize: 12 }}>Instagram
+                  <select style={S.input} value={igId} onChange={(e) => setIgId(e.target.value)}>
+                    <option value="">Facebook Page hi use karein</option>
+                    {page?.instagram && <option value={page.instagram.id}>@{page.instagram.username}</option>}
+                  </select>
+                </label>
+                <div style={{ fontSize: 12 }}>Threads<div style={{ ...S.muted }}>{igId ? "Instagram account use hoga" : "Facebook Page use hoga"}</div></div>
+                <div style={{ fontSize: 12 }}>WhatsApp<div style={S.muted}>{page?.whatsapp || identity.whatsapp ? `+${String(page?.whatsapp || identity.whatsapp).replace(/^\+/, "")}` : "Facebook Page use hoga"}</div></div>
+              </div>
+            </Step>
+
+            <Step n={4} title="Campaign" done>
+              <div style={{ ...S.subBox, borderColor: "var(--ne-accent)" }}><b>Sales</b><span style={S.muted}> · website par purchase (pixel {identity.pixel_name || identity.pixel_id || "—"})</span></div>
+              {!identity.pixel_id && <span style={{ color: "var(--ne-danger)", fontSize: 12 }}>Pixel connect nahi. Meta Connect mein pixel chunein.</span>}
+            </Step>
+
+            <Step n={5} title={`Content (${media.length}) · recommended ${recCreatives}`} done={media.length > 0}>
+              <span style={S.muted}>Kam se kam 1 video ya tasveer. Recommended format: Reel (9:16 video). Budget ke hisaab se {recCreatives} creatives behtar hain.</span>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                {media.map((m, i) => (
+                  <div key={`${m.id || m.hash}-${i}`} style={{ position: "relative", width: 74, height: 110, borderRadius: 10, overflow: "hidden", background: "#111" }}>
+                    {(m.thumbnail_url || m.url) && <img src={m.thumbnail_url || m.url} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />}
+                    <span style={{ position: "absolute", left: 4, top: 4, background: "rgba(0,0,0,.6)", color: "#fff", fontSize: 10, padding: "1px 6px", borderRadius: 6 }}>V{i + 1}</span>
+                    <button type="button" aria-label="Hatayein" onClick={() => setMedia(media.filter((_, j) => j !== i))} style={{ position: "absolute", right: 4, top: 4, border: "none", borderRadius: 6, background: "rgba(0,0,0,.6)", color: "#fff", cursor: "pointer" }}>×</button>
+                  </div>
+                ))}
+                {media.length < 4 && <button type="button" style={{ ...S.btn(false), width: 74, height: 110 }} onClick={() => setLib(true)}>+ Content</button>}
+              </div>
+            </Step>
+
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+              <button type="button" style={S.btn(true)} disabled={!ready} onClick={() => window.confirm(`Campaign live hogi: ${rs(budget)} rozana (${product.title}). Meta is ka kharcha ad account se lega. Shuru karein?`) && launch()}>Neezi ke sath setup karein</button>
+            </div>
+          </>
+        )}
+      </div>
+      {lib && <MediaLibrary storeId={storeId} pageId={pageId} instagramId={igId} onClose={() => setLib(false)} onPick={(m) => { setMedia((x) => [...x, m].slice(0, 4)); setLib(false); }} />}
+    </div>
+  );
+}

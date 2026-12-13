@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import Icon from "../components/Icon";
 import AdsTree from "../components/AdsTree";
 import AdsManagerEditor from "../components/ads/AdsManagerEditor";
+import NeeziCampaignWizard from "../components/ads/NeeziCampaignWizard";
 import { useLanguage, useTranslation } from "../i18n";
 
 const DATE_FILTER_LABEL_KEYS = { today: "dashboard.dateFilter.today", yesterday: "dashboard.dateFilter.yesterday", "7days": "dashboard.dateFilter.7days", "30days": "dashboard.dateFilter.30days" };
@@ -23,6 +24,7 @@ export default function AdsAnalytics({ storeId, ordersStore }) {
   const [dateFilter, setDateFilter] = useState("today");
   const [isMobile, setIsMobile] = useState(typeof window !== "undefined" && window.innerWidth <= 760);
   const [wizard, setWizard] = useState(false);
+  const [neezi, setNeezi] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [today] = useState(() => new Date().toISOString().slice(0, 10));
   const [custom, setCustom] = useState(() => ({ since: new Date(Date.now() - 6 * 86400000).toISOString().slice(0, 10), until: new Date().toISOString().slice(0, 10) }));
@@ -60,10 +62,17 @@ export default function AdsAnalytics({ storeId, ordersStore }) {
           <h1 style={{ margin: 0, fontSize: 18, fontWeight: 700, display: "flex", alignItems: "center", gap: 8 }}><Icon name="megaphone" size={17} /> {t("ads.title")}</h1>
           <p style={{ margin: "2px 0 0", fontSize: 11.5, color: "var(--ne-muted)" }}>{ordersStore?.meta_ad_account_name || "Meta Ads"}</p>
         </div>
-        <button onClick={() => setWizard(true)}
-          style={{ padding: "8px 16px", borderRadius: 9, border: "none", background: "var(--ne-grad)", color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>
-          {t("ads.newCampaign")}
-        </button>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <button onClick={() => setNeezi(true)}
+            style={{ padding: "8px 16px", borderRadius: 9, border: "none", background: "var(--ne-grad)", color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>
+            ✨ Setup campaign with Neezi
+          </button>
+          <button onClick={() => setWizard(true)}
+            style={{ padding: "8px 16px", borderRadius: 9, border: "1px solid var(--ne-border)", background: "transparent", color: "var(--ne-text)", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>
+            {t("ads.newCampaign")}
+          </button>
+        </div>
+        <NeeziCampaignWizard storeId={storeId} storeName={ordersStore?.store_name} open={neezi} onClose={() => setNeezi(false)} onDone={() => setReloadKey((k) => k + 1)} />
       </div>
 
       <div style={{ display: "flex", gap: 7, marginBottom: "1rem", flexWrap: "wrap" }}>
