@@ -1,5 +1,6 @@
 import { useContext, useMemo, useRef, useState } from "react";
 import { ThemeStoreContext } from "./themeStore";
+import { MenuControl, CollectionDialog } from "./StoreDataControls";
 import { supabase } from "../../supabase";
 import Icon from "../Icon";
 import { Field, TextControl, NumberControl, SelectControl, ToggleControl, RangeControl, ColorControl, Group } from "../themeEditor/controls";
@@ -40,7 +41,7 @@ function SchemeControl({ id, label, value, options, onChange, sl, settings }) {
 }
 
 function ImageV2Control({ label, value, onChange, t }) {
-  const storeId = useContext(ThemeStoreContext);
+  const storeId = useContext(ThemeStoreContext)?.storeId;
   const v = value && typeof value === "object" ? value : { url: "", alt: "" };
   const [broken, setBroken] = useState(false);
   const [prev, setPrev] = useState(v.url);
@@ -133,8 +134,9 @@ function LinkV2Control({ label, value, onChange, t, catalog, external, collectio
   );
 }
 
-function PickerControl({ label, value, onChange, options, t }) {
+function PickerControl({ label, value, onChange, options, t, canCreate }) {
   const [q, setQ] = useState("");
+  const [making, setMaking] = useState(false);
   const needle = q.trim().toLowerCase();
   const shown = options.filter((o) => !needle || o.label.toLowerCase().includes(needle)).slice(0, 60);
   const current = options.find((o) => o.value === value);
@@ -146,6 +148,8 @@ function PickerControl({ label, value, onChange, options, t }) {
         {current && !shown.includes(current) && <option value={current.value}>{current.label}</option>}
         {shown.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
       </select>
+      {canCreate && <button type="button" onClick={() => setMaking(true)} style={{ marginTop: 6, background: "none", border: "none", padding: 0, color: "var(--ne-accent)", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>+ {t("themeEditor.v2.colNew")}</button>}
+      {making && <CollectionDialog t={t} onClose={() => setMaking(false)} onSaved={(c) => { setMaking(false); onChange(c.handle); }} />}
     </Field>
   );
 }
@@ -196,6 +200,8 @@ export function FieldControl({ field: f, value, onChange, sl, t, catalog, theme,
     case "info":
       return <p style={{ ...hint, margin: "0 0 12px" }}>{label}</p>;
     case "text":
+      // header / footer "menu": a store menu, picked and edited here
+      if (f.id === "menu") return <MenuControl label={label} value={value} onChange={onChange} t={t} />;
       return <TextControl id={id} label={label} value={value} maxLength={f.maxLength || 500} onChange={onChange} />;
     case "textarea":
       return <TextControl id={id} label={label} value={value} maxLength={f.maxLength || 3000} multiline onChange={onChange} />;
@@ -235,7 +241,7 @@ export function FieldControl({ field: f, value, onChange, sl, t, catalog, theme,
       return <PickerControl label={label} value={value} onChange={onChange} t={t} options={catalog.map((p) => ({ value: p.handle, label: p.title }))} />;
     case "collection":
       // the store's own collections (Products > Collections) first, then the product categories
-      return <PickerControl label={label} value={value} onChange={onChange} t={t} options={[
+      return <PickerControl label={label} value={value} onChange={onChange} t={t} canCreate options={[
         ...collections.map((c) => ({ value: c.handle, label: `${c.title} · ${t("themeEditor.v2.collection")}` })),
         ...[...new Set(catalog.map((p) => p.category).filter(Boolean))].filter((c) => !collections.some((x) => x.handle === c)).map((c) => ({ value: c, label: `${c} · ${t("themeEditor.v2.category")}` })),
       ]} />;
