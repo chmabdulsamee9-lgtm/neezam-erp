@@ -104,7 +104,7 @@ export default function NeeziCampaignWizard({ storeId, storeName, open, onClose,
     if (!prev) made.current = { texts: null, campaignId: null, adsets: {}, ads: {} };
     const keepMade = made.current;
     setRun({ steps: steps.map((s) => (s.key === "texts" && keepMade.texts) || keepMade.ads[s.key] ? { ...s, state: "done" } : s), error: null, done: false, minimized: false });
-    const fail = (key, msg) => { set(key, "error", msg); setRun((r) => ({ ...r, error: msg })); running.current = false; };
+    const fail = (key, msg) => { set(key, "error", msg); setRun((r) => ({ ...r, error: msg, resumable: !!keepMade.campaignId })); running.current = false; };
 
     if (!keepMade.texts) {
       set("texts", "run");
@@ -203,7 +203,7 @@ export default function NeeziCampaignWizard({ storeId, storeName, open, onClose,
               </div>
             ))}
             {run.error && <div role="alert" style={{ color: "var(--ne-danger)", fontSize: 13 }}>{run.error}</div>}
-            {run.error && made.current?.campaignId && (
+            {run.error && run.resumable && (
               <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
                 <button type="button" style={S.btn(true)} onClick={() => launch()}>Dobara koshish (isi campaign mein)</button>
                 <span style={S.muted}>Jo ban chuka hai (campaign, ad set, ads) wahi rahega, sirf baaqi banega.</span>
