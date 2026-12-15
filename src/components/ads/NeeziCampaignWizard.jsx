@@ -63,6 +63,8 @@ export default function NeeziCampaignWizard({ storeId, storeName, open, onClose,
   const [lib, setLib] = useState(false);
   const [run, setRun] = useState(null); // { steps: [{ label, state }], error, done, ids }
   const running = useRef(false);
+  // what a failed run already made (texts, campaign, ad sets, ads): "Dobara koshish" goes on from there, no second campaign
+  const made = useRef(null);
 
   useEffect(() => {
     if (!open || identity) return;
@@ -98,24 +100,31 @@ export default function NeeziCampaignWizard({ storeId, storeName, open, onClose,
       { key: "live", label: "Campaign live ho rahi hai" },
     ].map((s) => ({ ...s, state: "wait" }));
     const set = (key, state, note) => setRun((r) => ({ ...r, steps: r.steps.map((s) => (s.key === key ? { ...s, state, note: note ?? s.note } : s)) }));
-    setRun({ steps, error: null, done: false, minimized: false });
+    const prev = made.current;
+    if (!prev) made.current = { texts: null, campaignId: null, adsets: {}, ads: {} };
+    const keepMade = made.current;
+    setRun({ steps: steps.map((s) => (s.key === "texts" && keepMade.texts) || keepMade.ads[s.key] ? { ...s, state: "done" } : s), error: null, done: false, minimized: false });
     const fail = (key, msg) => { set(key, "error", msg); setRun((r) => ({ ...r, error: msg })); running.current = false; };
 
-    set("texts", "run");
-    const tx = await amApi(storeId, "neezi-texts", { title: product.title, description: product.body_html || product.description || "", price, brand: storeName, count: plan.texts });
-    if (tx.error || !tx.texts?.length) return fail("texts", amError(tx) || "Text nahi bana");
-    const texts = tx.texts;
+    if (!keepMade.texts) {
+      set("texts", "run");
+      const tx = await amApi(storeId, "neezi-texts", { title: product.title, description: product.body_html || product.description || "", price, brand: storeName, count: plan.texts });
+      if (tx.error || !tx.texts?.length) return fail("texts", amError(tx) || "Text nahi bana");
+      keepMade.texts = tx.texts;
+    }
+    const texts = keepMade.texts;
     set("texts", "done", texts[0].headline);
 
     const day = new Date().toLocaleDateString("en-GB").replace(/\//g, "-");
     const campaignName = `Neezi - ${product.title.slice(0, 60)} - Sales - ${day}`;
-    let campaignId = null;
+    let campaignId = keepMade.campaignId;
     let withStd = true;
     const created = { adsets: [], ads: [] };
     for (const [i, s] of plan.adsets.entries()) {
-      let adsetId = null;
+      let adsetId = keepMade.adsets[i] || null;
       for (const [j, slot] of s.ads.entries()) {
         const key = `ad${i}-${j}`;
+        if (keepMade.ads[key]) continue;
         set(key, "run");
         const m = media[slot.creative];
         const t = texts[slot.text] || texts[0];
@@ -136,15 +145,16 @@ export default function NeeziCampaignWizard({ storeId, storeName, open, onClose,
         });
         const keep = (d) => {
           // whatever was made stays in use, even when the ad itself failed (else a retry would make a second campaign)
-          if (d.campaign_id) campaignId = d.campaign_id;
-          if (d.adset_id && d.adset_id !== adsetId) { adsetId = d.adset_id; created.adsets.push(d.adset_id); }
+          if (d.campaign_id) { campaignId = d.campaign_id; keepMade.campaignId = campaignId; }
+          if (d.adset_id && d.adset_id !== adsetId) { adsetId = d.adset_id; keepMade.adsets[i] = adsetId; created.adsets.push(d.adset_id); }
         };
         let d = await amApi(storeId, "create", body(withStd));
         keep(d);
         // Meta has retired "standard enhancements" for some accounts: the same ad without it, in the same campaign / ad set
         if (d.error && withStd && /standard enhancement/i.test(amError(d))) { withStd = false; d = await amApi(storeId, "create", body(false)); keep(d); }
-        if (d.error || !d.ad_id) return fail(key, amError(d) || "Ad nahi bana");
+        if (d.error || !d.ad_id) return fail(key, [amError(d) || "Ad nahi bana", d.repair && !d.repair.ok ? `(eNeezam ne Page ki ijazat khud lene ki koshish ki: ${d.repair.message || d.repair.step})` : ""].filter(Boolean).join(" "));
         created.ads.push(d.ad_id);
+        keepMade.ads[key] = d.ad_id;
         set(key, "done");
       }
     }
@@ -159,6 +169,7 @@ export default function NeeziCampaignWizard({ storeId, storeName, open, onClose,
     }
     set("live", "done");
     setRun((r) => ({ ...r, done: true, campaignId }));
+    made.current = null;
     running.current = false;
     onDone?.();
   };
@@ -179,7 +190,7 @@ export default function NeeziCampaignWizard({ storeId, storeName, open, onClose,
       <div style={{ width: 720, maxWidth: "100%", maxHeight: "92vh", overflowY: "auto", background: "var(--ne-surface)", borderRadius: 16, boxShadow: "0 24px 70px rgba(0,0,0,.35)", padding: 18, display: "grid", gap: 12 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
           <div><b style={{ fontSize: 17 }}>✨ Setup campaign with Neezi</b><div style={S.muted}>Sales campaign: Neezi texts likhega, ad sets aur ads banayega, phir live karega.</div></div>
-          <button type="button" style={S.btn(false)} onClick={() => (run && !run.done && !run.error ? setRun((r) => ({ ...r, minimized: true })) : (setRun(null), onClose()))}>{run && !run.done && !run.error ? "Chhupayein (kaam jari rahega)" : "Band karein"}</button>
+          <button type="button" style={S.btn(false)} onClick={() => (run && !run.done && !run.error ? setRun((r) => ({ ...r, minimized: true })) : (setRun(null), (made.current = null), onClose()))}>{run && !run.done && !run.error ? "Chhupayein (kaam jari rahega)" : "Band karein"}</button>
         </div>
 
         {run ? (
@@ -192,6 +203,12 @@ export default function NeeziCampaignWizard({ storeId, storeName, open, onClose,
               </div>
             ))}
             {run.error && <div role="alert" style={{ color: "var(--ne-danger)", fontSize: 13 }}>{run.error}</div>}
+            {run.error && made.current?.campaignId && (
+              <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                <button type="button" style={S.btn(true)} onClick={() => launch()}>Dobara koshish (isi campaign mein)</button>
+                <span style={S.muted}>Jo ban chuka hai (campaign, ad set, ads) wahi rahega, sirf baaqi banega.</span>
+              </div>
+            )}
             {run.done && <div style={{ color: "var(--ne-success)", fontWeight: 700 }}>Campaign live ho gayi. Ads Manager mein dekhein.</div>}
           </div>
         ) : !identity || products === null ? <div style={S.muted}>Load ho raha hai...</div> : (
