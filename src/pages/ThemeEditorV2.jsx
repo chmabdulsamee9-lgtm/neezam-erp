@@ -8,6 +8,7 @@ import ProductMetaPanel from "../components/themeEditorV2/ProductMetaPanel";
 import Tree, { AddSectionPopup, SelectionMenu } from "../components/themeEditorV2/Tree";
 import { SchemaFields, ThemeSettingsV2 } from "../components/themeEditorV2/SchemaForm";
 import { ThemeStoreContext } from "../components/themeEditorV2/themeStore";
+import { PagesPanel } from "../components/themeEditorV2/StoreDataControls";
 import Tip from "../components/themeEditorV2/Tip";
 import * as V2 from "../lib/themeV2/engine.generated";
 import { fetchJsonRetry } from "../lib/fetchRetry";
@@ -177,6 +178,8 @@ export default function ThemeEditorV2({ storeId, themeId, onNavigate, onOpenThem
   // the store's own collections (Products > Collections): pickers, links and the "edit these bubbles" fill
   const [collections, setCollections] = useState([]);
   const [menus, setMenus] = useState([]);
+  const [storePages, setStorePages] = useState([]);
+  const [pagePreview, setPagePreview] = useState(null); // a store page open in the Pages tab shows in the preview
   const [token, setToken] = useState(null);
   const [page, setPage] = useState("home");
   const [productHandle, setProductHandle] = useState("");
@@ -244,10 +247,11 @@ export default function ThemeEditorV2({ storeId, themeId, onNavigate, onOpenThem
     if (!storeId) return;
     const headers = await authHeaders();
     const get = (kind) => fetch(`${CF_URL}/growth/${kind}?store_id=${encodeURIComponent(storeId)}`, { headers }).then((r) => r.json()).catch(() => ({}));
-    const [c, m] = await Promise.all([get("collections"), get("menus")]);
+    const [c, m, pg] = await Promise.all([get("collections"), get("menus"), get("pages")]);
     setCollections((c.items || []).filter((x) => x.handle && x.published !== false).map((x) => ({ handle: x.handle, title: x.title || x.handle, image_url: x.image_url || "", count: (x.product_handles || []).length })));
     setMenus((m.items || []).filter((x) => x.handle));
-  }, [storeId]); // eslint-disable-line react-hooks/exhaustive-deps
+    setStorePages((pg.items || []).filter((x) => x.handle));
+  }, [storeId]);
 
   /* ------------------------------------------------------------ load */
   useEffect(() => {
@@ -311,7 +315,7 @@ export default function ThemeEditorV2({ storeId, themeId, onNavigate, onOpenThem
   const liveHost = primaryDomain || (store?.subdomain ? `${store.subdomain}.eneezam.com` : "");
   const liveUrl = liveHost ? `https://${liveHost}` : null;
   const liveOrigin = liveUrl ? new URL(liveUrl).origin : null;
-  const pagePath = page === "product" ? (productHandle ? `/products/${encodeURIComponent(productHandle)}` : null) : TEMPLATES.find((tp) => tp.key === page)?.url || "/";
+  const pagePath = view === "pages" && pagePreview ? `/pages/${encodeURIComponent(pagePreview)}` : page === "product" ? (productHandle ? `/products/${encodeURIComponent(productHandle)}` : null) : TEMPLATES.find((tp) => tp.key === page)?.url || "/";
   const frameSrc = liveUrl && pagePath ? `${liveUrl}${pagePath}?preview=1&engine=v2` : null;
 
   useEffect(() => { latest.current = { draft, token, sel, lang, liveOrigin, inspector, dualOn }; });
@@ -513,6 +517,7 @@ export default function ThemeEditorV2({ storeId, themeId, onNavigate, onOpenThem
 
   const switchView = useCallback((key) => {
     setView(key);
+    setPagePreview(null);
     setSel(null);
     setAddTarget(null);
     post({ type: "eneezam:v2-select", sectionId: null, blockId: null });
@@ -656,7 +661,7 @@ export default function ThemeEditorV2({ storeId, themeId, onNavigate, onOpenThem
 
   const pageLabel = t(TEMPLATES.find((tp) => tp.key === page).labelKey);
   const groupTitle = (scope) => (scope === "header" ? t("themeEditor.v2.headerGroup") : scope === "footer" ? t("themeEditor.v2.footerGroup") : t("themeEditor.v2.templateGroup"));
-  const panelTitle = view === "theme" ? t("themeEditor.themeSettings") : view === "products" ? t("themeEditor.productDetails") : pageLabel;
+  const panelTitle = view === "theme" ? t("themeEditor.themeSettings") : view === "products" ? t("themeEditor.productDetails") : view === "pages" ? t("themeEditor.v2.pagesTab") : pageLabel;
   const selName = selSection ? sl(`s.${selSection.type}`) : "";
   const tab = (key, icon, label) => (
     <Tip key={key} label={label} keys={SHORTCUTS[key]}>
@@ -669,7 +674,7 @@ export default function ThemeEditorV2({ storeId, themeId, onNavigate, onOpenThem
   const statusText = saving ? t("themeEditor.saving") : dirty ? t("themeEditor.unsaved") : savedAt ? `${t("themeEditor.savedPrefix")} ${savedAt.toLocaleTimeString()}` : "";
 
   return (
-    <ThemeStoreContext.Provider value={{ storeId, collections, menus, products, reloadStore: loadStoreData, refreshPreview: () => { setPreview("loading"); setFrameKey((k) => k + 1); } }}>
+    <ThemeStoreContext.Provider value={{ storeId, collections, menus, pages: storePages, products, reloadStore: loadStoreData, refreshPreview: () => { setPreview("loading"); setFrameKey((k) => k + 1); } }}>
     <div className="te-root te2-root">
       <style>{EDITOR_CSS + V2_CSS}</style>
       <div className={`te2-body${panelOpen ? " panel-open" : ""}`}>
@@ -736,6 +741,7 @@ export default function ThemeEditorV2({ storeId, themeId, onNavigate, onOpenThem
             {tab("sections", "layout", t("themeEditor.sections"))}
             {tab("theme", "palette", t("themeEditor.themeSettings"))}
             {tab("products", "tag", t("themeEditor.productDetails"))}
+            {tab("pages", "clipboard", t("themeEditor.v2.pagesTab"))}
           </nav>
 
           {(saveError || publishError) && (
@@ -797,6 +803,7 @@ export default function ThemeEditorV2({ storeId, themeId, onNavigate, onOpenThem
               );
             })()}
             {view === "theme" && <div className="te2-ts"><ThemeSettingsV2 theme={theme} settings={draft.settings} onChange={onThemeField} sl={sl} t={t} catalog={products} collections={collections} /></div>}
+            {view === "pages" && <PagesPanel t={t} onPreview={setPagePreview} />}
             {view === "products" && <ProductMetaPanel t={t} products={products} productId={metaProductId} onProductId={setMetaProductId} meta={draft.product_meta?.[metaProductId]} onMeta={onMeta} />}
           </div>
 

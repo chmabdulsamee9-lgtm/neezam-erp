@@ -1,4 +1,4 @@
-import { useContext, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useRef, useState } from "react";
 import Icon from "../Icon";
 import { supabase } from "../../supabase";
 import { Field } from "../themeEditor/controls";
@@ -10,11 +10,12 @@ import { ThemeStoreContext } from "./themeStore";
 
 const CF_URL = "https://neezam-erp.chmabdulsamee9.workers.dev";
 
-async function growthSave(kind, storeId, item) {
+async function growthCall(kind, method, payload) {
   const { data: { session } } = await supabase.auth.getSession();
-  const res = await fetch(`${CF_URL}/growth/${kind}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session?.access_token}` }, body: JSON.stringify({ store_id: storeId, item }) });
-  return res.json().catch(() => ({ error: "failed" }));
+  const res = await fetch(`${CF_URL}/growth/${kind}`, { method, headers: { "Content-Type": "application/json", Authorization: `Bearer ${session?.access_token}` }, body: JSON.stringify(payload) }).catch(() => null);
+  return res ? res.json().catch(() => ({ error: "failed" })) : { error: "network" };
 }
+const growthSave = (kind, storeId, item) => growthCall(kind, "POST", { store_id: storeId, item });
 
 const small = { padding: "5px 10px", borderRadius: 8, border: "1px solid var(--ne-border)", background: "transparent", color: "var(--ne-text)", cursor: "pointer", fontSize: 12 };
 const primary = { ...small, background: "var(--ne-accent)", borderColor: "var(--ne-accent)", color: "#fff", fontWeight: 700 };
@@ -38,7 +39,7 @@ function Dialog({ title, onClose, children, footer }) {
 /** store pages a menu item or a button can open: home, shop, cart, reviews, every collection, category and product */
 function useLinkPicks(t) {
   const ctx = useContext(ThemeStoreContext) || {};
-  const { collections = [], products = [] } = ctx;
+  const { collections = [], products = [], pages = [] } = ctx;
   return useMemo(() => {
     const cats = [...new Set(products.map((p) => p.category).filter(Boolean))];
     return [
@@ -46,11 +47,12 @@ function useLinkPicks(t) {
       { value: "/collection", label: t("themeEditor.v2.linkShopAll") },
       { value: "/cart", label: t("themeEditor.v2.linkCart") },
       { value: "/reviews", label: t("themeEditor.v2.linkReviews") },
+      ...pages.map((p) => ({ value: `/pages/${p.handle}`, label: `${t("themeEditor.v2.pageWord")}: ${p.title}` })),
       ...collections.map((c) => ({ value: `/collection?c=${encodeURIComponent(c.handle)}`, label: `${t("themeEditor.v2.collection")}: ${c.title}` })),
       ...cats.map((c) => ({ value: `/collection?category=${encodeURIComponent(c)}`, label: `${t("themeEditor.v2.category")}: ${c}` })),
       ...products.slice(0, 80).map((p) => ({ value: `/products/${encodeURIComponent(p.handle)}`, label: `${t("themeEditor.v2.product")}: ${p.title}` })),
     ];
-  }, [collections, products, t]);
+  }, [collections, products, pages, t]);
 }
 
 function LinkInput({ value, onChange, picks, t, label }) {
@@ -190,5 +192,120 @@ export function CollectionDialog({ t, onClose, onSaved }) {
         </div>
       </Field>
     </Dialog>
+  );
+}
+
+/* ------------------------------------------------------------------ store pages (About, policies, contact ...) */
+
+const PAGE_STARTERS = {
+  about: { title: "About us", html: "<p>Tell your customers who you are, what you sell and why they can trust you.</p><h2>Our promise</h2><ul><li>Original products</li><li>Cash on delivery all over Pakistan</li><li>Easy exchange</li></ul>" },
+  contact: { title: "Contact us", html: "<p>We are happy to help with your order.</p><ul><li>WhatsApp / phone: 03xx xxxxxxx</li><li>Email: hello@yourstore.com</li><li>Hours: Monday to Saturday, 10 am to 7 pm</li></ul>" },
+  blank: { title: "", html: "<p></p>" },
+};
+
+/** the Pages tab: the store's pages (Neezi's policy pages too) listed, written and removed inside the theme editor */
+export function PagesPanel({ t, onPreview }) {
+  const ctx = useContext(ThemeStoreContext) || {};
+  const pages = ctx.pages || [];
+  const [edit, setEdit] = useState(null); // { old_handle, handle, title, html }
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const open = (p) => { setMsg(null); setEdit(p ? { old_handle: p.handle, handle: p.handle, title: p.title, html: p.html || "" } : null); onPreview?.(p ? p.handle : null); };
+  const start = (kind) => { setMsg(null); const s0 = PAGE_STARTERS[kind]; setEdit({ old_handle: "", handle: "", title: s0.title, html: s0.html }); onPreview?.(null); };
+
+  const save = async () => {
+    if (!edit.title.trim()) { setMsg({ err: true, text: t("themeEditor.v2.pageNeedsTitle") }); return; }
+    setBusy(true); setMsg(null);
+    const d = await growthSave("pages", ctx.storeId, { old_handle: edit.old_handle || undefined, handle: edit.handle || edit.title, title: edit.title, html: edit.html });
+    setBusy(false);
+    if (d.error || !d.items) { setMsg({ err: true, text: d.error || t("themeEditor.v2.saveFailedShort") }); return; }
+    await ctx.reloadStore?.();
+    // the worker makes the address the same way (from the address box, else the title)
+    const want = String(edit.handle || edit.title).toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
+    const handle = d.items.find((x) => x.handle === want)?.handle || d.items[d.items.length - 1]?.handle;
+    setEdit((e) => ({ ...e, old_handle: handle, handle }));
+    setMsg({ text: t("themeEditor.v2.pageSaved") });
+    onPreview?.(handle);
+    ctx.refreshPreview?.();
+  };
+  const remove = async () => {
+    if (!edit?.old_handle || !window.confirm(t("themeEditor.v2.pageDeleteAsk", { title: edit.title }))) return;
+    setBusy(true);
+    const d = await growthCall("pages", "DELETE", { store_id: ctx.storeId, handle: edit.old_handle });
+    setBusy(false);
+    if (d.error) { setMsg({ err: true, text: d.error }); return; }
+    await ctx.reloadStore?.();
+    open(null);
+  };
+
+  if (edit) {
+    return (
+      <div style={{ display: "grid", gap: 10 }}>
+        <button type="button" style={{ ...small, justifySelf: "start" }} onClick={() => open(null)}><Icon name="chevronLeft" size={12} /> {t("themeEditor.v2.pagesAll")}</button>
+        <Field label={t("themeEditor.v2.pageTitle")}><input value={edit.title} onChange={(e) => setEdit({ ...edit, title: e.target.value })} style={inputStyle} /></Field>
+        <Field label={t("themeEditor.v2.pageAddress")}>
+          <div style={{ display: "flex", alignItems: "center", gap: 4, fontSize: 12 }}>
+            <span style={{ color: "var(--ne-muted)" }}>/pages/</span>
+            <input value={edit.handle} placeholder={edit.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "about-us"} onChange={(e) => setEdit({ ...edit, handle: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "") })} style={inputStyle} />
+          </div>
+        </Field>
+        <Field label={t("themeEditor.v2.pageBody")}><PageBodyEditor key={edit.old_handle || "new"} html={edit.html} onChange={(html) => setEdit((e) => ({ ...e, html }))} t={t} /></Field>
+        {msg && <p role={msg.err ? "alert" : "status"} style={{ margin: 0, fontSize: 12, color: msg.err ? "var(--ne-danger)" : "var(--ne-success)" }}>{msg.text}</p>}
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+          <button type="button" style={primary} disabled={busy} onClick={save}>{busy ? t("themeEditor.saving") : t("themeEditor.v2.pageSave")}</button>
+          {edit.old_handle && <button type="button" style={{ ...small, color: "var(--ne-danger)" }} disabled={busy} onClick={remove}><Icon name="trash" size={12} /> {t("themeEditor.delete")}</button>}
+        </div>
+        <p style={{ margin: 0, fontSize: 11.5, color: "var(--ne-muted)", lineHeight: 1.45 }}>{t("themeEditor.v2.pageHint")}</p>
+      </div>
+    );
+  }
+  return (
+    <div style={{ display: "grid", gap: 8 }}>
+      <p style={{ margin: "0 2px 4px", fontSize: 11.5, color: "var(--ne-muted)", lineHeight: 1.45 }}>{t("themeEditor.v2.pagesIntro")}</p>
+      {pages.map((p) => (
+        <button key={p.handle} type="button" onClick={() => open(p)} style={{ ...small, display: "flex", alignItems: "center", gap: 8, textAlign: "left", padding: "9px 10px", fontSize: 13 }}>
+          <Icon name="clipboard" size={14} /><span style={{ flex: 1, minWidth: 0 }}><b>{p.title}</b><span style={{ display: "block", fontSize: 11, color: "var(--ne-muted)" }}>/pages/{p.handle}</span></span><Icon name="chevronRight" size={12} />
+        </button>
+      ))}
+      {!pages.length && <p style={{ margin: 0, fontSize: 12.5, color: "var(--ne-muted)" }}>{t("themeEditor.v2.pagesNone")}</p>}
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 4 }}>
+        <button type="button" style={small} onClick={() => start("about")}><Icon name="plus" size={12} /> {t("themeEditor.v2.pageAbout")}</button>
+        <button type="button" style={small} onClick={() => start("contact")}><Icon name="plus" size={12} /> {t("themeEditor.v2.pageContact")}</button>
+        <button type="button" style={small} onClick={() => start("blank")}><Icon name="plus" size={12} /> {t("themeEditor.v2.pageBlank")}</button>
+      </div>
+      <p style={{ margin: "4px 2px 0", fontSize: 11.5, color: "var(--ne-muted)", lineHeight: 1.45 }}>{t("themeEditor.v2.pagesMenuHint")}</p>
+    </div>
+  );
+}
+
+/** a small text editor for a page body: headings, bold, italic, lists and links (the worker keeps only these) */
+function PageBodyEditor({ html, onChange, t }) {
+  const ref = useRef(null);
+  useEffect(() => { if (ref.current) ref.current.innerHTML = html || "<p></p>"; }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const cmd = (name, value) => {
+    ref.current?.focus();
+    document.execCommand(name, false, value);
+    onChange(ref.current?.innerHTML || "");
+  };
+  const link = () => {
+    const url = window.prompt(t("themeEditor.v2.pageLinkAsk"), "/collection");
+    if (url) cmd("createLink", url.trim());
+  };
+  const tools = [
+    ["H", ["formatBlock", "<h2>"], "rteHeading"], ["¶", ["formatBlock", "<p>"], "rteText"], [<b key="b">B</b>, ["bold"], "rteBold"], [<i key="i">I</i>, ["italic"], "rteItalic"],
+    ["•", ["insertUnorderedList"], "rteList"], ["1.", ["insertOrderedList"], "rteNumbered"], [<Icon key="l" name="link" size={12} />, null, "rteLink"],
+  ];
+  return (
+    <div style={{ border: "1px solid var(--ne-border)", borderRadius: 10, overflow: "hidden" }}>
+      <div style={{ display: "flex", gap: 4, flexWrap: "wrap", padding: 6, borderBottom: "1px solid var(--ne-border)", background: "var(--ne-surface-2, transparent)" }}>
+        {tools.map(([label, c, key]) => (
+          <button key={key} type="button" title={t(`themeEditor.v2.${key}`)} aria-label={t(`themeEditor.v2.${key}`)} onMouseDown={(e) => e.preventDefault()}
+            onClick={() => (c ? cmd(...c) : link())} style={{ ...small, padding: "4px 8px", minWidth: 30 }}>{label}</button>
+        ))}
+      </div>
+      <div ref={ref} contentEditable suppressContentEditableWarning role="textbox" aria-multiline="true" aria-label={t("themeEditor.v2.pageBody")}
+        onInput={() => onChange(ref.current?.innerHTML || "")}
+        style={{ minHeight: 220, maxHeight: 420, overflow: "auto", padding: "10px 12px", fontSize: 13, lineHeight: 1.55, outline: "none" }} />
+    </div>
   );
 }
