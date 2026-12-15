@@ -517,6 +517,24 @@ function AddressMatchBlock({ order, storeId, cfUrl, t, onUpdateAgentData, onAddr
             <Monogram size={10} /> {t("orders.addressNeezamAiVerified")}
           </span>
         )}
+        {/* what the customer gave at checkout (Area / Sub Area / map pin) and the landmark Neezam AI added to the address */}
+        {ad.address_customer_area && (
+          <span title={t("orders.addressCustomerAreaTip")} style={{ ...addressBadgeBase, background: "var(--ne-success-soft)", color: "var(--ne-success)" }}>
+            <Icon name="check" size={9} /> {ad.address_customer_subarea ? t("orders.addressCustomerAreaSub") : t("orders.addressCustomerArea")}
+          </span>
+        )}
+        {ad.address_customer_location && ad.address_lat != null && ad.address_lng != null && (
+          <a href={`https://www.google.com/maps?q=${ad.address_lat},${ad.address_lng}`} target="_blank" rel="noopener noreferrer" title={t("orders.addressLocationTip")}
+            style={{ ...addressBadgeBase, background: "var(--ne-accent-soft)", color: "var(--ne-accent)", textDecoration: "none" }}>
+            <Icon name="pin" size={9} /> {ad.address_area_from_location ? t("orders.addressAreaFromLocation") : t("orders.addressCustomerLocation")}
+          </a>
+        )}
+        {ad.address_landmark && (
+          <span title={t("orders.addressLandmarkTip", { kind: ad.address_landmark_kind || "", source: ad.address_landmark_source === "pin" ? t("orders.addressLandmarkFromPin") : t("orders.addressLandmarkFromArea") })}
+            style={{ ...addressBadgeBase, background: "var(--ne-surface-2, var(--ne-surface))", color: "var(--ne-text)", border: "1px solid var(--ne-border)" }}>
+            <Icon name="map" size={9} /> {t("orders.addressNear")} {ad.address_landmark}
+          </span>
+        )}
         {/* Non-"system" sources (jaise "ai") ke liye purana secondary indicator, jaisa tha */}
         {source !== "system" && ad.address_gemini_status === "ai_success" && (
           <span style={{ ...addressBadgeBase, background: "var(--ne-accent-soft)", color: "var(--ne-accent)" }}>
