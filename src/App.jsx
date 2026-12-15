@@ -433,6 +433,15 @@ function MasterDashboard({ allStores, pendingProfiles, onApprove, onEnterStore, 
   // 2026-12-12 redesign: tabs (brands, partners, suppliers, resellers, approvals, tools, settings), search, phone layout
   const [mTab, setMTab] = useState(pendingProfiles.length ? 'approvals' : 'brands')
   const [brandQ, setBrandQ] = useState('')
+  // Brands list order: newest first by default, or the stores getting orders first; pinned stores always on top (this browser)
+  const [brandSort, setBrandSort] = useState(() => { try { return localStorage.getItem('ne_master_sort') || 'new' } catch { return 'new' } })
+  const [pinnedStores, setPinnedStores] = useState(() => { try { const v = JSON.parse(localStorage.getItem('ne_master_pins') || '[]'); return Array.isArray(v) ? v : [] } catch { return [] } })
+  const changeBrandSort = (v) => { setBrandSort(v); try { localStorage.setItem('ne_master_sort', v) } catch { /* private mode */ } }
+  const togglePin = (id) => setPinnedStores((list) => {
+    const next = list.includes(id) ? list.filter((x) => x !== id) : [...list, id]
+    try { localStorage.setItem('ne_master_pins', JSON.stringify(next)) } catch { /* private mode */ }
+    return next
+  })
   const accounts = useMasterAccounts(cfUrl)
   const mNarrow = useIsNarrow()
   const [editingAdmin, setEditingAdmin] = useState(null)
@@ -766,9 +775,20 @@ function MasterDashboard({ allStores, pendingProfiles, onApprove, onEnterStore, 
     { key: 'tools', label: 'Tools', icon: 'layout' },
     { key: 'settings', label: 'Settings', icon: 'settings' },
   ]
-  const brandRows = brandQ.trim()
+  const brandMatches = brandQ.trim()
     ? allStores.filter((s) => [s.store_name, s.eneezam_id, s.shopify_url, s.admin?.email, s.admin?.full_name, s.admin?.phone].some((v) => String(v || '').toLowerCase().includes(brandQ.trim().toLowerCase())))
     : allStores
+  const added = (s) => Date.parse(s.created_at || '') || 0
+  const activity = (s) => [Number(s.today_count) || 0, Number(s.yesterday_count) || 0, Number(s.lifetime_count) || 0]
+  const byActivity = (a, b) => { const x = activity(a), y = activity(b); return (y[0] - x[0]) || (y[1] - x[1]) || (y[2] - x[2]) || (added(b) - added(a)) }
+  const brandCompare = brandSort === 'active' ? byActivity
+    : brandSort === 'old' ? (a, b) => added(a) - added(b)
+      : brandSort === 'name' ? (a, b) => String(a.store_name || '').localeCompare(String(b.store_name || ''))
+        : (a, b) => added(b) - added(a)
+  const brandRows = [
+    ...pinnedStores.map((id) => brandMatches.find((s) => s.id === id)).filter(Boolean),
+    ...brandMatches.filter((s) => !pinnedStores.includes(s.id)).sort(brandCompare),
+  ]
   const pad = mNarrow ? '12px' : '20px'
   return (
     <div className="ne-app-shell ne-master" style={{ height: '100%', overflow: 'auto' }}>
@@ -808,6 +828,12 @@ function MasterDashboard({ allStores, pendingProfiles, onApprove, onEnterStore, 
                 <span style={{ position: 'absolute', left: 10, top: 9, color: 'var(--ne-muted)' }}><Icon name="search" size={14} /></span>
                 <input style={{ ...mInput, paddingLeft: 32 }} placeholder="Brand, eNeezam ID, owner, email, phone dhoondein" value={brandQ} onChange={(e) => setBrandQ(e.target.value)} />
               </div>
+              <select value={brandSort} onChange={(e) => changeBrandSort(e.target.value)} aria-label="Brands order" style={{ ...mInput, width: 'auto', flex: '0 0 auto' }}>
+                <option value="new">Nayi pehle (date added)</option>
+                <option value="active">Active pehle (orders)</option>
+                <option value="old">Purani pehle</option>
+                <option value="name">Naam (A-Z)</option>
+              </select>
               <button onClick={() => setShowManualAddForm(v => !v)} style={mBtn(showManualAddForm)}><Icon name="plus" size={13} /> Manual store add</button>
             </div>
         {showManualAddForm && (
@@ -831,11 +857,16 @@ function MasterDashboard({ allStores, pendingProfiles, onApprove, onEnterStore, 
             {brandQ && <div style={mMuted}>{brandRows.length} / {allStores.length} brands</div>}
             <div style={{ display: 'grid', gap: 10, gridTemplateColumns: mNarrow ? '1fr' : 'repeat(auto-fill, minmax(290px, 1fr))' }}>
               {brandRows.map(s => (
-            <div key={s.id} style={{ background: 'var(--ne-surface-2)', border: '1px solid var(--ne-border)', borderRadius: 14, padding: '16px', display: 'flex', flexDirection: 'column', gap: 10, boxShadow: '0 2px 8px rgba(0,0,0,.18)' }}>
-              <div>
+            <div key={s.id} style={{ background: 'var(--ne-surface-2)', border: `1px solid ${pinnedStores.includes(s.id) ? 'var(--ne-accent)' : 'var(--ne-border)'}`, borderRadius: 14, padding: '16px', display: 'flex', flexDirection: 'column', gap: 10, boxShadow: '0 2px 8px rgba(0,0,0,.18)' }}>
+              <div style={{ position: 'relative', paddingRight: 34 }}>
+                <button type="button" onClick={() => togglePin(s.id)} aria-pressed={pinnedStores.includes(s.id)} title={pinnedStores.includes(s.id) ? 'Unpin' : 'Pin: hamesha upar'}
+                  style={{ position: 'absolute', right: 0, top: 0, width: 28, height: 28, borderRadius: 8, border: '1px solid var(--ne-border)', background: pinnedStores.includes(s.id) ? 'var(--ne-accent)' : 'transparent', color: pinnedStores.includes(s.id) ? '#fff' : 'var(--ne-muted)', cursor: 'pointer', display: 'grid', placeItems: 'center' }}>
+                  <Icon name="pin" size={13} />
+                </button>
                 <div style={{ fontWeight: 700, fontSize: 15 }}>{s.store_name}</div>
                 <div style={{ fontSize: 11, color: 'var(--ne-accent)', fontWeight: 600 }}>{s.eneezam_id || '—'}</div>
                 <div style={{ fontSize: 12, color: 'var(--ne-muted)' }}>{s.shopify_url || t('common.shopifyNotConnected')}</div>
+                {s.created_at && <div style={{ fontSize: 10.5, color: 'var(--ne-muted-2)' }}>Added {new Date(s.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</div>}
               </div>
 
               {s.admin && (
