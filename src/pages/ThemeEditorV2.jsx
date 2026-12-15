@@ -820,7 +820,9 @@ export default function ThemeEditorV2({ storeId, themeId, onNavigate, onOpenThem
               <div className={`te2-pair ${device}`}>
                 {frames.map((n) => (
                   <iframe key={`${n}:${frameSrc}#${frameKey}`} ref={(el) => { frameRefs.current[n] = el; }} className={`te2-frame${device === "mobile" ? " mobile" : ""}`}
-                    src={frameSrc} title={n === 1 ? t("themeEditor.previewLabel") : t("themeEditor.v2.previewContinued")} referrerPolicy="no-referrer" data-frame={n} />
+                    src={frameSrc} title={n === 1 ? t("themeEditor.previewLabel") : t("themeEditor.v2.previewContinued")} referrerPolicy="no-referrer" data-frame={n}
+                    // a store page (Pages tab) is plain html without the editor bridge: loaded = ready
+                    onLoad={n === 1 && view === "pages" && pagePreview ? () => setPreview("ready") : undefined} />
                 ))}
                 <ScrollBar metrics={metrics} dual={dualOn} label={t("themeEditor.v2.scrollPreview")} onScrollTo={(top) => runScroll(scrollPairTo(sync.current, top))} />
               </div>
