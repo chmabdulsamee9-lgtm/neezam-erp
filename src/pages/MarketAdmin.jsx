@@ -3,7 +3,7 @@
 // Data: worker market.js /mk/admin/*.
 import { useCallback, useEffect, useState } from "react";
 import Icon from "../components/Icon";
-import { mkApi, rs, ORDER_STEPS, PAY_STATUS } from "../lib/marketApi";
+import { mkApi, rs, ORDER_STEPS, PAY_STATUS, STEP_COLOR, orderTax } from "../lib/marketApi";
 
 const card = { background: "var(--ne-surface-2)", border: "1px solid var(--ne-border)", borderRadius: 14, padding: 16 };
 const input = { padding: "8px 10px", borderRadius: 8, border: "1px solid var(--ne-border)", background: "var(--ne-surface)", color: "var(--ne-text)", fontSize: 13, boxSizing: "border-box" };
@@ -136,14 +136,14 @@ function Orders({ setMsg }) {
                 <td style={td}>{o.mk_suppliers?.business_name || "-"}</td>
                 <td style={td}>{o.reseller_email || "-"}<div style={muted}>{o.parcels?.length > 1 ? `${o.parcels.length} parcels: ${[...new Set(o.parcels.map((pc) => pc.ship_city))].join(", ")}` : `${o.ship_name} · ${o.ship_city} · ${o.ship_phone}`}</div></td>
                 <td style={td}>{o.items.map((it, i) => <div key={i}>{it.title} × {it.qty}</div>)}</td>
-                <td style={td}>{rs(o.total)}{Number(o.shipping_fee) > 0 && <div style={muted}>Maal {rs(o.subtotal)} · Delivery {rs(o.shipping_fee)} · Tax {rs(Number(o.sales_tax) + Number(o.income_tax) + Number(o.vat))}</div>}</td>
+                <td style={td}>{rs(o.total)}{Number(o.shipping_fee) > 0 && <div style={muted}>Maal {rs(o.subtotal)} · Delivery {rs(o.shipping_fee)}{(o.parcels || []).some((pc) => pc.nex_cost != null) ? ` (NeX ${rs((o.parcels || []).reduce((a, pc) => a + (Number(pc.nex_cost) || 0), 0))})` : ""} · Tax {rs(orderTax(o))}</div>}</td>
                 <td style={td}>{rs(o.commission)} <span style={muted}>({o.commission_pct}%)</span></td>
                 <td style={td}>{o.payment_method === "cod" ? "COD · " : ""}{PAY_STATUS[o.payment_status]}{o.has_proof && <div><button style={{ ...btn(false), padding: "3px 8px", fontSize: 11.5 }} onClick={() => openFile({ kind: "proof", order_id: o.id }, setMsg)}>Screenshot</button></div>}</td>
-                <td style={td}>{ORDER_STEPS[o.status]}{o.tracking_no && <div style={muted}>{o.courier} {o.tracking_no}</div>}</td>
+                <td style={td}><span style={{ color: STEP_COLOR[o.status], fontWeight: 700 }}>{ORDER_STEPS[o.status]}</span>{o.cancel_reason && <div style={muted}>Wajah: {o.cancel_reason}</div>}{(o.parcels || []).filter((pc) => pc.tracking_no).map((pc) => <div key={pc.tracking_no} style={muted}>NeX {pc.tracking_no}{pc.courier_status ? ` · ${pc.courier_status}` : ""}</div>)}</td>
                 <td style={td}>
                   <div style={{ display: "grid", gap: 4 }}>
                     {o.payment_status !== "paid" && <button style={{ ...btn(true), padding: "4px 9px" }} onClick={() => window.confirm(`Order #${o.order_no} ki payment (${rs(o.total)}) mil gayi?`) && update(o, { payment_status: "paid" }, "Paid mark ho gaya.")}>Paid</button>}
-                    {o.status !== "cancelled" && o.status !== "delivered" && <button style={{ ...btn(false, true), padding: "4px 9px" }} onClick={() => window.confirm(`Order #${o.order_no} cancel karein?`) && update(o, { status: "cancelled" }, "Cancel ho gaya.")}>Cancel</button>}
+                    {["placed", "confirmed"].includes(o.status) && <button style={{ ...btn(false, true), padding: "4px 9px" }} onClick={() => window.confirm(`Order #${o.order_no} cancel karein?`) && update(o, { status: "cancelled" }, "Cancel ho gaya.")}>Cancel</button>}
                   </div>
                 </td>
               </tr>
@@ -155,22 +155,58 @@ function Orders({ setMsg }) {
   );
 }
 
+/** what a parcel costs on the NeX default card (shipping + fuel + VAT) and what the reseller pays with eNeezam's margin (same as the worker) */
+function feeOf(row, kg, markup, fixed) {
+  const n = (v) => Number(v) || 0;
+  const steps = Math.max(0, Math.ceil((kg - 0.5) / 0.5 - 1e-9));
+  const shipping = n(row?.base_fee) + steps * n(row?.extra_half_kg);
+  const cost = shipping + (shipping * n(row?.fuel_pct)) / 100 + (shipping * n(row?.vat_pct)) / 100;
+  return { cost: Math.round(cost), fee: Math.max(0, Math.round(cost * (1 + n(markup) / 100) + n(fixed))) };
+}
+
 function Settings({ data, reload, setMsg }) {
-  const [f, setF] = useState({ commission_pct: data.settings.commission_pct ?? 10, delivery_markup_pct: data.settings.delivery_markup_pct ?? 100, sales_tax_pct: data.settings.sales_tax_pct ?? 2, income_tax_pct: data.settings.income_tax_pct ?? 2, vat_pct: data.settings.vat_pct ?? 16, bank_name: data.settings.bank_name || "", account_title: data.settings.account_title || "", account_number: data.settings.account_number || "", iban: data.settings.iban || "" });
+  const st = data.settings;
+  const [f, setF] = useState({ commission_pct: st.commission_pct ?? 10, delivery_markup_pct: st.delivery_markup_pct ?? 0, delivery_fixed_rs: st.delivery_fixed_rs ?? 0, ecommerce_tax_pct: st.ecommerce_tax_pct ?? 4, collect_tax: st.collect_tax !== false, bank_name: st.bank_name || "", account_title: st.account_title || "", account_number: st.account_number || "", iban: st.iban || "" });
   const save = async () => { const d = await mkApi("admin/settings", f); setMsg(d.error || "Settings save."); if (!d.error) reload(); };
+  const rows = (data.nex_card || []).filter((r) => !r.missing);
+  const kgs = [0.5, 1, 2];
+  const money = (v) => <span style={{ color: v < 0 ? "var(--ne-danger)" : v > 0 ? "var(--ne-success)" : "var(--ne-muted)", fontWeight: 700 }}>{v > 0 ? "+" : ""}{rs(v)}</span>;
   return (
-    <div style={{ ...card, display: "grid", gap: 10, maxWidth: 560 }}>
-      <b>Marketplace settings</b>
-      <label style={{ ...muted, display: "grid", gap: 4 }}>eNeezam commission % (har order ki raqam se; supplier par alag bhi lag sakta hai)<input style={input} type="number" min="0" max="50" value={f.commission_pct} onChange={(e) => setF({ ...f, commission_pct: e.target.value })} /></label>
-      <b style={{ marginTop: 6 }}>Checkout: delivery fee aur tax</b>
-      <label style={{ ...muted, display: "grid", gap: 4 }}>Delivery fee: NeX default rates par kitna % zyada (100 = double)<input style={input} type="number" min="0" max="500" value={f.delivery_markup_pct} onChange={(e) => setF({ ...f, delivery_markup_pct: e.target.value })} /></label>
-      <span style={{ ...muted, fontSize: 12 }}>Har address (parcel) ki fee NeX ke default rate card se: region aur weight ke hisaab se shipping + fuel, phir yeh % upar. Rate card: Master Dashboard › NeX.</span>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(150px,1fr))", gap: 8 }}>
-        {[["sales_tax_pct", "Sales tax % (maal par)"], ["income_tax_pct", "Income tax % (maal par)"], ["vat_pct", "VAT % (delivery fee par)"]].map(([k, l]) => <label key={k} style={{ ...muted, display: "grid", gap: 4 }}>{l}<input style={input} type="number" min="0" max="100" step="0.01" value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></label>)}
+    <div style={{ display: "grid", gap: 12, gridTemplateColumns: "repeat(auto-fit,minmax(340px,1fr))", alignItems: "start" }}>
+      <div style={{ ...card, display: "grid", gap: 10 }}>
+        <b>Marketplace settings</b>
+        <label style={{ ...muted, display: "grid", gap: 4 }}>eNeezam commission % (supplier ke maal se; supplier par alag bhi lag sakta hai)<input style={input} type="number" min="0" max="50" value={f.commission_pct} onChange={(e) => setF({ ...f, commission_pct: e.target.value })} /></label>
+        <b style={{ marginTop: 6 }}>Delivery (resellers ke liye)</b>
+        <span style={{ ...muted, fontSize: 12 }}>Reseller ko delivery ek hi raqam mein dikhti hai: NeX default rate (region aur weight se) + fuel + VAT, phir eNeezam ka margin. Rate card: Master Dashboard › NeX.</span>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+          <label style={{ ...muted, display: "grid", gap: 4 }}>Margin % NeX rate par (minus = eNeezam loss uthaye)<input style={input} type="number" min="-100" max="500" value={f.delivery_markup_pct} onChange={(e) => setF({ ...f, delivery_markup_pct: e.target.value })} /></label>
+          <label style={{ ...muted, display: "grid", gap: 4 }}>Har parcel par Rs (+ zyada, − kam)<input style={input} type="number" min="-5000" max="5000" value={f.delivery_fixed_rs} onChange={(e) => setF({ ...f, delivery_fixed_rs: e.target.value })} /></label>
+        </div>
+        <span style={{ ...muted, fontSize: 12 }}>Misaal: 0 aur 0 = reseller wahi deta hai jo NeX ka rate hai. −100% = delivery muft (poora kharcha eNeezam). Delivery kabhi 0 se kam nahi hoti.</span>
+        <b style={{ marginTop: 6 }}>Tax</b>
+        <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13 }}><input type="checkbox" checked={f.collect_tax} onChange={(e) => setF({ ...f, collect_tax: e.target.checked })} /> Reseller se e-commerce tax lena hai</label>
+        <label style={{ ...muted, display: "grid", gap: 4 }}>E-commerce tax % (maal ki raqam par)<input style={input} type="number" min="0" max="100" step="0.01" disabled={!f.collect_tax} value={f.ecommerce_tax_pct} onChange={(e) => setF({ ...f, ecommerce_tax_pct: e.target.value })} /></label>
+        <span style={muted}>Resellers is account mein payment bhejte hain:</span>
+        {[["bank_name", "Bank"], ["account_title", "Account title"], ["account_number", "Account number"], ["iban", "IBAN"]].map(([k, l]) => <label key={k} style={{ ...muted, display: "grid", gap: 4 }}>{l}<input style={input} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></label>)}
+        <div><button style={btn(true)} onClick={save}>Save</button></div>
       </div>
-      <span style={muted}>Resellers is account mein payment bhejte hain:</span>
-      {[["bank_name", "Bank"], ["account_title", "Account title"], ["account_number", "Account number"], ["iban", "IBAN"]].map(([k, l]) => <label key={k} style={{ ...muted, display: "grid", gap: 4 }}>{l}<input style={input} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></label>)}
-      <div><button style={btn(true)} onClick={save}>Save</button></div>
+      <div style={{ ...card, display: "grid", gap: 8 }}>
+        <b>In settings se delivery kitni banegi</b>
+        <span style={{ ...muted, fontSize: 12 }}>Har region, har weight: NeX ka kharcha (rate + fuel + VAT) → reseller kitna dega → eNeezam ka nafa / nuqsan. Save se pehle yahin dekh lein.</span>
+        {!rows.length ? <span style={muted}>NeX default rate card nahi mila.</span> : (
+          <div style={{ overflowX: "auto" }}>
+            <table style={{ borderCollapse: "collapse", width: "100%" }}>
+              <thead><tr><th style={th}>Region</th>{kgs.map((k) => <th key={k} style={th}>{k} kg</th>)}</tr></thead>
+              <tbody>{rows.map((r) => (
+                <tr key={r.region}>
+                  <td style={td}><b>{r.region}</b></td>
+                  {kgs.map((k) => { const x = feeOf(r, k, f.delivery_markup_pct, f.delivery_fixed_rs); return <td key={k} style={td}>{rs(x.cost)} → <b>{rs(x.fee)}</b><div>{money(x.fee - x.cost)}</div></td>; })}
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

@@ -29,7 +29,10 @@ export const isSupplierSite = () => window.location.hostname.startsWith("supplie
 export const isResellerSite = () => window.location.hostname.startsWith("resellers.") || (devHost() && onPath("/resellers"));
 
 export const rs = (n) => `Rs. ${(Number(n) || 0).toLocaleString("en-PK", { maximumFractionDigits: 2 })}`;
-export const ORDER_STEPS = { placed: "Naya", confirmed: "Confirm", dispatched: "Dispatch", delivered: "Delivered", cancelled: "Cancel" };
+export const ORDER_STEPS = { placed: "Naya", confirmed: "Confirm", booked: "Book (ready to ship)", dispatched: "Raste mein", delivered: "Delivered", returned: "Return", cancelled: "Cancel" };
+export const STEP_COLOR = { placed: "var(--ne-warning)", confirmed: "var(--ne-accent)", booked: "var(--ne-accent)", dispatched: "var(--ne-accent)", delivered: "var(--ne-success)", returned: "var(--ne-danger)", cancelled: "var(--ne-danger)" };
+/** the taxes of an order in one figure (old orders had sales tax, income tax and VAT apart) */
+export const orderTax = (o) => Number(o.ecommerce_tax) || (Number(o.sales_tax) || 0) + (Number(o.income_tax) || 0) + (Number(o.vat) || 0);
 export const PAY_STATUS = { unpaid: "Payment baaqi", proof_uploaded: "Screenshot mili", paid: "Paid", refunded: "Refund" };
 
 /** the per-unit price for a quantity (the highest tier it reaches); null below the MOQ (same as the worker) */

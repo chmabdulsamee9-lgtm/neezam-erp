@@ -1,16 +1,15 @@
 // Wholesale market: sign in / sign up, cart with checkout (addresses, delivery fee, taxes), my orders.
 // Used by ResellerMarket.jsx (resellers.eneezam.com and ERP > Wholesale). Data: worker market.js.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "../../supabase";
 import Icon from "../../components/Icon";
-import { mkApi, rs, priceFor, ORDER_STEPS, PAY_STATUS, loadCities, loadAreas } from "../../lib/marketApi";
+import { mkApi, rs, priceFor, ORDER_STEPS, PAY_STATUS, STEP_COLOR, orderTax, loadCities, loadAreas } from "../../lib/marketApi";
 
 const card = { background: "var(--ne-surface)", border: "1px solid var(--ne-border)", borderRadius: 16, padding: 16 };
 const input = { width: "100%", padding: "10px 12px", borderRadius: 9, border: "1px solid var(--ne-border)", background: "var(--ne-bg)", color: "var(--ne-text)", fontSize: 14, boxSizing: "border-box" };
 const btn = (primary, danger) => ({ padding: "9px 15px", borderRadius: 10, border: primary ? "none" : `1px solid ${danger ? "var(--ne-danger)" : "var(--ne-border)"}`, background: primary ? "var(--ne-grad)" : "transparent", color: primary ? "#fff" : danger ? "var(--ne-danger)" : "var(--ne-text)", fontSize: 13, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap" });
 const muted = { color: "var(--ne-muted)", fontSize: 13, lineHeight: 1.6, margin: 0 };
 const label = { fontSize: 13, display: "grid", gap: 4 };
-const STEP_COLOR = { placed: "var(--ne-warning)", confirmed: "var(--ne-accent)", dispatched: "var(--ne-accent)", delivered: "var(--ne-success)", cancelled: "var(--ne-danger)" };
 
 import { gate } from "./marketUi";
 
@@ -91,6 +90,52 @@ const ADDRESS_KEYS = ["ship_name", "ship_phone", "ship_province", "ship_city", "
 const blankParcel = () => ({ ship_name: "", ship_phone: "", ship_province: "", ship_city: "", ship_area: "", ship_subarea: "", ship_address: "", qty: {} });
 const filled = (p) => ADDRESS_KEYS.filter((k) => k !== "ship_province").every((k) => String(p[k] || "").trim().length >= 2) && p.ship_address.trim().length >= 10 && /^0?3\d{9}$/.test(String(p.ship_phone).replace(/\D/g, "").replace(/^92/, "0"));
 
+/**
+ * City: type and pick from our own short list (8 at a time, best matches first). The browser's own list (a datalist,
+ * every city at once, with its saved-address autofill on top) is never shown.
+ */
+function CityPicker({ text, setText, cities, onPick }) {
+  const [open, setOpen] = useState(false);
+  const [hi, setHi] = useState(0);
+  const q = text.trim().toLowerCase();
+  const list = useMemo(() => {
+    if (!q) return [];
+    const starts = [];
+    const has = [];
+    for (const c of cities) {
+      const n = c.city.toLowerCase();
+      if (n.startsWith(q)) starts.push(c);
+      else if (has.length < 8 && `${n}, ${c.province.toLowerCase()}`.includes(q)) has.push(c);
+    }
+    return [...starts, ...has].slice(0, 8);
+  }, [q, cities]);
+  const choose = (c) => { setOpen(false); onPick(c); };
+  const key = (e) => {
+    if (!open || !list.length) return;
+    if (e.key === "ArrowDown") { e.preventDefault(); setHi((h) => (h + 1) % list.length); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setHi((h) => (h - 1 + list.length) % list.length); }
+    else if (e.key === "Enter") { e.preventDefault(); choose(list[Math.min(hi, list.length - 1)]); }
+    else if (e.key === "Escape") setOpen(false);
+  };
+  return (
+    <div style={{ position: "relative" }}>
+      <input style={input} required name="mk-city-search" autoComplete="off" role="combobox" aria-expanded={open && list.length > 0} aria-autocomplete="list"
+        placeholder="City likhein, phir list se chunein" value={text}
+        onChange={(e) => { setText(e.target.value); setOpen(true); setHi(0); }} onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)} onKeyDown={key} />
+      {open && q && (
+        <div role="listbox" style={{ position: "absolute", top: "calc(100% + 4px)", left: 0, right: 0, zIndex: 40, background: "var(--ne-surface)", border: "1px solid var(--ne-border)", borderRadius: 12, boxShadow: "0 12px 30px rgba(0,0,0,.14)", padding: 4, maxHeight: 280, overflowY: "auto" }}>
+          {list.length ? list.map((c, i) => (
+            <div key={`${c.city}|${c.province}`} role="option" aria-selected={i === hi} onMouseDown={(e) => { e.preventDefault(); choose(c); }} onMouseEnter={() => setHi(i)}
+              style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "9px 10px", borderRadius: 8, cursor: "pointer", background: i === hi ? "var(--ne-bg)" : "transparent", fontSize: 13.5 }}>
+              <b style={{ fontWeight: 600 }}>{c.city}</b><span style={{ color: "var(--ne-muted)", fontSize: 12 }}>{c.province}</span>
+            </div>
+          )) : <div style={{ padding: "9px 10px", fontSize: 13, color: "var(--ne-muted)" }}>Yeh city list mein nahi. Spelling dekhein.</div>}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** one delivery address: name, mobile, city (from the list), area and sub area (from the list when the city has one), address */
 function AddressBox({ p, set, cities }) {
   const [geo, setGeo] = useState({ areas: [], subareas: {} });
@@ -100,19 +145,22 @@ function AddressBox({ p, set, cities }) {
     if (p.ship_city) loadAreas(p.ship_province, p.ship_city).then((g) => on && setGeo(g));
     return () => { on = false; };
   }, [p.ship_province, p.ship_city]);
-  const pickCity = (v) => {
+  const typeCity = (v) => {
     setCityText(v);
     const hit = cities.find((c) => `${c.city}, ${c.province}`.toLowerCase() === v.trim().toLowerCase()) || cities.find((c) => c.city.toLowerCase() === v.trim().toLowerCase());
     set(hit ? { ship_city: hit.city, ship_province: hit.province, ship_area: "", ship_subarea: "" } : { ship_city: v.trim(), ship_province: "", ship_area: "", ship_subarea: "" });
     if (!hit) setGeo({ areas: [], subareas: {} });
   };
+  const pickCity = (c) => {
+    setCityText(`${c.city}, ${c.province}`);
+    set({ ship_city: c.city, ship_province: c.province, ship_area: "", ship_subarea: "" });
+  };
   const subs = geo.subareas?.[p.ship_area] || [];
-  const listId = `ne-cities`;
   return (
     <div style={{ display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fit,minmax(180px,1fr))" }}>
       <label style={label}>Naam *<input style={input} required value={p.ship_name} onChange={(e) => set({ ship_name: e.target.value })} /></label>
       <label style={label}>Mobile *<input style={input} required inputMode="tel" placeholder="03xxxxxxxxx" value={p.ship_phone} onChange={(e) => set({ ship_phone: e.target.value })} /></label>
-      <label style={label}>City *<input style={input} required list={listId} placeholder="City likhein aur chunein" value={cityText} onChange={(e) => pickCity(e.target.value)} /></label>
+      <div style={label}><span>City *</span><CityPicker text={cityText} setText={typeCity} cities={cities} onPick={pickCity} /></div>
       <label style={label}>Area *
         {geo.areas.length ? (
           <select style={input} required value={p.ship_area} onChange={(e) => set({ ship_area: e.target.value, ship_subarea: "" })}>
@@ -208,9 +256,8 @@ export function Cart({ cart, setCart, session, storeId, onPlaced, onSignedIn }) 
           {row("Maal", rs(t ? t.subtotal : goods))}
           {t ? <>
             {row(`Delivery (${t.parcels} parcel)`, rs(t.shipping_fee))}
-            {row(`Sales tax ${tax.sales_tax_pct}%`, rs(t.sales_tax))}
-            {row(`Income tax ${tax.income_tax_pct}%`, rs(t.income_tax))}
-            {row(`VAT ${tax.vat_pct}% (delivery par)`, rs(t.vat))}
+            <span style={{ ...muted, fontSize: 11.5, marginTop: -4 }}>NeX delivery: rate, fuel aur VAT sab isi mein</span>
+            {Number(tax.ecommerce_tax_pct) > 0 && row(`E-commerce tax ${tax.ecommerce_tax_pct}% (maal par)`, rs(t.ecommerce_tax))}
             <div style={{ borderTop: "1px solid var(--ne-border)", paddingTop: 6 }}>{row("Total", rs(t.total), true)}</div>
           </> : <span style={{ ...muted, fontSize: 12 }}>{shown?.error ? <span style={{ color: "var(--ne-danger)" }}>{shown.error}</span> : "Address ki sab cheezein bharein, phir delivery fee, tax aur total nazar aayega."}</span>}
         </div>
@@ -248,7 +295,6 @@ export function Cart({ cart, setCart, session, storeId, onPlaced, onSignedIn }) 
               </div>
             )}
             <div><button type="button" style={btn(false)} onClick={addParcel}><Icon name="plus" size={12} /> Aur address (alag parcel)</button></div>
-            <datalist id="ne-cities">{cities.map((c) => <option key={`${c.city}|${c.province}`} value={`${c.city}, ${c.province}`} />)}</datalist>
             <div style={{ display: "flex", gap: 6 }}>{[["bank_transfer", "Bank transfer"], ["cod", "Cash on delivery"]].map(([k, l]) => <button key={k} type="button" style={{ ...btn(pay === k), borderRadius: 999 }} onClick={() => setPay(k)}>{l}</button>)}</div>
             <label style={label}>Note (agar ho)<input style={input} value={note} onChange={(e) => setNote(e.target.value)} /></label>
             {error && <div role="alert" style={{ color: "var(--ne-danger)", fontSize: 13 }}>{error}</div>}
@@ -291,10 +337,11 @@ export function MyOrders({ placed }) {
               {o.parcels.length > 1 && <b>Parcel {i + 1}: </b>}{pc.ship_name} · {pc.ship_phone} · {[pc.ship_address, pc.ship_subarea, pc.ship_area, pc.ship_city].filter(Boolean).join(", ")}
               {o.parcels.length > 1 && <span style={muted}> · {pc.items.map((it) => `${it.title} × ${it.qty}`).join(", ")}</span>}
               <span style={muted}> · Delivery {rs(pc.delivery_fee)}</span>
+              {pc.tracking_no && <span> · NeX tracking <b>{pc.tracking_no}</b>{pc.courier_status ? ` (${pc.courier_status})` : ""}</span>}
             </div>
           ))}
-          {Number(o.shipping_fee) > 0 && <div style={{ ...muted, fontSize: 12 }}>Maal {rs(o.subtotal)} · Delivery {rs(o.shipping_fee)} · Sales tax {rs(o.sales_tax)} · Income tax {rs(o.income_tax)} · VAT {rs(o.vat)}</div>}
-          <div style={{ fontSize: 13 }}>Total <b>{rs(o.total)}</b>{o.tracking_no ? <> · {o.courier} tracking <b>{o.tracking_no}</b></> : null}</div>
+          {Number(o.shipping_fee) > 0 && <div style={{ ...muted, fontSize: 12 }}>Maal {rs(o.subtotal)} · Delivery {rs(o.shipping_fee)}{orderTax(o) > 0 ? ` · Tax ${rs(orderTax(o))}` : ""}</div>}
+          <div style={{ fontSize: 13 }}>Total <b>{rs(o.total)}</b></div>
           {o.payment_method === "bank_transfer" && o.payment_status === "unpaid" && o.status !== "cancelled" && (
             <label style={{ ...label, maxWidth: 320 }}>Payment ki screenshot lagayein<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => proof(o, e.target.files?.[0])} /></label>
           )}
