@@ -94,6 +94,9 @@ const filled = (p) => ADDRESS_KEYS.filter((k) => k !== "ship_province").every((k
  * City: type and pick from our own short list (8 at a time, best matches first). The browser's own list (a datalist,
  * every city at once, with its saved-address autofill on top) is never shown.
  */
+const BIG_CITIES = ["Karachi", "Lahore", "Islamabad", "Rawalpindi", "Faisalabad", "Multan", "Peshawar", "Quetta", "Gujranwala", "Sialkot", "Hyderabad", "Bahawalpur", "Sargodha", "Sukkur", "Abbottabad", "Mardan", "Sahiwal", "Okara", "Gujrat", "Sheikhupura"];
+const bigRank = (c) => { const i = BIG_CITIES.indexOf(c.city); return i < 0 ? 99 : i; };
+
 function CityPicker({ text, setText, cities, onPick }) {
   const [open, setOpen] = useState(false);
   const [hi, setHi] = useState(0);
@@ -107,6 +110,7 @@ function CityPicker({ text, setText, cities, onPick }) {
       if (n.startsWith(q)) starts.push(c);
       else if (has.length < 8 && `${n}, ${c.province.toLowerCase()}`.includes(q)) has.push(c);
     }
+    starts.sort((a, b) => bigRank(a) - bigRank(b) || a.city.length - b.city.length); // big cities first, then the shortest names
     return [...starts, ...has].slice(0, 8);
   }, [q, cities]);
   const choose = (c) => { setOpen(false); onPick(c); };
@@ -123,11 +127,11 @@ function CityPicker({ text, setText, cities, onPick }) {
         placeholder="City likhein, phir list se chunein" value={text}
         onChange={(e) => { setText(e.target.value); setOpen(true); setHi(0); }} onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)} onKeyDown={key} />
       {open && q && (
-        <div role="listbox" style={{ position: "absolute", top: "calc(100% + 4px)", left: 0, right: 0, zIndex: 40, background: "var(--ne-surface)", border: "1px solid var(--ne-border)", borderRadius: 12, boxShadow: "0 12px 30px rgba(0,0,0,.14)", padding: 4, maxHeight: 280, overflowY: "auto" }}>
+        <div role="listbox" style={{ position: "absolute", top: "calc(100% + 4px)", left: 0, minWidth: "100%", width: 280, maxWidth: "calc(100vw - 32px)", zIndex: 40, background: "var(--ne-surface)", border: "1px solid var(--ne-border)", borderRadius: 12, boxShadow: "0 12px 30px rgba(0,0,0,.14)", padding: 4, maxHeight: 280, overflowY: "auto" }}>
           {list.length ? list.map((c, i) => (
             <div key={`${c.city}|${c.province}`} role="option" aria-selected={i === hi} onMouseDown={(e) => { e.preventDefault(); choose(c); }} onMouseEnter={() => setHi(i)}
               style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "9px 10px", borderRadius: 8, cursor: "pointer", background: i === hi ? "var(--ne-bg)" : "transparent", fontSize: 13.5 }}>
-              <b style={{ fontWeight: 600 }}>{c.city}</b><span style={{ color: "var(--ne-muted)", fontSize: 12 }}>{c.province}</span>
+              <b style={{ fontWeight: 600 }}>{c.city}</b><span style={{ color: "var(--ne-muted)", fontSize: 12, textAlign: "right" }}>{c.province}</span>
             </div>
           )) : <div style={{ padding: "9px 10px", fontSize: 13, color: "var(--ne-muted)" }}>Yeh city list mein nahi. Spelling dekhein.</div>}
         </div>
