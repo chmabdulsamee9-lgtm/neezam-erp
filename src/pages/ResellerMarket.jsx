@@ -34,7 +34,7 @@ function Header({ route, count, session, embedded, onSignOut }) {
     <header className="mk-head">
       <div className="mk-head-in">
         <button className="mk-logo" onClick={() => go({ m: "home" })} aria-label="Wholesale market home">
-          {!embedded && <Monogram size={26} />}<b>{embedded ? "Wholesale Market" : "eNeezam"}</b>{!embedded && <span>Wholesale</span>}
+          {!embedded && <span className="mk-logo-mark"><Monogram size={22} /></span>}<b>{embedded ? "Wholesale Market" : "eNeezam"}</b>{!embedded && <span>Wholesale</span>}
         </button>
         <SearchBox key={route.m === "search" ? `s:${route.q}` : "other"} route={route} />
         <div className="mk-actions">

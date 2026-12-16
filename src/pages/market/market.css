@@ -22,6 +22,7 @@
 .mk-head-in { display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: "logo . actions" "search search search"; align-items: center; gap: 8px 12px; padding: 10px 12px; max-width: var(--mk-max); margin: 0 auto; }
 .mk-logo { grid-area: logo; display: flex; align-items: center; gap: 8px; cursor: pointer; background: none; border: 0; padding: 0; color: #fff; }
 .mk-logo b { font-size: 18px; letter-spacing: -.3px; }
+.mk-logo-mark { display: grid; place-items: center; background: #fff; border-radius: 9px; padding: 3px; }
 .mk-logo span { font-size: 11px; font-weight: 700; background: rgba(255, 255, 255, .2); padding: 2px 8px; border-radius: 999px; }
 .mk-search { grid-area: search; display: flex; background: #fff; border-radius: 10px; overflow: hidden; height: 40px; }
 .mk-search input { flex: 1; min-width: 0; border: 0; outline: 0; padding: 0 12px; font-size: 14px; color: #222; background: #fff; }
@@ -51,7 +52,7 @@
 .mk-section-h { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 12px; }
 .mk-section-h h2 { margin: 0; font-size: 17px; }
 .mk-link { border: 0; background: none; color: var(--mk-price); font-weight: 700; cursor: pointer; font-size: 13px; padding: 0; }
-.mk-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--ne-border); background: var(--ne-surface); border-radius: 10px; padding: 9px 14px; font-weight: 700; cursor: pointer; font-size: 13px; }
+.mk-btn { white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--ne-border); background: var(--ne-surface); border-radius: 10px; padding: 9px 14px; font-weight: 700; cursor: pointer; font-size: 13px; }
 .mk-btn-buy { border: 0; background: var(--ne-grad); color: #fff !important; }
 .mk-btn-cart { border: 0; background: var(--mk-cart); color: #fff !important; }
 .mk-btn[disabled] { opacity: .5; cursor: not-allowed; }
@@ -90,7 +91,7 @@
 @media (min-width: 1100px) { .mk-cats { grid-template-columns: repeat(13, 1fr); } }
 
 /* ---------- store cards row ---------- */
-.mk-stores { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(220px, 1fr); gap: 10px; overflow-x: auto; scrollbar-width: thin; padding-bottom: 4px; }
+.mk-stores { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(220px, 260px); gap: 10px; overflow-x: auto; scrollbar-width: thin; padding-bottom: 4px; }
 .mk-store-card { border: 1px solid var(--ne-border); border-radius: var(--mk-radius); background: var(--ne-surface); overflow: hidden; cursor: pointer; display: grid; text-align: left; padding: 0; }
 .mk-store-card .mk-sc-top { height: 64px; background: var(--ne-grad); background-size: cover; background-position: center; }
 .mk-store-card .mk-sc-body { padding: 0 12px 12px; display: grid; gap: 4px; }
@@ -181,7 +182,8 @@
 .mk-buybar .mk-bb-cart { background: var(--mk-cart); color: #fff; }
 .mk-pdp-page { padding-bottom: 70px; }
 @media (min-width: 900px) {
-  .mk-pdp { grid-template-columns: minmax(0, 400px) minmax(0, 1fr) 290px; align-items: start; }
+  .mk-pdp { grid-template-columns: minmax(0, 380px) minmax(0, 1fr); align-items: start; }
+  .mk-aside { grid-column: 1 / -1; grid-template-columns: 1fr 1fr; }
   .mk-pdp-page { padding-bottom: 40px; }
   .mk-buybar { display: none; }
   .mk-buybar-desk { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -190,6 +192,11 @@
   .mk-thumbs img { width: 58px; height: 58px; object-fit: cover; border-radius: 8px; cursor: pointer; border: 1px solid var(--ne-border); }
   .mk-thumbs img.on { border: 2px solid var(--mk-price); }
   .mk-info h1 { font-size: 21px; }
+}
+
+@media (min-width: 1150px) {
+  .mk-pdp { grid-template-columns: minmax(0, 420px) minmax(0, 1fr) 290px; }
+  .mk-aside { grid-column: auto; grid-template-columns: 1fr; }
 }
 
 /* ---------- store page ---------- */
