@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "../supabase";
 import Icon from "../components/Icon";
 import { Monogram, Wordmark } from "../components/Logo";
-import { mkApi, rs, ORDER_STEPS, PAY_STATUS } from "../lib/marketApi";
+import { mkApi, rs, ORDER_STEPS, PAY_STATUS, STEP_COLOR } from "../lib/marketApi";
 
 const card = { background: "var(--ne-surface)", border: "1px solid var(--ne-border)", borderRadius: 16, padding: 18 };
 const input = { width: "100%", padding: "10px 12px", borderRadius: 9, border: "1px solid var(--ne-border)", background: "var(--ne-bg)", color: "var(--ne-text)", fontSize: 14, boxSizing: "border-box" };
@@ -14,7 +14,6 @@ const th = { textAlign: "left", fontSize: 12, color: "var(--ne-muted)", fontWeig
 const td = { fontSize: 13, padding: "9px 10px", borderBottom: "1px solid var(--ne-border)", verticalAlign: "top" };
 const label = { fontSize: 13, display: "grid", gap: 4 };
 const day = (iso) => (iso ? new Date(iso).toLocaleDateString("en-PK", { day: "2-digit", month: "short", year: "numeric" }) : "-");
-const STEP_COLOR = { placed: "var(--ne-warning)", confirmed: "var(--ne-accent)", dispatched: "var(--ne-accent)", delivered: "var(--ne-success)", cancelled: "var(--ne-danger)" };
 
 function Shell({ children, onSignOut, name }) {
   return (
@@ -249,58 +248,157 @@ function Products({ me }) {
   );
 }
 
+const ORDER_TABS = [["all", "Sab"], ["placed", "Naye"], ["confirmed", "Confirmed"], ["booked", "Booked"], ["dispatched", "Raste mein"], ["delivered", "Delivered"], ["returned", "Return"], ["cancelled", "Cancel"]];
+const CANCEL_REASONS = ["Stock khatam", "Rate badal gaya", "Address / number ghalat", "Bhejna mumkin nahi"];
+const when = (iso) => (iso ? new Date(iso).toLocaleString("en-PK", { day: "2-digit", month: "short", hour: "numeric", minute: "2-digit" }) : "");
+const chip = (color, text) => <span style={{ fontSize: 11.5, fontWeight: 700, color, border: `1px solid ${color}`, borderRadius: 999, padding: "2px 8px", whiteSpace: "nowrap" }}>{text}</span>;
+
+/** one order like the portal's order card: picture, number, step, customer, items, money and the next action */
+function OrderCard({ o, busy, onConfirm, onCancel, onAwb }) {
+  const [open, setOpen] = useState(false);
+  const [cancel, setCancel] = useState(null); // null = closed, else the reason being written
+  const parcels = o.parcels?.length ? o.parcels : [{ ship_name: o.ship_name, ship_phone: o.ship_phone, ship_address: o.ship_address, ship_city: o.ship_city, items: null }];
+  const first = parcels[0];
+  const img = o.items.find((it) => it.image)?.image;
+  const pieces = o.items.reduce((a, it) => a + (Number(it.qty) || 0), 0);
+  const unpaid = o.payment_method === "bank_transfer" && o.payment_status !== "paid";
+  const booked = parcels.some((pc) => pc.package_code);
+  return (
+    <div style={{ ...card, padding: 14, display: "grid", gap: 10 }}>
+      <div style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
+        <div style={{ position: "relative", flex: "0 0 auto" }}>
+          {img ? <img src={img} alt="" width={68} height={68} style={{ objectFit: "cover", borderRadius: 12, display: "block", border: "1px solid var(--ne-border)" }} /> : <div style={{ width: 68, height: 68, borderRadius: 12, background: "var(--ne-bg)", display: "grid", placeItems: "center" }}><Icon name="store" size={22} /></div>}
+          {o.items.length > 1 && <span style={{ position: "absolute", right: -6, bottom: -6, background: "var(--ne-text)", color: "var(--ne-surface)", fontSize: 11, fontWeight: 800, borderRadius: 999, padding: "1px 6px" }}>+{o.items.length - 1}</span>}
+        </div>
+        <div style={{ flex: 1, minWidth: 0, display: "grid", gap: 4 }}>
+          <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+            <b style={{ fontSize: 16 }}>#{o.order_no}</b>
+            {chip(STEP_COLOR[o.status] || "var(--ne-muted)", ORDER_STEPS[o.status] || o.status)}
+            {chip(o.payment_status === "paid" ? "var(--ne-success)" : "var(--ne-muted)", o.payment_method === "cod" ? "COD" : PAY_STATUS[o.payment_status])}
+            <span style={{ ...muted, fontSize: 12 }}>{when(o.created_at)}</span>
+          </div>
+          <div style={{ fontSize: 13.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{o.items.map((it) => `${it.title} × ${it.qty}`).join(" · ")}</div>
+          <div style={{ ...muted, fontSize: 12.5 }}><b style={{ color: "var(--ne-text)" }}>{first.ship_name}</b> · {first.ship_city}{parcels.length > 1 ? ` · ${parcels.length} parcels` : ""} · {pieces} pieces</div>
+        </div>
+        <div style={{ textAlign: "right", flex: "0 0 auto" }}>
+          <div style={{ fontSize: 11.5, color: "var(--ne-muted)" }}>Aap ko milega</div>
+          <div style={{ fontSize: 17, fontWeight: 800 }}>{rs(o.supplier_amount)}</div>
+          <div style={{ fontSize: 11.5, color: "var(--ne-muted)" }}>Maal {rs(o.subtotal)}</div>
+        </div>
+      </div>
+      {parcels.some((pc) => pc.tracking_no) && (
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+          {parcels.filter((pc) => pc.tracking_no).map((pc, i) => <span key={i} style={{ fontSize: 12, background: "var(--ne-bg)", borderRadius: 8, padding: "4px 8px" }}>NeX <b>{pc.tracking_no}</b>{pc.courier_status ? ` · ${pc.courier_status}` : ""}</span>)}
+        </div>
+      )}
+      {o.status === "cancelled" && o.cancel_reason && <div style={{ ...muted, fontSize: 12.5 }}>Cancel ki wajah: {o.cancel_reason}</div>}
+      {open && (
+        <div style={{ display: "grid", gap: 8 }}>
+          <div style={{ display: "grid", gap: 4 }}>{o.items.map((it, i) => <div key={i} style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13 }}>{it.image && <img src={it.image} alt="" width={36} height={36} style={{ objectFit: "cover", borderRadius: 6 }} />}<span>{it.title} × {it.qty} {it.unit} @ {rs(it.unit_price)}</span><b style={{ marginLeft: "auto" }}>{rs(it.line_total)}</b></div>)}</div>
+          <div style={{ display: "flex", gap: 16, flexWrap: "wrap", fontSize: 13 }}><span>Maal {rs(o.subtotal)}</span><span>eNeezam commission {o.commission_pct}%: −{rs(o.commission)}</span><b>Aap ko milega {rs(o.supplier_amount)}</b></div>
+          {parcels.map((pc, i) => (
+            <div key={i} style={{ fontSize: 13, background: "var(--ne-bg)", borderRadius: 10, padding: 10, display: "grid", gap: 3 }}>
+              <span>{parcels.length > 1 ? <b>Parcel {i + 1}: </b> : "Bhejna hai: "}<b>{pc.ship_name}</b> · {pc.ship_phone}</span>
+              <span>{[pc.ship_address, pc.ship_subarea, pc.ship_area, pc.ship_city, pc.ship_province].filter(Boolean).join(", ")}</span>
+              {pc.items && <span style={muted}>{pc.items.map((it) => `${it.title} × ${it.qty} ${it.unit || ""}`).join(" · ")}{pc.weight_kg ? ` · ${pc.weight_kg} kg` : ""}</span>}
+            </div>
+          ))}
+          {o.note ? <div style={{ ...muted, fontSize: 13 }}>Reseller ka note: {o.note}</div> : null}
+        </div>
+      )}
+      {cancel !== null && (
+        <div style={{ display: "grid", gap: 6, background: "var(--ne-bg)", borderRadius: 10, padding: 10 }}>
+          <b style={{ fontSize: 13 }}>Order #{o.order_no} cancel karne ki wajah</b>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{CANCEL_REASONS.map((r) => <button key={r} type="button" style={{ ...btn(cancel === r), borderRadius: 999, padding: "5px 10px", fontSize: 12 }} onClick={() => setCancel(r)}>{r}</button>)}</div>
+          <input style={input} placeholder="Ya apni wajah likhein" value={cancel} onChange={(e) => setCancel(e.target.value)} />
+          <div style={{ display: "flex", gap: 6 }}>
+            <button style={btn(false, true)} disabled={busy || cancel.trim().length < 3} onClick={() => onCancel(o, cancel.trim())}>Cancel kar dein</button>
+            <button style={btn(false)} onClick={() => setCancel(null)}>Wapas</button>
+          </div>
+        </div>
+      )}
+      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+        {o.status === "placed" && <button style={btn(true)} disabled={busy} onClick={() => onConfirm(o)}><Icon name="check" size={13} /> Confirm</button>}
+        {(o.status === "confirmed" || (o.status === "booked" && parcels.some((pc) => !pc.package_code))) && (
+          <button style={btn(true)} disabled={busy || unpaid} onClick={() => onAwb(o, true)} title={unpaid ? "Payment eNeezam ko milne ke baad" : ""}><Icon name="truck" size={13} /> {busy ? "Book ho raha hai..." : "Print AWB"}</button>
+        )}
+        {booked && !(o.status === "booked" && parcels.some((pc) => !pc.package_code)) && <button style={btn(false)} disabled={busy} onClick={() => onAwb(o, false)}><Icon name="printer" size={13} /> AWB print</button>}
+        {["placed", "confirmed"].includes(o.status) && cancel === null && <button style={btn(false, true)} disabled={busy} onClick={() => setCancel("")}>Cancel</button>}
+        <button style={{ ...btn(false), marginLeft: "auto" }} onClick={() => setOpen(!open)}>{open ? "Kam dikhayein" : "Details"}</button>
+      </div>
+      {o.status === "confirmed" && unpaid && <div style={{ ...muted, fontSize: 12.5 }}>Reseller ki payment eNeezam ko milte hi "Print AWB" khul jayega.</div>}
+      {o.status === "confirmed" && !unpaid && <div style={{ ...muted, fontSize: 12.5 }}>"Print AWB" dabate hi parcel NeX par book hoga (pickup aap ke address se) aur AWB khul jayega.</div>}
+    </div>
+  );
+}
+
 function Orders() {
   const [list, setList] = useState(null);
   const [msg, setMsg] = useState("");
-  const [ship, setShip] = useState({ id: "", courier: "", tracking_no: "" });
+  const [tab, setTab] = useState("all");
+  const [q, setQ] = useState("");
+  const [busy, setBusy] = useState("");
+  const [awbs, setAwbs] = useState(null);
   const load = useCallback(async () => { const r = await mkApi("supplier/orders"); if (r.error) setMsg(r.error); else setList(r.orders); }, []);
   useEffect(() => { load(); }, [load]);
   const move = async (o, status, extra = {}) => {
-    if (status === "cancelled" && !window.confirm(`Order #${o.order_no} cancel karein?`)) return;
+    setBusy(o.id);
     const r = await mkApi("supplier/order-status", { order_id: o.id, status, ...extra });
+    setBusy("");
     setMsg(r.error || `Order #${o.order_no}: ${ORDER_STEPS[status]}`);
-    if (!r.error) { setShip({ id: "", courier: "", tracking_no: "" }); load(); }
+    if (!r.error) { setTab(status); load(); }
+  };
+  const awb = async (o, book) => {
+    const w = window.open("", "_blank"); // opened on the click, so the browser lets it open
+    setBusy(o.id); setAwbs(null);
+    const r = await mkApi(book ? "supplier/book" : "supplier/awb", { order_id: o.id });
+    setBusy("");
+    if (r.error) { w?.close(); setMsg(r.error); if (r.booked) load(); return; }
+    const ok = r.awbs.filter((a) => a.url);
+    if (ok.length && w) w.location.href = ok[0].url; else w?.close();
+    setAwbs({ order_no: o.order_no, list: r.awbs });
+    setMsg(book ? `Order #${o.order_no} NeX par book ho gaya.` : "");
+    if (book) { setTab("booked"); load(); }
   };
   if (!list) return <div style={card}>{msg || "Load ho raha hai..."}</div>;
-  if (!list.length) return <div style={card}><p style={muted}>Abhi koi order nahi aaya.</p></div>;
+  const count = (k) => (k === "all" ? list.length : list.filter((o) => o.status === k).length);
+  const term = q.trim().toLowerCase();
+  const shown = list.filter((o) => (tab === "all" || o.status === tab) && (!term || String(o.order_no).includes(term) || [o.ship_name, o.ship_city, ...(o.parcels || []).flatMap((pc) => [pc.ship_name, pc.ship_city, pc.tracking_no]), ...o.items.map((it) => it.title)].filter(Boolean).join(" ").toLowerCase().includes(term)));
   return (
     <div style={{ display: "grid", gap: 10 }}>
+      <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 2 }}>
+        {ORDER_TABS.map(([k, l]) => <button key={k} style={{ ...btn(tab === k), borderRadius: 999, padding: "7px 12px" }} onClick={() => setTab(k)}>{l} <span style={{ opacity: 0.75 }}>{count(k)}</span></button>)}
+      </div>
+      <input style={{ ...input, maxWidth: 360 }} placeholder="Order number, naam, city, product ya tracking dhoondein" value={q} onChange={(e) => setQ(e.target.value)} />
       {msg && <div role="status" style={{ fontSize: 13 }}>{msg}</div>}
-      {list.map((o) => (
-        <div key={o.id} style={{ ...card, padding: 14, display: "grid", gap: 8 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
-            <b>Order #{o.order_no} <span style={{ ...muted, fontWeight: 400 }}>· {day(o.created_at)}</span></b>
-            <span style={{ fontWeight: 700, color: STEP_COLOR[o.status] }}>{ORDER_STEPS[o.status]} · <span style={{ color: o.payment_status === "paid" ? "var(--ne-success)" : "var(--ne-muted)" }}>{o.payment_method === "cod" ? "COD" : PAY_STATUS[o.payment_status]}</span></span>
-          </div>
-          <div style={{ display: "grid", gap: 4 }}>{o.items.map((it, i) => <div key={i} style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13 }}>{it.image && <img src={it.image} alt="" width={36} height={36} style={{ objectFit: "cover", borderRadius: 6 }} />}<span>{it.title} × {it.qty} {it.unit} @ {rs(it.unit_price)}</span><b style={{ marginLeft: "auto" }}>{rs(it.line_total)}</b></div>)}</div>
-          <div style={{ display: "flex", gap: 16, flexWrap: "wrap", fontSize: 13 }}>
-            <span>Maal {rs(o.subtotal)}</span><span>eNeezam commission {o.commission_pct}%: −{rs(o.commission)}</span><b>Aap ko milega {rs(o.supplier_amount)}</b>
-          </div>
-          {(o.parcels?.length ? o.parcels : [{ ship_name: o.ship_name, ship_phone: o.ship_phone, ship_address: o.ship_address, ship_city: o.ship_city, items: null }]).map((pc, i, all) => (
-            <div key={i} style={{ fontSize: 13, background: "var(--ne-bg)", borderRadius: 10, padding: 10, display: "grid", gap: 3 }}>
-              <span>{all.length > 1 ? <b>Parcel {i + 1}: </b> : "Bhejna hai: "}<b>{pc.ship_name}</b> · {pc.ship_phone}</span>
-              <span>{[pc.ship_address, pc.ship_subarea, pc.ship_area, pc.ship_city, pc.ship_province].filter(Boolean).join(", ")}</span>
-              {pc.items && <span style={muted}>{pc.items.map((it) => `${it.title} × ${it.qty} ${it.unit || ""}`).join(" · ")}</span>}
-            </div>
-          ))}
-          {o.note ? <div style={{ ...muted, fontSize: 13 }}>Note: {o.note}</div> : null}
-          {o.tracking_no && <div style={{ fontSize: 13 }}>{o.courier} · Tracking <b>{o.tracking_no}</b></div>}
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-            {o.status === "placed" && <button style={btn(true)} onClick={() => move(o, "confirmed")}>Confirm</button>}
-            {o.status === "confirmed" && ship.id !== o.id && <button style={btn(true)} onClick={() => setShip({ id: o.id, courier: "", tracking_no: "" })}>Dispatch</button>}
-            {o.status === "dispatched" && <button style={btn(true)} onClick={() => move(o, "delivered")}>Deliver ho gaya</button>}
-            {["placed", "confirmed"].includes(o.status) && <button style={btn(false, true)} onClick={() => move(o, "cancelled")}>Cancel</button>}
-          </div>
-          {ship.id === o.id && (
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "end" }}>
-              <label style={label}>Courier<input style={{ ...input, width: 160 }} value={ship.courier} onChange={(e) => setShip({ ...ship, courier: e.target.value })} placeholder="TCS, Leopards, DEX..." /></label>
-              <label style={label}>Tracking number<input style={{ ...input, width: 200 }} value={ship.tracking_no} onChange={(e) => setShip({ ...ship, tracking_no: e.target.value })} /></label>
-              <button style={btn(true)} disabled={!ship.tracking_no.trim()} onClick={() => move(o, "dispatched", { courier: ship.courier, tracking_no: ship.tracking_no })}>Dispatch karein</button>
-              <button style={btn(false)} onClick={() => setShip({ id: "", courier: "", tracking_no: "" })}>Rehne dein</button>
-            </div>
-          )}
+      {awbs && awbs.list.length > 0 && (
+        <div style={{ ...card, padding: 12, display: "grid", gap: 4, fontSize: 13 }}>
+          <b>Order #{awbs.order_no} ke AWB</b>
+          {awbs.list.map((a) => <span key={a.parcel}>{awbs.list.length > 1 ? `Parcel ${a.parcel}: ` : ""}{a.url ? <a href={a.url} target="_blank" rel="noreferrer">AWB kholein{a.tracking_no ? ` (${a.tracking_no})` : ""}</a> : <span style={{ color: "var(--ne-danger)" }}>{a.error}</span>}</span>)}
         </div>
+      )}
+      {!list.length ? <div style={card}><p style={muted}>Abhi koi order nahi aaya.</p></div> : !shown.length ? <div style={card}><p style={muted}>Is tab mein koi order nahi.</p></div> : shown.map((o) => (
+        <OrderCard key={o.id} o={o} busy={busy === o.id} onConfirm={(x) => move(x, "confirmed")} onCancel={(x, reason) => move(x, "cancelled", { reason })} onAwb={awb} />
       ))}
+    </div>
+  );
+}
+
+/** what the supplier gave at signup / KYC (pickup for NeX comes from here) */
+function MyDetails({ me }) {
+  const s = me.supplier;
+  const rows = [
+    ["Business ka naam", s.business_name], ["Store ka naam (resellers ko)", s.store_name || `Supplier ${String(s.id).slice(0, 6).toUpperCase()}`], ["Malik ka naam", s.owner_name],
+    ["Email", s.email], ["Mobile", s.phone], ["City", s.city], ["Pickup address", s.address], ["CNIC", s.cnic], ["NTN", s.ntn],
+    ["Categories", (s.categories || []).join(", ")], ["Bank", s.bank_name], ["Account title", s.account_title], ["Account number", s.account_number], ["IBAN", s.iban],
+    ["Supplier ID", String(s.id).slice(0, 6).toUpperCase()], ["eNeezam commission", `${me.commission_pct}%`], ["Approve hua", s.reviewed_at ? day(s.reviewed_at) : "-"],
+  ];
+  return (
+    <div style={{ ...card, display: "grid", gap: 12 }}>
+      <div><h2 style={{ margin: "0 0 4px", fontSize: 18 }}>Meri details</h2><p style={muted}>Jo maloomat aap ne signup aur KYC par di thi. NeX parcel isi naam, mobile aur pickup address se uthata hai. Kuch badalna ho to eNeezam se rabta karein.</p></div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(240px,1fr))", gap: 10 }}>
+        {rows.map(([l, v]) => <div key={l} style={{ background: "var(--ne-bg)", borderRadius: 10, padding: "9px 11px" }}><div style={{ fontSize: 11.5, color: "var(--ne-muted)" }}>{l}</div><div style={{ fontSize: 14, fontWeight: 600, wordBreak: "break-word" }}>{v || "-"}</div></div>)}
+      </div>
     </div>
   );
 }
@@ -388,7 +486,7 @@ function StoreSettings({ me, onSaved }) {
 export default function SupplierPortal() {
   const [session, setSession] = useState(undefined);
   const [me, setMe] = useState(null);
-  const [tab, setTab] = useState("products");
+  const [tab, setTab] = useState("orders");
   const [pending, setPending] = useState(false); // sign-in / signup in progress on the Welcome form
   const [notice, setNotice] = useState("");
   useEffect(() => {
@@ -418,13 +516,14 @@ export default function SupplierPortal() {
       {s.status === "approved" && (
         <>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-            {[["products", "Products", "store"], ["store", "Mera store", "shop"], ["orders", "Orders", "truck"], ["payments", "Payments", "card"]].map(([k, l, ic]) => <button key={k} style={{ ...btn(tab === k), borderRadius: 999 }} onClick={() => setTab(k)}><Icon name={ic} size={13} /> {l}</button>)}
+            {[["orders", "Orders", "truck"], ["products", "Products", "store"], ["store", "Mera store", "shop"], ["payments", "Payments", "card"], ["details", "Meri details", "clipboard"]].map(([k, l, ic]) => <button key={k} style={{ ...btn(tab === k), borderRadius: 999 }} onClick={() => setTab(k)}><Icon name={ic} size={13} /> {l}</button>)}
             <span style={{ ...muted, alignSelf: "center", marginLeft: "auto", fontSize: 12 }}>eNeezam commission: {me.commission_pct}%</span>
           </div>
           {tab === "products" && <Products me={me} />}
           {tab === "store" && <StoreSettings key={`${me.supplier.store_name}|${me.supplier.store_logo}|${me.supplier.store_banner}`} me={me} onSaved={load} />}
           {tab === "orders" && <Orders />}
           {tab === "payments" && <Payments />}
+          {tab === "details" && <MyDetails me={me} />}
         </>
       )}
     </Shell>
