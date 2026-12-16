@@ -326,6 +326,65 @@ function Payments() {
   );
 }
 
+/** the store's public face on resellers.eneezam.com: name, tagline, logo, banner (business name, phone and bank stay private) */
+function StoreSettings({ me, onSaved }) {
+  const s = me.supplier;
+  const [f, setF] = useState({ store_name: s.store_name || "", store_tagline: s.store_tagline || "" });
+  const [files, setFiles] = useState({ logo: null, banner: null });
+  const [remove, setRemove] = useState({ logo: false, banner: false });
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+  const preview = useMemo(() => ({
+    logo: files.logo ? URL.createObjectURL(files.logo) : remove.logo ? null : s.store_logo,
+    banner: files.banner ? URL.createObjectURL(files.banner) : remove.banner ? null : s.store_banner,
+  }), [files, remove, s.store_logo, s.store_banner]);
+  const save = async (e) => {
+    e.preventDefault();
+    setBusy(true); setMsg("");
+    const fd = new FormData();
+    fd.append("store_name", f.store_name); fd.append("store_tagline", f.store_tagline);
+    for (const k of ["logo", "banner"]) { if (files[k]) fd.append(k, files[k]); if (remove[k]) fd.append(`remove_${k}`, "1"); }
+    const r = await mkApi("supplier/store-save", fd);
+    setBusy(false);
+    if (r.error) { setMsg(r.error); return; }
+    setMsg("Store save ho gaya");
+    setFiles({ logo: null, banner: null }); setRemove({ logo: false, banner: false });
+    onSaved();
+  };
+  const ref = String(s.id).slice(0, 6).toUpperCase();
+  const link = `https://resellers.eneezam.com/?m=store&id=${s.id}`;
+  const pick = (k) => (e) => { const file = e.target.files?.[0] || null; setFiles((x) => ({ ...x, [k]: file })); setRemove((x) => ({ ...x, [k]: false })); };
+  return (
+    <form onSubmit={save} style={{ ...card, display: "grid", gap: 14 }}>
+      <div>
+        <h2 style={{ margin: "0 0 4px", fontSize: 19 }}>Mera store</h2>
+        <p style={muted}>Resellers aap ke products ke saath yahi naam aur logo dekhte hain, aur aap ka poora store khol sakte hain. Business ka naam, phone, email aur bank kabhi nahi dikhta. Naam na rakhein to "Supplier {ref}" dikhega.</p>
+      </div>
+      <div style={{ borderRadius: 14, overflow: "hidden", border: "1px solid var(--ne-border)" }}>
+        <div style={{ height: 110, background: preview.banner ? `center / cover url("${preview.banner}")` : "var(--ne-grad)" }} />
+        <div style={{ display: "flex", gap: 12, alignItems: "flex-end", padding: "0 14px 12px", marginTop: -30 }}>
+          <div style={{ width: 64, height: 64, borderRadius: 16, background: "var(--ne-surface)", border: "3px solid var(--ne-surface)", boxShadow: "0 2px 8px rgba(0,0,0,.15)", overflow: "hidden", display: "grid", placeItems: "center", fontWeight: 800, fontSize: 24, color: "#f4511e" }}>
+            {preview.logo ? <img src={preview.logo} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : (f.store_name || "S").charAt(0).toUpperCase()}
+          </div>
+          <div><b style={{ fontSize: 16 }}>{f.store_name || `Supplier ${ref}`}</b>{f.store_tagline && <div style={{ ...muted, fontSize: 12 }}>{f.store_tagline}</div>}</div>
+        </div>
+      </div>
+      <div style={{ display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fit,minmax(240px,1fr))" }}>
+        <label style={label}>Store ka naam<input style={input} maxLength={60} placeholder="Jaise: Lahore Perfume House" value={f.store_name} onChange={(e) => setF({ ...f, store_name: e.target.value })} /></label>
+        <label style={label}>Tagline (agar ho)<input style={input} maxLength={120} placeholder="Jaise: Original fragrances, wholesale rates" value={f.store_tagline} onChange={(e) => setF({ ...f, store_tagline: e.target.value })} /></label>
+        <label style={label}>Logo (square, JPG / PNG / WebP, 5 MB tak)<input type="file" accept="image/jpeg,image/png,image/webp" onChange={pick("logo")} />{(s.store_logo || files.logo) && <button type="button" style={{ ...btn(false, true), justifySelf: "start", padding: "4px 9px", fontSize: 12 }} onClick={() => { setFiles((x) => ({ ...x, logo: null })); setRemove((x) => ({ ...x, logo: true })); }}>Logo hatayein</button>}</label>
+        <label style={label}>Banner (chauri tasveer, jaise 1600 × 400)<input type="file" accept="image/jpeg,image/png,image/webp" onChange={pick("banner")} />{(s.store_banner || files.banner) && <button type="button" style={{ ...btn(false, true), justifySelf: "start", padding: "4px 9px", fontSize: 12 }} onClick={() => { setFiles((x) => ({ ...x, banner: null })); setRemove((x) => ({ ...x, banner: true })); }}>Banner hatayein</button>}</label>
+      </div>
+      <span style={{ ...muted, fontSize: 12 }}>Naam ya tagline mein phone number, email ya website nahi likh sakte: orders eNeezam ke zariye hi aate hain.</span>
+      {msg && <div role="status" style={{ fontSize: 13, color: msg.includes("ho gaya") ? "var(--ne-success)" : "var(--ne-danger)" }}>{msg}</div>}
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+        <button type="submit" style={btn(true)} disabled={busy}>{busy ? "Save ho raha hai..." : "Store save karein"}</button>
+        {s.status === "approved" && <a href={link} target="_blank" rel="noopener noreferrer" style={{ ...btn(false), textDecoration: "none" }}><Icon name="link" size={13} /> Apna store dekhein</a>}
+      </div>
+    </form>
+  );
+}
+
 export default function SupplierPortal() {
   const [session, setSession] = useState(undefined);
   const [me, setMe] = useState(null);
@@ -359,10 +418,11 @@ export default function SupplierPortal() {
       {s.status === "approved" && (
         <>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-            {[["products", "Products", "store"], ["orders", "Orders", "truck"], ["payments", "Payments", "card"]].map(([k, l, ic]) => <button key={k} style={{ ...btn(tab === k), borderRadius: 999 }} onClick={() => setTab(k)}><Icon name={ic} size={13} /> {l}</button>)}
+            {[["products", "Products", "store"], ["store", "Mera store", "shop"], ["orders", "Orders", "truck"], ["payments", "Payments", "card"]].map(([k, l, ic]) => <button key={k} style={{ ...btn(tab === k), borderRadius: 999 }} onClick={() => setTab(k)}><Icon name={ic} size={13} /> {l}</button>)}
             <span style={{ ...muted, alignSelf: "center", marginLeft: "auto", fontSize: 12 }}>eNeezam commission: {me.commission_pct}%</span>
           </div>
           {tab === "products" && <Products me={me} />}
+          {tab === "store" && <StoreSettings key={`${me.supplier.store_name}|${me.supplier.store_logo}|${me.supplier.store_banner}`} me={me} onSaved={load} />}
           {tab === "orders" && <Orders />}
           {tab === "payments" && <Payments />}
         </>
