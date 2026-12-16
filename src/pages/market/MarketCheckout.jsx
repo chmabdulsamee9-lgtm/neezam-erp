@@ -215,13 +215,15 @@ export function Cart({ cart, setCart, session, storeId, onPlaced, onSignedIn }) 
     items: cart.map((c) => ({ product_id: c.product_id, qty: c.qty })),
     parcels: parcels.map((p) => ({ ...Object.fromEntries(ADDRESS_KEYS.map((k) => [k, p[k]])), ...(many ? { items: Object.entries(p.qty).map(([product_id, qty]) => ({ product_id, qty })) } : {}) })),
   }), [cart, parcels, many]);
-  const ready = parcels.every(filled) && lines.every((l) => l.unit_price) && (!many || cart.every((c) => sentOf(c.product_id) === c.qty));
+  const priced = lines.every((l) => l.unit_price) && (!many || cart.every((c) => sentOf(c.product_id) === c.qty));
+  const ready = parcels.every(filled) && priced;
+  // the delivery fee shows from the start (lowest rate until a city is picked) and changes live with the address
   useEffect(() => {
-    if (!ready || !cart.length) return undefined;
+    if (!priced || !cart.length) return undefined;
     let on = true;
-    const t = setTimeout(async () => { const r = await mkApi("order/quote", payload()); if (on) setQuote(r); }, 400);
+    const t = setTimeout(async () => { const r = await mkApi("order/quote", { ...payload(), estimate: !ready }); if (on) setQuote({ ...r, for_ready: ready }); }, 350);
     return () => { on = false; clearTimeout(t); };
-  }, [ready, payload, cart.length]);
+  }, [ready, priced, payload, cart.length]);
   const place = async () => {
     setBusy(true); setError("");
     try { localStorage.setItem("ne_mk_ship2", JSON.stringify(Object.fromEntries(ADDRESS_KEYS.map((k) => [k, parcels[0][k]])))); } catch { /* ignore */ }
@@ -232,9 +234,21 @@ export function Cart({ cart, setCart, session, storeId, onPlaced, onSignedIn }) 
     onPlaced(r);
   };
   if (!cart.length) return <div style={card}><p style={muted}>Cart khaali hai. Products mein se kuch chunein.</p></div>;
-  const shown = ready ? quote : null; // an old quote never shows for a changed, unfinished form
+  const shown = quote && priced ? quote : null;
   const t = shown && !shown.error ? shown.totals : null;
+  const final = Boolean(t && ready && shown.for_ready); // placing an order needs the full address
   const tax = shown?.tax;
+  const noCity = !parcels.every((p) => String(p.ship_city || "").trim().length >= 2);
+  const missing = (() => {
+    const p = parcels.find((x) => !filled(x));
+    if (!p) return "";
+    if (String(p.ship_name || "").trim().length < 2) return "Naam likhein";
+    if (!/^0?3\d{9}$/.test(String(p.ship_phone).replace(/\D/g, "").replace(/^92/, "0"))) return "Mobile sahi likhein (03xxxxxxxxx)";
+    if (noCity) return "City chunein";
+    if (String(p.ship_area || "").trim().length < 2) return "Area chunein";
+    if (String(p.ship_subarea || "").trim().length < 2) return "Sub area chunein";
+    return "Poora address likhein (kam az kam 10 harf)";
+  })();
   const row = (l, v, strong) => <div style={{ display: "flex", justifyContent: "space-between", fontSize: strong ? 16 : 13.5 }}><span>{l}</span>{strong ? <b>{v}</b> : <span>{v}</span>}</div>;
   return (
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(320px,1fr))", gap: 14, alignItems: "start" }}>
@@ -259,11 +273,11 @@ export function Cart({ cart, setCart, session, storeId, onPlaced, onSignedIn }) 
           <b>Hisaab</b>
           {row("Maal", rs(t ? t.subtotal : goods))}
           {t ? <>
-            {row(`Delivery (${t.parcels} parcel)`, rs(t.shipping_fee))}
-            <span style={{ ...muted, fontSize: 11.5, marginTop: -4 }}>NeX delivery: rate, fuel aur VAT sab isi mein</span>
+            {row(`Delivery (${t.parcels} parcel)${noCity ? " · se shuru" : ""}`, rs(t.shipping_fee))}
+            <span style={{ ...muted, fontSize: 11.5, marginTop: -4 }}>{noCity ? "Sab se kam rate. City chunte hi us city ka rate lag jayega." : "NeX delivery: rate, fuel aur VAT sab isi mein"}</span>
             {Number(tax.ecommerce_tax_pct) > 0 && row(`E-commerce tax ${tax.ecommerce_tax_pct}% (maal par)`, rs(t.ecommerce_tax))}
-            <div style={{ borderTop: "1px solid var(--ne-border)", paddingTop: 6 }}>{row("Total", rs(t.total), true)}</div>
-          </> : <span style={{ ...muted, fontSize: 12 }}>{shown?.error ? <span style={{ color: "var(--ne-danger)" }}>{shown.error}</span> : "Address ki sab cheezein bharein, phir delivery fee, tax aur total nazar aayega."}</span>}
+            <div style={{ borderTop: "1px solid var(--ne-border)", paddingTop: 6 }}>{row(noCity ? "Total (andaaza)" : "Total", rs(t.total), true)}</div>
+          </> : <span style={{ ...muted, fontSize: 12 }}>{shown?.error ? <span style={{ color: "var(--ne-danger)" }}>{shown.error}</span> : priced ? "Delivery fee aa rahi hai..." : "Har product ki quantity kam az kam MOQ jitni rakhein."}</span>}
         </div>
       </div>
       <div style={{ ...card, display: "grid", gap: 12 }}>
@@ -302,7 +316,7 @@ export function Cart({ cart, setCart, session, storeId, onPlaced, onSignedIn }) 
             <div style={{ display: "flex", gap: 6 }}>{[["bank_transfer", "Bank transfer"], ["cod", "Cash on delivery"]].map(([k, l]) => <button key={k} type="button" style={{ ...btn(pay === k), borderRadius: 999 }} onClick={() => setPay(k)}>{l}</button>)}</div>
             <label style={label}>Note (agar ho)<input style={input} value={note} onChange={(e) => setNote(e.target.value)} /></label>
             {error && <div role="alert" style={{ color: "var(--ne-danger)", fontSize: 13 }}>{error}</div>}
-            <button style={btn(true)} disabled={busy || !t} onClick={place}>{busy ? "Order ho raha hai..." : t ? `Order karein · ${rs(t.total)}` : "Pehle sab fields bharein"}</button>
+            <button style={btn(true)} disabled={busy || !final} onClick={place}>{busy ? "Order ho raha hai..." : final ? `Order karein · ${rs(t.total)}` : missing || "Pehle sab fields bharein"}</button>
           </>
         )}
       </div>
