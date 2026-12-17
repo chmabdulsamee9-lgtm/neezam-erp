@@ -2775,10 +2775,11 @@ function App() {
 
         {navHover && navHover.kind === 'flyout' && (
           <div className="ne-navflyout"
-            style={{ ...tipX(navHover.rect), top: Math.max(8, Math.min(navHover.rect.top, window.innerHeight - (navHover.children.length * 32 + 48))) }}
+            style={{ ...tipX(navHover.rect), top: Math.max(8, Math.min(navHover.rect.top, window.innerHeight - ((navHover.children.length + (navHover.item.isGroup ? 0 : 1)) * 32 + 48))) }}
             onMouseEnter={keepNavHover} onMouseLeave={closeNavHoverSoon}>
             <div className="ne-navflyout-title">{navHover.item.label}</div>
-            {navHover.children.map(c => (
+            {/* a parent that is a page itself (Dashboard, Orders, P&L) is listed first, so it is clear it opens too */}
+            {[...(navHover.item.isGroup ? [] : [navHover.item]), ...navHover.children].map(c => (
               <div key={c.id}
                 className={`ne-navflyout-item${navMenu === c.id ? ' active' : ''}`}
                 onMouseEnter={() => prefetchPage(c.id)}

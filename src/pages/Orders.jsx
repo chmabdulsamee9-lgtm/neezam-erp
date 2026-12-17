@@ -1714,11 +1714,37 @@ export default function Orders({ ordersStore, setOrdersStore, cfUrl, fetcher, li
     setItemsSaving(false);
   };
 
+  // products for the item search: an eNeezam-native order (or a store with no Shopify products, e.g. after moving off
+  // Shopify) uses the store's own catalog (store_products, via the worker), shaped like products_cache rows
+  const itemsModalNative = Boolean(itemsModal && isNativeOrderId(itemsModal.id));
   useEffect(() => {
-    if (!itemsModal || !currentStore?.id) return;
-    supabase.from("products_cache").select("*").eq("store_id", currentStore.id)
-      .then(({ data, error }) => { if (!error) setProductsForSearch(data || []); });
-  }, [itemsModal, currentStore?.id]);
+    const sid = ordersStore?.id || currentStore?.id;
+    if (!itemsModal || !sid) return undefined;
+    let on = true;
+    const loadNative = async () => {
+      const { data: { session } } = await supabase.auth.getSession();
+      const all = [];
+      for (let page = 1; page <= 30; page++) {
+        const qs = new URLSearchParams({ store_id: sid, status: "active", page: String(page), limit: "100" });
+        const res = await fetch(`${cfUrl}/list-store-products?${qs}`, { headers: { Authorization: `Bearer ${session?.access_token}` } });
+        const d = await res.json().catch(() => ({}));
+        const items = Array.isArray(d.items) ? d.items : [];
+        items.forEach((p) => all.push({ shopify_product_id: p.id, native: true, raw_data: { title: p.title, variants: (p.variants || []).map((v) => ({ ...v, price: v.price != null ? String(v.price) : "0" })) } }));
+        if (items.length < 100 || all.length >= (Number(d.total) || 0)) break;
+      }
+      return all;
+    };
+    (async () => {
+      let rows = [];
+      if (!itemsModalNative) {
+        const { data, error } = await supabase.from("products_cache").select("*").eq("store_id", sid);
+        if (!error) rows = data || [];
+      }
+      if (!rows.length) rows = await loadNative().catch(() => []);
+      if (on) setProductsForSearch(rows);
+    })();
+    return () => { on = false; };
+  }, [itemsModal, itemsModalNative, ordersStore?.id, currentStore?.id, cfUrl]);
 
   // Live SKU lookup — eager (page-load pe hi, itemsModal ka wait nahi karta, kyunke
   // har order card ke SKU display ke liye chahiye, sirf Edit Items modal ke liye nahi).
