@@ -165,6 +165,29 @@ function CourierFile({ period, onDone }) {
   );
 }
 
+// ---------- "Copy details": the brand's payable and its payout account (NeX KYC), one per line ----------
+function CopyDetails({ b, amount }) {
+  const [done, setDone] = useState("");
+  const k = b.bank;
+  const ok = Boolean(k && (k.iban || k.account_number));
+  const copy = async () => {
+    const text = [
+      `Payable amount: ${money(amount)}`,
+      `Account title: ${k.account_title || "-"}`,
+      `IBAN: ${k.iban || k.account_number || "-"}`,
+      `Bank name: ${k.bank_name || "-"}`,
+    ].join("\n");
+    try { await navigator.clipboard.writeText(text); setDone("Copied ✓"); } catch { setDone("Copy nahi hua"); }
+    setTimeout(() => setDone(""), 1800);
+  };
+  return (
+    <button type="button" style={{ ...btn(false), padding: "3px 8px", fontSize: 11, opacity: ok ? 1 : 0.5, cursor: ok ? "pointer" : "not-allowed" }} disabled={!ok}
+      title={ok ? "Payable amount, account title, IBAN aur bank name copy karein" : "Is brand ki NeX KYC mein bank details nahi hain"} onClick={copy}>
+      {done || "Copy details"}
+    </button>
+  );
+}
+
 // ---------- one brand's statement controls ----------
 function BrandRow({ b, period, reload, setMsg, unsaved = 0 }) {
   const st = b.statement;
@@ -185,7 +208,12 @@ function BrandRow({ b, period, reload, setMsg, unsaved = 0 }) {
   return (
     <>
       <tr>
-        <td style={{ ...td, fontWeight: 700 }}>{b.brand_name || "-"}</td>
+        <td style={{ ...td, fontWeight: 700 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <span>{b.brand_name || "-"}</span>
+            <CopyDetails b={b} amount={has ? t.payable : null} />
+          </div>
+        </td>
         <td style={{ ...td, ...est }}>{has ? `${t.count} (${t.delivered} D / ${t.returned} R)` : "-"}</td>
         <td style={{ ...td, ...est }}>{has ? money(t.cod) : "-"}</td>
         <td style={{ ...td, ...est }}>{has ? money(t.shipping) : "-"}</td>
