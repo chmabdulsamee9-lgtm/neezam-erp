@@ -1,5 +1,5 @@
 // Courier rate card v2 (worker rates.js): per region the base fee (up to 0.5 kg), the fee for each further 0.5 kg,
-// fuel adjustment %, VAT %, income tax % and sales tax %. "Local" is the merchant's own city.
+// fuel adjustment %, VAT % (on the fee), VAT % on the fuel, income tax % and sales tax %. "Local" is the merchant's own city.
 //   NeX: eNeezam edits (Master Dashboard > NeX: the default card or one merchant's); merchants only see theirs.
 //   DEX: the merchant edits its own card.
 import { useCallback, useEffect, useState } from "react";
@@ -22,6 +22,7 @@ const FIELDS = [
   ["extra_half_kg", "Har agla 0.5 kg"],
   ["fuel_pct", "Fuel adjustment %"],
   ["vat_pct", "VAT %"],
+  ["fuel_vat_pct", "Fuel par VAT %"],
   ["income_tax_pct", "Income tax %"],
   ["sales_tax_pct", "Sales tax %"],
 ];
@@ -75,7 +76,7 @@ export default function RateCard({ storeId = null, courier, title, onClose, read
           {error && <div role="alert" style={{ color: "var(--ne-danger)", fontSize: 12.5 }}>{error}</div>}
           {msg && <div role="status" style={{ color: "var(--ne-success)", fontSize: 12.5 }}>{msg}</div>}
           <p style={{ margin: 0, fontSize: 12, color: "var(--ne-muted)", lineHeight: 1.6 }}>
-            Shipping = base fee (0.5 kg tak) + har agle 0.5 kg ka fee. Fuel adjustment shipping fee par lagta hai, VAT sirf shipping par (fuel par nahi), income aur sales tax deliver hone wale parcel ki COD par.
+            Shipping = base fee (0.5 kg tak) + har agle 0.5 kg ka fee. Fuel adjustment shipping fee par lagta hai. VAT % shipping fee par, aur "Fuel par VAT %" fuel ki raqam par. Income aur sales tax deliver hone wale parcel ki COD par.
             {data && !edit && (courier === "nex" ? " Yeh NeX ke rates eNeezam ne aap ke liye rakhe hain; badal nahi sakte." : " Yeh rates sirf store owner badal sakta hai.")}
           </p>
           {!data ? <p style={{ fontSize: 12.5, color: "var(--ne-muted)" }}>Load ho raha hai...</p> : (
