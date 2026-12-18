@@ -20,7 +20,7 @@ const ur = {
       { t: "Courier booking andar", d: "Approved orders ek click mein courier par book, tracking khud order par." },
       { t: "Asal profit", d: "Product cost, courier charges, returns aur ad spend ke baad har order aur har product ka munafa." },
     ],
-    steps: [{ t: "Free shuru karein", d: "Account banayein, plan chunein." }, { t: "Store ya Shopify", d: "Naya store banayein ya Shopify jorein." }, { t: "Orders chalayein", d: "Confirm, book, deliver, hisab." }],
+    steps: [{ t: "Shuru karein", d: "Account banayein, plan chunein." }, { t: "Store ya Shopify", d: "Naya store banayein ya Shopify jorein." }, { t: "Orders chalayein", d: "Confirm, book, deliver, hisab." }],
     faq: [
       { q: "Kya main Shopify se eNeezam par shift ho sakta hoon?", a: "Ji. Products aur orders Shopify se aa jate hain. Chahein to dono saath chalayein, chahein to sirf eNeezam store." },
       { q: "Shopify ke muqable mein eNeezam kis ke liye behtar hai?", a: "Pakistan ke COD brands ke liye jo orders confirm karte hain, courier book karte hain aur returns aur profit ka hisab rakhte hain." },
@@ -114,7 +114,7 @@ const en = {
       { t: "Courier booking built in", d: "Book approved orders with one click; tracking lands on the order." },
       { t: "Real profit", d: "Profit per order and per product after product cost, courier charges, returns and ad spend." },
     ],
-    steps: [{ t: "Start free", d: "Create an account, pick a plan." }, { t: "Store or Shopify", d: "Build a new store or connect Shopify." }, { t: "Run orders", d: "Confirm, book, deliver, account." }],
+    steps: [{ t: "Get started", d: "Create an account, pick a plan." }, { t: "Store or Shopify", d: "Build a new store or connect Shopify." }, { t: "Run orders", d: "Confirm, book, deliver, account." }],
     faq: [
       { q: "Can I move from Shopify to eNeezam?", a: "Yes. Products and orders come over from Shopify. Run both together or only the eNeezam store." },
       { q: "Who is eNeezam better for than Shopify?", a: "Pakistani COD brands that confirm orders, book couriers and track returns and profit." },

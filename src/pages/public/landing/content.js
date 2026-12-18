@@ -5,17 +5,22 @@
 export const PLANS = [
   {
     id: "essential", price: 5000,
-    limits: { staff: 1, ads: 3, budget: 15000, adsFee: 100, wa: 2000 },
+    limits: { staff: 1, ads: 3, budget: 15000, wa: 2000 },
   },
   {
     id: "grow", price: 9000, popular: true,
-    limits: { staff: 3, ads: 10, budget: 50000, adsFee: 100, wa: 10000 },
+    limits: { staff: 3, ads: 10, budget: 50000, wa: 10000 },
   },
   {
     id: "advance", price: 15000,
-    limits: { staff: 5, ads: 20, budget: 150000, adsFee: 100, wa: 30000 },
+    limits: { staff: 5, ads: 20, budget: 150000, wa: 30000 },
   },
 ];
+
+// Add-on services (Dec 2026). Ads: fee per DELIVERED order by cart value, deducted from the NeX payment (NeX required).
+// CS: Rs 40 per order that comes in.
+export const ADS_SLABS = [{ upto: 2000, fee: 100 }, { upto: 3999, fee: 150 }, { upto: null, fee: 200 }];
+export const CS_FEE = 40;
 
 // comparison rows: [key, essential, grow, advance]; true = included, false = not, string = value
 export const COMPARE = [
@@ -32,7 +37,6 @@ export const COMPARE = [
   ["g_growth"],
   ["adsMax", "3", "10", "20"],
   ["adBudget", "Rs 15,000", "Rs 50,000", "Rs 1,50,000"],
-  ["adsFee", "Rs 100", "Rs 100", "Rs 100"],
   ["waMsgs", "2,000", "10,000", "30,000"],
   ["staff", "1", "3", "5"],
   ["g_site"],
@@ -43,13 +47,13 @@ export const COMPARE = [
 ];
 
 const ur = {
-  nav: { product: "Product", features: "Features", how: "Kaise chalta hai", pricing: "Pricing", tracking: "Order tracking", contact: "Rabta", login: "Login", signup: "Free shuru karein" },
+  nav: { product: "Product", features: "Features", how: "Kaise chalta hai", pricing: "Pricing", tracking: "Order tracking", contact: "Rabta", login: "Login", signup: "Shuru karein" },
   hero: {
     eyebrow: "Pakistan ke COD brands ke liye",
     title1: "Poora COD business,",
     title2: "ek hi system mein.",
     sub: "Order aaye, WhatsApp par confirm ho, courier book ho, deliver ho, aur profit khud hisab mein jur jaye. Excel, alag portals aur andaze khatam.",
-    cta: "Free shuru karein",
+    cta: "Shuru karein",
     cta2: "Pricing dekhein",
     trust: "Shopify ya apna eNeezam store · har plan mein unlimited orders",
   },
@@ -99,7 +103,7 @@ const ur = {
   popular: "Sab se zyada pasand",
   planName: { essential: "Essential", grow: "Grow", advance: "Advance" },
   planTag: { essential: "Naya brand: Neezi AI aap ka poora store launch karta hai", grow: "Chalta hua brand: team, zyada ads, custom design", advance: "Bara brand: bari team, heavy ad spend" },
-  limit: { staff: "Staff", ads: "Ads (max)", budget: "Ad budget / din", adsFee: "Ads charge / delivered order**", wa: "WhatsApp messages*" },
+  limit: { staff: "Staff", ads: "Ads (max)", budget: "Ad budget / din", wa: "WhatsApp messages*" },
   planHi: {
     essential: ["Unlimited orders", "eNeezam store + apna domain", "Shopify connect shamil", "Courier + Nex", "PnL aur supplier ledger", "Neezi AI Store Launch: tayyar store, aap ke brand ke saath"],
     grow: ["Essential ka sab kuch", "Neezi AI Design Studio: har section apni marzi ka", "Logo se color scheme", "Apne prompt se design", "3x staff, 3x ads"],
@@ -110,12 +114,36 @@ const ur = {
   rows: {
     g_core: "Business", orders: "Unlimited orders", store: "eNeezam store + domain", shopify: "Shopify connect", courier: "Courier integration", nex: "Nex: Neezam Express",
     g_money: "Hisab", pnl: "PnL report", ledger: "Supplier ledger", dropship: "Dropshipping",
-    g_growth: "Growth", adsMax: "Ads (max)", adBudget: "Ad budget / din", adsFee: "Ads charge / delivered order**", waMsgs: "WhatsApp messages*", staff: "Staff",
+    g_growth: "Growth", adsMax: "Ads (max)", adBudget: "Ad budget / din", waMsgs: "WhatsApp messages*", staff: "Staff",
     g_site: "Website (Neezi)", aiBasic: "Neezi AI Store Launch", aiCustom: "Neezi AI Design Studio", logoColors: "Logo se colors", promptDesign: "Prompt se design",
   },
   waNote: "* WhatsApp messages eNeezam ki automation limit hai. Meta apni per-message fee seedha aap ke apne WhatsApp Business account se leta hai.",
   budgetNote: "Ad budget poore account ka rozana total hai: chahe 1 ad par lagayein ya sab mein baantein.",
-  adsFeeNote: "** Ads ka additional charge: har delivered order par Rs 100, jo aap ki NeX payment se kat jata hai.",
+  addonsTitle: "Add-on services",
+  addonsSub: "Plan ke upar, jab chahein. Fee sirf kaam par: koi fixed mahana kharcha nahi.",
+  addonExample: "Misaal: 100 orders aaye, 90 confirm hue, 70 deliver hue",
+  ads: {
+    name: "Neezi Ads Management",
+    tag: "Aap ke ads Neezi lagata aur chalata hai",
+    body: "Neezi aap ke Meta ads khud banata hai: creative, text, audience aur campaign setup. Ads aap ke plan ki limit ke andar chalte hain (kitne ads aur rozana budget plan ke mutabiq).",
+    priceHead: "Fee sirf delivered order par",
+    slabHead: "Order ki cart value",
+    slabs: ["Rs 2,000 tak", "Rs 2,001 se 3,999", "Rs 4,000 ya zyada"],
+    perOrder: "/ delivered order",
+    example: "Sirf 70 delivered orders ka charge: 70 x Rs 100 = Rs 7,000 (cart Rs 2,000 tak). Cancel aur return orders ka koi charge nahi.",
+    must: "Yeh service sirf NeX (Neezam Express) ke saath: fee aap ki NeX payment se khud kat jati hai.",
+    adSpend: "Meta ka ad budget alag hai, woh aap ke apne ad account se jata hai.",
+    perks: ["Fee sirf us order par jo customer tak pohanch gaya", "Cancel, fake aur return orders free", "Creative se campaign tak sab Neezi ka kaam", "Alag invoice nahi: NeX payment se hisab barabar"],
+  },
+  cs: {
+    name: "CS Support",
+    tag: "eNeezam ka apna banda aap ke brand ke liye",
+    body: "eNeezam ka ek trained banda ya bandi aap ke brand ko assign hota hai aur poora customer service ka kaam karta hai: order confirmation calls, courier booking, courier ko complaints aur customer ke sawal.",
+    priceHead: "Har aane wale order par",
+    perOrder: "/ order",
+    example: "Har aaye hue order ka charge: 100 x Rs 40 = Rs 4,000. Confirmation ka kaam har order par hota hai, is liye fee bhi har order par.",
+    perks: ["Hiring, training aur salary ka jhanjhat khatam", "Ek hi assigned banda jo aap ka brand jaanta hai", "Jaldi confirmation: kam fake aur kam return", "Orders barhein to team khud barhti hai"],
+  },
   nexTitle: "Nex · Neezam Express",
   nexBody: "Apna courier account jorein ya eNeezam ka courier account use karein. Dono option har plan mein.",
   neeziTitle: "Neezi · eNeezam AI",
@@ -125,6 +153,8 @@ const ur = {
     { q: "Kya orders ki koi limit hai?", a: "Nahi. Har plan mein unlimited orders. Plan sirf staff, ads aur WhatsApp messages ki limit se badalta hai." },
     { q: "Mera Shopify store hai, kya woh chalega?", a: "Ji. Shopify connect karein, orders khud aa jayenge. Shopify connect har plan mein shamil hai, Essential (Rs 5,000 / mahina) se." },
     { q: "WhatsApp messages ka kharcha kaise hota hai?", a: "eNeezam sirf apna plan charge karta hai. Aap apna number jorte hain aur Meta apni per-message fee seedha aap ke Meta account se leta hai. Customer ke jawab wale messages aksar free hote hain." },
+    { q: "Ads add-on ka charge kaise hota hai?", a: "Sirf delivered order par: cart Rs 2,000 tak Rs 100, Rs 2,001 se 3,999 tak Rs 150, Rs 4,000 ya zyada Rs 200. Yeh fee NeX payment se kat jati hai, is liye is service ke liye NeX zaroori hai. Ads aap ke plan ki limit ke andar chalte hain." },
+    { q: "CS Support mein kya milta hai?", a: "eNeezam ka ek assigned banda ya bandi aap ke orders confirm karta hai, booking karta hai aur courier complaints sambhalta hai. Charge Rs 40 har aane wale order par." },
     { q: "Courier kaun sa?", a: "Apna courier account jorein, ya Nex (Neezam Express) ke zariye eNeezam ka account use karein." },
     { q: "Kya plan baad mein badal sakte hain?", a: "Ji, kisi bhi waqt upar ya neeche." },
   ],
@@ -135,13 +165,13 @@ const ur = {
 };
 
 const en = {
-  nav: { product: "Product", features: "Features", how: "How it works", pricing: "Pricing", tracking: "Order tracking", contact: "Contact", login: "Log in", signup: "Start free" },
+  nav: { product: "Product", features: "Features", how: "How it works", pricing: "Pricing", tracking: "Order tracking", contact: "Contact", login: "Log in", signup: "Get started" },
   hero: {
     eyebrow: "For Pakistan's COD brands",
     title1: "Your whole COD business,",
     title2: "in one system.",
     sub: "An order comes in, gets confirmed on WhatsApp, booked with the courier, delivered, and the profit lands in your books on its own. No more Excel, scattered portals or guesswork.",
-    cta: "Start free",
+    cta: "Get started",
     cta2: "See pricing",
     trust: "Shopify or your own eNeezam store · unlimited orders on every plan",
   },
@@ -191,7 +221,7 @@ const en = {
   popular: "Most popular",
   planName: { essential: "Essential", grow: "Grow", advance: "Advance" },
   planTag: { essential: "New brand: Neezi AI launches your whole store", grow: "Running brand: a team, more ads, custom design", advance: "Big brand: a large team, heavy ad spend" },
-  limit: { staff: "Staff", ads: "Ads (max)", budget: "Ad budget / day", adsFee: "Ads charge / delivered order**", wa: "WhatsApp messages*" },
+  limit: { staff: "Staff", ads: "Ads (max)", budget: "Ad budget / day", wa: "WhatsApp messages*" },
   planHi: {
     essential: ["Unlimited orders", "eNeezam store + your domain", "Shopify connect included", "Courier + Nex", "PnL and supplier ledger", "Neezi AI Store Launch: a ready store in your brand"],
     grow: ["Everything in Essential", "Neezi AI Design Studio: every section your way", "Colour scheme from your logo", "Design from your own prompt", "3x staff, 3x ads"],
@@ -202,12 +232,36 @@ const en = {
   rows: {
     g_core: "Business", orders: "Unlimited orders", store: "eNeezam store + domain", shopify: "Shopify connect", courier: "Courier integration", nex: "Nex: Neezam Express",
     g_money: "Accounts", pnl: "PnL report", ledger: "Supplier ledger", dropship: "Dropshipping",
-    g_growth: "Growth", adsMax: "Ads (max)", adBudget: "Ad budget / day", adsFee: "Ads charge / delivered order**", waMsgs: "WhatsApp messages*", staff: "Staff",
+    g_growth: "Growth", adsMax: "Ads (max)", adBudget: "Ad budget / day", waMsgs: "WhatsApp messages*", staff: "Staff",
     g_site: "Website (Neezi)", aiBasic: "Neezi AI Store Launch", aiCustom: "Neezi AI Design Studio", logoColors: "Colours from logo", promptDesign: "Design from prompt",
   },
   waNote: "* WhatsApp messages are eNeezam's automation limit. Meta charges its own per-message fee directly to your WhatsApp Business account.",
   budgetNote: "The ad budget is the daily total for the whole account: put it on one ad or spread it across all.",
-  adsFeeNote: "** Additional ads charge: Rs 100 per delivered order, deducted from your NeX payment.",
+  addonsTitle: "Add-on services",
+  addonsSub: "On top of any plan, whenever you want. You pay for the work done: no fixed monthly cost.",
+  addonExample: "Example: 100 orders come in, 90 are confirmed, 70 are delivered",
+  ads: {
+    name: "Neezi Ads Management",
+    tag: "Neezi sets up and runs your ads",
+    body: "Neezi builds your Meta ads for you: creative, copy, audience and campaign setup. Ads run within your plan's limits (number of ads and daily budget per plan).",
+    priceHead: "Fee only on delivered orders",
+    slabHead: "Order cart value",
+    slabs: ["Up to Rs 2,000", "Rs 2,001 to 3,999", "Rs 4,000 or more"],
+    perOrder: "/ delivered order",
+    example: "You pay for the 70 delivered orders only: 70 x Rs 100 = Rs 7,000 (cart up to Rs 2,000). Cancelled and returned orders cost nothing.",
+    must: "Available with NeX (Neezam Express) only: the fee is deducted from your NeX payment.",
+    adSpend: "The Meta ad budget is separate and is paid from your own ad account.",
+    perks: ["A fee only for orders that reached the customer", "Cancelled, fake and returned orders are free", "Creative to campaign, all done by Neezi", "No separate invoice: settled from your NeX payment"],
+  },
+  cs: {
+    name: "CS Support",
+    tag: "An eNeezam agent dedicated to your brand",
+    body: "A trained eNeezam agent is assigned to your brand and does all of your customer service: order confirmation calls, courier booking, courier complaints and customer questions.",
+    priceHead: "On every order that comes in",
+    perOrder: "/ order",
+    example: "Every incoming order is charged: 100 x Rs 40 = Rs 4,000. Confirmation work happens on every order, so the fee does too.",
+    perks: ["No hiring, training or salaries", "One assigned agent who knows your brand", "Faster confirmation: fewer fakes and returns", "The team grows with your orders"],
+  },
   nexTitle: "Nex · Neezam Express",
   nexBody: "Connect your own courier account or use eNeezam's. Both options on every plan.",
   neeziTitle: "Neezi · eNeezam AI",
@@ -217,6 +271,8 @@ const en = {
     { q: "Is there a limit on orders?", a: "No. Unlimited orders on every plan. Plans differ only in staff, ads and WhatsApp messages." },
     { q: "I have a Shopify store. Will it work?", a: "Yes. Connect Shopify and orders come in on their own. Shopify connect is included in every plan, from Essential (Rs 5,000 / month)." },
     { q: "How are WhatsApp messages charged?", a: "eNeezam charges only its plan. You connect your own number and Meta bills its per-message fee directly to your Meta account. Replies within a customer's chat are usually free." },
+    { q: "How is the ads add-on charged?", a: "Only on delivered orders: Rs 100 for a cart up to Rs 2,000, Rs 150 from Rs 2,001 to 3,999, Rs 200 for Rs 4,000 or more. It is deducted from your NeX payment, so NeX is required for this service. Ads run within your plan's limits." },
+    { q: "What does CS Support include?", a: "An assigned eNeezam agent confirms your orders, books them and handles courier complaints. Rs 40 per order that comes in." },
     { q: "Which courier?", a: "Connect your own courier account, or use eNeezam's through Nex (Neezam Express)." },
     { q: "Can I change plans later?", a: "Yes, up or down at any time." },
   ],
