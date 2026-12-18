@@ -1714,8 +1714,9 @@ export default function Orders({ ordersStore, setOrdersStore, cfUrl, fetcher, li
     setItemsSaving(false);
   };
 
-  // products for the item search: an eNeezam-native order (or a store with no Shopify products, e.g. after moving off
-  // Shopify) uses the store's own catalog (store_products, via the worker), shaped like products_cache rows
+  // products for the item search follow the store's selling catalog, the same one the server checks new lines against:
+  // catalog_source "eneezam" (or no Shopify) = the store's own products (store_products, via the worker), otherwise the
+  // Shopify products (products_cache). Either list falls back to the other when it is empty. Rows are products_cache-shaped.
   const itemsModalNative = Boolean(itemsModal && isNativeOrderId(itemsModal.id));
   useEffect(() => {
     const sid = ordersStore?.id || currentStore?.id;
@@ -1724,23 +1725,32 @@ export default function Orders({ ordersStore, setOrdersStore, cfUrl, fetcher, li
     const loadNative = async () => {
       const { data: { session } } = await supabase.auth.getSession();
       const all = [];
+      let source = "shopify";
       for (let page = 1; page <= 30; page++) {
         const qs = new URLSearchParams({ store_id: sid, status: "active", page: String(page), limit: "100" });
         const res = await fetch(`${cfUrl}/list-store-products?${qs}`, { headers: { Authorization: `Bearer ${session?.access_token}` } });
         const d = await res.json().catch(() => ({}));
+        if (d.catalog_source) source = d.catalog_source;
         const items = Array.isArray(d.items) ? d.items : [];
         items.forEach((p) => all.push({ shopify_product_id: p.id, native: true, raw_data: { title: p.title, variants: (p.variants || []).map((v) => ({ ...v, price: v.price != null ? String(v.price) : "0" })) } }));
         if (items.length < 100 || all.length >= (Number(d.total) || 0)) break;
       }
-      return all;
+      return { rows: all, source };
+    };
+    const loadShopify = async () => {
+      const { data, error } = await supabase.from("products_cache").select("*").eq("store_id", sid);
+      return error ? [] : (data || []);
     };
     (async () => {
-      let rows = [];
-      if (!itemsModalNative) {
-        const { data, error } = await supabase.from("products_cache").select("*").eq("store_id", sid);
-        if (!error) rows = data || [];
+      let rows;
+      if (itemsModalNative) {
+        const native = await loadNative().catch(() => ({ rows: [], source: "shopify" }));
+        rows = native.source === "eneezam" && native.rows.length ? native.rows : await loadShopify();
+        if (!rows.length) rows = native.rows;
+      } else {
+        rows = await loadShopify();
+        if (!rows.length) rows = (await loadNative().catch(() => ({ rows: [] }))).rows;
       }
-      if (!rows.length) rows = await loadNative().catch(() => []);
       if (on) setProductsForSearch(rows);
     })();
     return () => { on = false; };
