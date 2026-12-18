@@ -7,7 +7,7 @@ import { Monogram, Wordmark } from "../../../components/Logo";
 import Icon from "../../../components/Icon";
 import { useLanguage } from "../../../i18n";
 import { isDevEnv } from "../../../App";
-import { CONTENT, PLANS, COMPARE } from "./content";
+import { CONTENT, PLANS, COMPARE, ADS_SLABS, CS_FEE } from "./content";
 import { PAGES, PAGE_ORDER, PAGE_ICONS, PAGE_PATH } from "./pages";
 import { COMPARE_ORDER } from "./compare.js";
 import Neezi from "./Neezi";
@@ -325,7 +325,6 @@ export function PriceCards({ c }) {
             <div><span>{c.limit.staff}</span><b>{p.limits.staff}</b></div>
             <div><span>{c.limit.ads}</span><b>{p.limits.ads}</b></div>
             <div><span>{c.limit.budget}</span><b>{rs(p.limits.budget)}</b></div>
-            <div><span>{c.limit.adsFee}</span><b>{rs(p.limits.adsFee ?? 100)}</b></div>
             <div><span>{c.limit.wa}</span><b>{p.limits.wa.toLocaleString("en-PK")}</b></div>
           </div>
           <ul className="lp-plan-feat">{c.planHi[p.id].map((f) => <li key={f}><Icon name="check" size={12} />{f}</li>)}</ul>
@@ -341,7 +340,36 @@ export function PlanNotes({ c }) {
     <div className="lp-plan-notes" data-rv="up">
       <div className="lp-brandbox"><img src="/brand/nex-logo.svg" alt="NeX (Neezam Express) courier logo" width="104" height="39" loading="lazy" /><div><b>{c.nexTitle}</b><p>{c.nexBody}</p></div></div>
       <div className="lp-brandbox"><Neezi size={46} pose="wave" look={false} /><div><b>{c.neeziTitle}</b><p>{c.neeziBody}</p></div></div>
-      <p className="lp-fine">{c.budgetNote}<br />{c.adsFeeNote}<br />{c.waNote}</p>
+      <p className="lp-fine">{c.budgetNote}<br />{c.waNote}</p>
+    </div>
+  );
+}
+
+// add-on services: Neezi Ads Management (per delivered order, by cart value, NeX only) and CS Support (per order)
+export function AddOns({ c }) {
+  const box = (k, kind, price) => (
+    <div className={`lp-addon lp-addon-${kind}`} data-rv="up">
+      <div className="lp-addon-head"><Icon name={kind === "ads" ? "megaphone" : "phone"} size={18} /><div><b>{c[k].name}</b><span>{c[k].tag}</span></div></div>
+      <p className="lp-addon-body">{c[k].body}</p>
+      <div className="lp-addon-price">
+        <div className="lp-addon-ph">{c[k].priceHead}</div>
+        {price}
+      </div>
+      <div className="lp-addon-ex"><small>{c.addonExample}</small><p>{c[k].example}</p></div>
+      <ul className="lp-plan-feat">{c[k].perks.map((f) => <li key={f}><Icon name="check" size={12} />{f}</li>)}</ul>
+      {k === "ads" && <p className="lp-addon-must">{c.ads.must} {c.ads.adSpend}</p>}
+    </div>
+  );
+  return (
+    <div className="lp-addons-wrap">
+      <div className="lp-sec-head lp-addons-head" data-rv="up"><h3>{c.addonsTitle}</h3><p>{c.addonsSub}</p></div>
+      <div className="lp-addons">
+        {box("ads", "ads", (
+          <table className="lp-addon-slabs"><thead><tr><th>{c.ads.slabHead}</th><th /></tr></thead>
+            <tbody>{ADS_SLABS.map((sl, i) => <tr key={i}><td>{c.ads.slabs[i]}</td><td><b>{rs(sl.fee)}</b> <small>{c.ads.perOrder}</small></td></tr>)}</tbody></table>
+        ))}
+        {box("cs", "cs", <div className="lp-addon-big"><b>{rs(CS_FEE)}</b> <small>{c.cs.perOrder}</small></div>)}
+      </div>
     </div>
   );
 }
@@ -383,6 +411,7 @@ export function PricingBlock({ c, withTitle = true }) {
     <>
       {withTitle && <div className="lp-sec-head" data-rv="up"><h2>{c.pricingTitle}</h2><p>{c.pricingSub}</p></div>}
       <PriceCards c={c} />
+      <AddOns c={c} />
       <PlanNotes c={c} />
     </>
   );

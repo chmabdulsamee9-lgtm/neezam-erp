@@ -174,3 +174,34 @@
 .lp-root .lp-plan.pid-advance .lp-plan-name,.lp-root .lp-plan.pid-advance .lp-plan-feat li svg{color:#F472B6;}
 .lp-root .lp-plan.pid-advance .lp-btn{background:linear-gradient(120deg,#A855F7,#F472B6);color:#fff;border:none;box-shadow:0 10px 26px rgba(244,114,182,.3);}
 @media (max-width:900px){.lp-root .lp-plan.pid-grow{transform:none;}}
+
+/* add-on services (Neezi Ads Management, CS Support) */
+.lp-addons-wrap{margin-top:34px;}
+.lp-addons-head{margin-bottom:16px;}
+.lp-addons-head h3{font-size:clamp(22px,2.6vw,30px);font-weight:800;letter-spacing:-.02em;}
+.lp-addons{display:grid;grid-template-columns:1fr 1fr;gap:16px;}
+@media (max-width:760px){.lp-addons{grid-template-columns:1fr;}}
+.lp-addon{border:1px solid var(--lp-line);border-radius:var(--lp-radius);padding:20px;background:var(--lp-surface);box-shadow:var(--lp-shadow);display:flex;flex-direction:column;gap:12px;position:relative;overflow:hidden;}
+.lp-addon::before{content:"";position:absolute;inset:0 0 auto 0;height:4px;background:var(--lp-grad);}
+.lp-addon-cs::before{background:linear-gradient(120deg,#10b981,#0ea5e9);}
+.lp-addon-head{display:flex;gap:12px;align-items:center;}
+.lp-addon-head>svg{flex:none;width:38px;height:38px;padding:9px;border-radius:12px;background:var(--lp-bg2);color:var(--lp-a);box-sizing:border-box;}
+.lp-addon-cs .lp-addon-head>svg{color:#10b981;}
+.lp-addon-head b{display:block;font-size:17px;}
+.lp-addon-head span{font-size:13px;color:var(--lp-muted);}
+.lp-addon-body{font-size:13.5px;line-height:1.6;color:var(--lp-muted);}
+.lp-addon-price{border-radius:12px;background:var(--lp-bg2);padding:12px 14px;}
+.lp-addon-ph{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--lp-muted);margin-bottom:6px;}
+.lp-addon-slabs{width:100%;border-collapse:collapse;font-size:13.5px;}
+.lp-addon-slabs th{text-align:left;font-size:11.5px;font-weight:600;color:var(--lp-muted);padding-bottom:4px;}
+.lp-addon-slabs td{padding:6px 0;border-top:1px solid var(--lp-line);}
+.lp-addon-slabs td:last-child{text-align:right;white-space:nowrap;}
+.lp-addon-slabs b,.lp-addon-big b{font-size:16px;}
+.lp-addon-big b{font-size:28px;font-weight:800;letter-spacing:-.02em;}
+.lp-addon-slabs small,.lp-addon-big small{color:var(--lp-muted);font-size:12px;}
+.lp-addon-ex{border-left:3px solid var(--lp-a);padding:2px 0 2px 12px;}
+.lp-addon-cs .lp-addon-ex{border-left-color:#10b981;}
+.lp-addon-ex small{font-size:11.5px;font-weight:700;color:var(--lp-muted);}
+.lp-addon-ex p{font-size:13.5px;line-height:1.55;margin-top:2px;}
+.lp-addon .lp-plan-feat{margin:0;}
+.lp-addon-must{font-size:12.5px;line-height:1.55;border-radius:10px;padding:9px 12px;background:rgba(92,124,250,.08);color:var(--lp-text);margin-top:auto;}
