@@ -5,6 +5,7 @@ import { workerFetch } from "../lib/storeApi";
 import { getCachedProducts } from "../productsCache";
 import { useLanguage, useTranslation } from "../i18n";
 import AdsManagerEditor from "./ads/AdsManagerEditor";
+import ScaleCampaign from "./ads/ScaleCampaign";
 
 const CF_URL = "https://neezam-erp.chmabdulsamee9.workers.dev";
 const rs = (n) => (n === null || n === undefined || !Number.isFinite(Number(n)) ? "—" : `Rs ${Math.round(Number(n)).toLocaleString()}`);
@@ -28,6 +29,8 @@ export default function AdsTree({ storeId, ordersStore, datePreset, timeRange = 
   const [costs, setCosts] = useState({}); // { sku: cost }
   const [editing, setEditing] = useState(null); // { level, id }
   const [adding, setAdding] = useState(null); // { campaign } | { adset }
+  const [winners, setWinners] = useState({}); // { [campaignId]: { winners, options } } ad sets with ROAS 3.5+ (last 3 days)
+  const [scaling, setScaling] = useState(null); // campaign
 
   const call = useCallback((path, extra = {}) => workerFetch(CF_URL, path, { method: "POST", body: JSON.stringify({ store_id: storeId, ...extra }) }), [storeId]);
 
@@ -47,6 +50,14 @@ export default function AdsTree({ storeId, ordersStore, datePreset, timeRange = 
   }, [storeId, datePreset, timeRange?.since, timeRange?.until, call]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { load(Boolean(reloadKey)); }, [load, reloadKey]);
+
+  // Scale: winners of ad set budget (ABO) campaigns, Meta ROAS 3.5+ over the last 3 full days (worker keeps 15 min)
+  const loadWinners = useCallback(async (fresh) => {
+    if (!storeId) return;
+    const { data: d } = await call("/meta-am/scale-winners", { fresh: fresh === true });
+    if (d && d.campaigns) setWinners(d.campaigns);
+  }, [storeId, call]);
+  useEffect(() => { loadWinners(Boolean(reloadKey)); }, [loadWinners, reloadKey]);
 
   // products (SKU list) + the current cost of each SKU (product_costs is versioned by effective_from)
   useEffect(() => {
@@ -196,6 +207,10 @@ export default function AdsTree({ storeId, ordersStore, datePreset, timeRange = 
             {statusPill(level, x)}
             {x.thumbnail && <img src={x.thumbnail} alt="" width={28} height={28} style={{ borderRadius: 6, objectFit: "cover" }} />}
             <button type="button" className="ne-acc-outline" style={{ padding: "3px 8px", fontSize: 11 }} title="Edit" onClick={() => setEditing({ level, id: x.id })}><Icon name="edit" size={11} /></button>
+            {level === "campaign" && winners[x.id] && (
+              <button type="button" className="ne-acc-outline" style={{ padding: "3px 9px", fontSize: 11, fontWeight: 700, color: "var(--ne-success)", borderColor: "var(--ne-success)" }}
+                title={`${winners[x.id].winners.length} ad set ka ROAS pichle 3 din mein 3.5+ hai`} onClick={() => setScaling(x)}>Scale</button>
+            )}
             <span>
               <span style={{ fontWeight: 600, display: "block" }}>{x.name || x.id}</span>
               <span style={{ fontSize: 11, color: "var(--ne-muted)" }}>{T(`level_${level}`)} · {String(x.effective_status || x.status || "").toLowerCase().replace(/_/g, " ")}</span>
@@ -226,7 +241,7 @@ export default function AdsTree({ storeId, ordersStore, datePreset, timeRange = 
           <h2 style={{ margin: 0, fontSize: 16 }}>{T("title")}</h2>
           <p style={{ margin: "2px 0 0", fontSize: 12, color: "var(--ne-muted)" }}>{T("subtitle")}</p>
         </div>
-        <button type="button" className="ne-acc-outline" onClick={() => load(true)} disabled={loading}><Icon name="refresh" size={13} /> {loading ? T("loading") : T("refresh")}</button>
+        <button type="button" className="ne-acc-outline" onClick={() => { load(true); loadWinners(true); }} disabled={loading}><Icon name="refresh" size={13} /> {loading ? T("loading") : T("refresh")}</button>
       </div>
       {data && (data.cached || data.stale_parts) && (
         <div style={{ fontSize: 11.5, color: data.stale || data.stale_parts ? "var(--ne-warning)" : "var(--ne-muted)", marginBottom: 8 }}>
@@ -303,6 +318,7 @@ export default function AdsTree({ storeId, ordersStore, datePreset, timeRange = 
         <AdsManagerEditor storeId={storeId} tree={data} start={editing} onClose={() => setEditing(null)} onChanged={() => load(true)}
           onNewChild={(parent) => { setEditing(null); setAdding(parent); }} />
       )}
+      {scaling && <ScaleCampaign campaign={scaling} info={winners[scaling.id]} call={call} onClose={() => setScaling(null)} onDone={() => { load(true); loadWinners(true); }} />}
       {adding && <AdsManagerEditor storeId={storeId} tree={data} create={adding} onClose={() => setAdding(null)} onChanged={() => load(true)} />}
     </div>
   );
