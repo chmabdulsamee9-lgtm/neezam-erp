@@ -223,13 +223,13 @@ export default function AdsTree({ storeId, ordersStore, datePreset, timeRange = 
 
   const skuCell = (level, id, p) => {
     const first = p.kind === "above" ? titleOf(p.sku) : p.kind === "auto" || p.kind === "below" || p.kind === "other" ? p.title : p.kind === "mixed" ? `${p.count} ${T("productsWord")}` : p.kind === "picked" ? T("backToAuto") : T("pickProduct");
-    const note = { picked: T("srcPicked"), above: T(`srcAbove_${p.from}`), auto: T("srcAuto"), below: T("srcBelow"), mixed: T("srcMixed"), other: p.site ? `${T("srcOther")}: ${p.site}` : T("srcOther") }[p.kind];
+    const note = { picked: T("srcPicked"), above: T(`srcAbove_${p.from}`), auto: T("srcAuto"), below: T("srcBelow"), mixed: T("srcMixed"), other: p.site ? `${T("srcOther")}: ${p.site}` : T("srcOther"), none: level === "ad" ? T("srcNone") : null }[p.kind];
     const known = p.kind !== "picked" || !!optionOf[p.sku];
     return (
       <td style={{ ...cell, textAlign: "left" }}>
         <select value={p.kind === "picked" ? p.sku : ""} disabled={!!busy || data?.products_available === false} onChange={(e) => setSku(level, id, e.target.value)} aria-label={T("product")}
           title={p.titles ? p.titles.join(", ") : p.kind === "picked" ? titleOf(p.sku) : first}
-          style={{ width: 210, maxWidth: 210, fontSize: 12, padding: "4px 6px", textOverflow: "ellipsis", fontWeight: p.kind === "none" ? 400 : 600, color: p.kind === "none" ? "var(--ne-muted)" : "var(--ne-text)" }}>
+          style={{ width: 210, maxWidth: 210, fontSize: 12, padding: "4px 6px", textOverflow: "ellipsis", background: "var(--ne-surface)", border: "1px solid var(--ne-border)", borderRadius: 7, fontWeight: p.kind === "none" ? 400 : 600, color: p.kind === "none" ? "var(--ne-muted)" : "var(--ne-text)" }}>
           <option value="">{first}</option>
           {!known && <option value={p.sku}>{p.sku}</option>}
           {skuOptions.map((o) => <option key={o.sku} value={o.sku}>{o.label}</option>)}
