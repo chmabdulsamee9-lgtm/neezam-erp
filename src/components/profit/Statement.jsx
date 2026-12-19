@@ -38,6 +38,9 @@ function Dashboard({ t, s, order, L }) {
           <span className="k">{result < 0 ? L("Kul nuqsan", "Total loss") : L("Kul profit", "Total profit")}</span>
           <span className={`v ${tone(result)}`}>{rs(result)}</span>
           <span className="s">{L(`${x.n} orders ka hisab, har kharcha kaat ke.`, `${x.n} orders, after every cost.`)} {g.open.n > 0 && L(`${g.open.n} orders ka faisla baqi hai, un pe abhi sirf ads ka kharcha laga hai.`, `${g.open.n} are not settled yet and only carry their ads so far.`)}</span>
+          <div className="minis">
+            {[[L("Har delivered pe", "Per delivered"), g.delivered], [L("Har return pe", "Per return"), g.returned], [L("Har cancel pe", "Per cancelled"), g.cancelled]].filter(([, y]) => y.n).map(([k, y]) => <div key={k}><span>{k}</span><b className={tone(y.profit / y.n)}>{rs(y.profit / y.n)}</b></div>)}
+          </div>
         </div>
         <div className="pf-card">
           <h2 className="pf-h">{L("Profit ya nuqsan kahan se aaya", "Where it came from")}</h2>
