@@ -18,7 +18,7 @@ const CREATE_NEW_COLLECTION = "__create_new__";
 
 // Costing — ported from ProductCosting.jsx (merged into the unified card)
 const DEFAULT_COMPONENT_KEYS = ["component_1", "component_2", "component_3"];
-const DEFAULT_COMPONENT_LABELS = { component_1: "Raw Material", component_2: "Packaging", component_3: "Other" };
+const DEFAULT_COMPONENT_LABELS = { component_1: "Product cost", component_2: "Packing", component_3: "Other" };
 const toDateStr = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const humanizeKey = (key, extraLabel) => {
   const m = /^extra_(\d+)$/.exec(key);
