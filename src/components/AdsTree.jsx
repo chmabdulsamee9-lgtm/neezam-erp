@@ -2,7 +2,6 @@ import { useState, useEffect, useMemo, useCallback, Fragment } from "react";
 import Icon from "./Icon";
 import { supabase } from "../supabase";
 import { workerFetch } from "../lib/storeApi";
-import { getCachedProducts } from "../productsCache";
 import { useLanguage, useTranslation } from "../i18n";
 import AdsManagerEditor from "./ads/AdsManagerEditor";
 import ScaleCampaign from "./ads/ScaleCampaign";
@@ -16,7 +15,7 @@ const blank = { spend: 0, impressions: 0, clicks: 0, purchases: 0, revenue: 0 };
 // Ads manager: campaign -> ad set -> ad, Meta stats at every level, a product SKU per level for costing, on/off and budget.
 // The SKU of an ad is its own, else its ad set's, else its campaign's, else the product found by the ad's link (auto_info).
 // A product without any SKU is picked as "#<product id>" (worker shared/profit-core.js). Profit = revenue - purchases x product cost - spend.
-export default function AdsTree({ storeId, ordersStore, datePreset, timeRange = null, reloadKey = 0 }) {
+export default function AdsTree({ storeId, datePreset, timeRange = null, reloadKey = 0 }) {
   const [lang] = useLanguage();
   const t = useTranslation(lang);
   const T = (k) => t(`adsTree.${k}`);
@@ -63,9 +62,18 @@ export default function AdsTree({ storeId, ordersStore, datePreset, timeRange = 
   // products (SKU list) + the current cost of each SKU (product_costs is versioned by effective_from)
   useEffect(() => {
     if (!storeId) return;
-    const eneezamId = ordersStore?.eneezam_id;
-    if (eneezamId) getCachedProducts(eneezamId).then((p) => setProducts(Array.isArray(p) ? p : [])).catch(() => {});
+    let alive = true; // another store may be chosen before the answers come
+    (async () => {
+      const all = [];
+      for (let off = 0; off < 5000; off += 1000) {
+        const { data: rows } = await supabase.from("products_cache").select("shopify_product_id, title:raw_data->>title, variants:raw_data->variants").eq("store_id", storeId).order("shopify_product_id").range(off, off + 999);
+        all.push(...(rows || []));
+        if (!rows || rows.length < 1000) break;
+      }
+      if (alive) setProducts(all);
+    })();
     supabase.from("product_costs").select("sku,cost_price,effective_from").eq("store_id", storeId).then(({ data: rows }) => {
+      if (!alive) return;
       const today = new Date().toISOString().slice(0, 10);
       const best = {};
       for (const r of rows || []) {
@@ -75,21 +83,22 @@ export default function AdsTree({ storeId, ordersStore, datePreset, timeRange = 
       }
       setCosts(Object.fromEntries(Object.entries(best).map(([k, v]) => [k, v.cost])));
     });
-  }, [storeId, ordersStore?.eneezam_id]);
+    return () => { alive = false; };
+  }, [storeId]);
 
   const skuOptions = useMemo(() => {
     const out = [];
     const seen = new Set();
     for (const p of products) {
-      const title = p.title || p.raw_data?.title || "";
-      const id = p.shopify_product_id ?? p.raw_data?.id;
-      const variants = p.raw_data?.variants || [];
+      const title = p.title || "";
+      const id = p.shopify_product_id;
+      const variants = p.variants || [];
       if (id && !variants.some((v) => String(v?.sku || "").trim())) {
         const v = variants[0] || {}; // its cost is saved under "title - variant" (or the title)
         out.push({ sku: `#${id}`, label: title, title, price: Number(v.price) || 0, costKey: v.title && v.title !== "Default Title" ? `${title} - ${v.title}` : title });
         continue;
       }
-      for (const v of p.raw_data?.variants || []) {
+      for (const v of variants) {
         const sku = String(v?.sku || "").trim();
         if (!sku || seen.has(sku)) continue;
         seen.add(sku);
