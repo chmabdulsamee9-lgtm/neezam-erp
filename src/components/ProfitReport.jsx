@@ -128,9 +128,11 @@ export default function ProfitReport({ storeId, storeName, cfUrl, onAddExpense, 
   if (data) {
     if (ads.error === "currency") notes.push(L(`Ad account ${ads.currency} mein hai, is liye ads ka kharcha shamil nahi.`, `The ad account is in ${ads.currency}, so ad spend is not included.`));
     else if (ads.error) notes.push(L(`Meta se ads ka kharcha nahi aa saka: ${ads.error}`, `Ad spend could not be read from Meta: ${ads.error}`));
-    if (!ads.connected) notes.push(L("Is store ka Meta ad account connect nahi, is liye ads ka sirf wohi kharcha gina jata hai jo aap khud add karein.", "No Meta ad account is connected, so only ad spend you add by hand is counted."));
-    if (ads.connected && !ads.typed_counted && ads.typed > 0) notes.push(L(`Haath se likha ad spend ${rs(ads.typed)} nahi gina, kyunke Meta ka asal kharcha lag raha hai.`, `Ad spend typed by hand (${rs(ads.typed)}) is not counted because Meta's real spend is used.`));
-    if (ads.foreign > 0) notes.push(L(`${rs(ads.foreign)} ke ads kisi aur store ke product pe hain, yahan nahi gine.`, `${rs(ads.foreign)} of ads point to products of another store and are not counted here.`));
+    if (!ads.connected && !ads.shared?.length) notes.push(L("Is store ka Meta ad account connect nahi, is liye ads ka sirf wohi kharcha gina jata hai jo aap khud add karein.", "No Meta ad account is connected, so only ad spend you add by hand is counted."));
+    for (const x of ads.shared || []) if (x.spend > 0) notes.push(L(`${rs(x.spend)} ke ads ${x.store} ke ad account se chale, magar is store ki site pe jate hain, is liye yahan gine hain.`, `${rs(x.spend)} of ads ran from the ad account of ${x.store} but lead to this store, so they are counted here.`)); else if (x.error) notes.push(L(`${x.store} ke ad account se is store ke ads ka kharcha nahi aa saka: ${x.error}`, `The spend of this store's ads in the ad account of ${x.store} could not be read: ${x.error}`));
+    if (ads.shared_hidden) notes.push(L("Is store ke kuch ads doosre store ke ad account se chalte hain jiska Profit/Loss aap nahi dekh sakte, wo kharcha shamil nahi.", "Some ads of this store run from another store's ad account that you cannot see, so that spend is not included."));
+    if ((ads.connected || ads.total > 0) && !ads.typed_counted && ads.typed > 0) notes.push(L(`Haath se likha ad spend ${rs(ads.typed)} nahi gina, kyunke Meta ka asal kharcha lag raha hai.`, `Ad spend typed by hand (${rs(ads.typed)}) is not counted because Meta's real spend is used.`));
+    if (ads.foreign > 0) notes.push(L(`${rs(ads.foreign)} ke ads kisi aur store ke hain, yahan nahi gine.`, `${rs(ads.foreign)} of ads belong to another store and are not counted here.`));
     if (data.no_order > 0) notes.push(L(`${data.no_order} parcel ka order system mein nahi mila, is liye hisab mein shamil nahi.`, `${data.no_order} parcels have no order in the system and are left out.`));
     if (data.rates_empty.dex) notes.push(L("DEX ka rate card khaali hai, courier charges kam lag sakte hain.", "The DEX rate card is empty, so courier charges may be too low."));
   }
@@ -194,7 +196,7 @@ export default function ProfitReport({ storeId, storeName, cfUrl, onAddExpense, 
             <div className="pl-card pl-hero">
               <span className="k">{L("Expected profit", "Expected profit")}</span>
               <span className={`v ${tone(t.expected.profit)}`}>{rs(t.expected.profit)}</span>
-              <span className="n">{t.ratio == null ? L("Delivery ratio ke liye abhi purane parcel kam hain", "Not enough past parcels for a delivery ratio") : L(`Courier ke paas ${t.transit} parcel, pichli ${pct(t.ratio)} delivery ke hisab se`, `${t.transit} parcels with the courier, at your past ${pct(t.ratio)} delivery rate`)}</span>
+              <span className="n">{!(t.transit + t.returning) ? L("Courier ke paas koi parcel baqi nahi", "No parcels left with the courier") : t.ratio == null ? L("Delivery ratio ke liye abhi purane parcel kam hain", "Not enough past parcels for a delivery ratio") : L(`Courier ke paas ${t.transit} parcel, pichli ${pct(t.ratio)} delivery ke hisab se`, `${t.transit} parcels with the courier, at your past ${pct(t.ratio)} delivery rate`)}</span>
             </div>
             <div className="pl-card pl-hero">
               <span className="k">{L("Agar baqi sab deliver ho jayein", "If all the rest are delivered")}</span>
@@ -212,7 +214,7 @@ export default function ProfitReport({ storeId, storeName, cfUrl, onAddExpense, 
           {notes.length > 0 && <div className="pl-note">{notes.map((n) => <div key={n}>{n}</div>)}</div>}
           {missingCount > 0 && (
             <div className="pl-note">
-              <b>{L(`${missingCount} variant ki cost nahi lagi, is liye profit asal se zyada dikh raha hai.`, `${missingCount} variants have no cost, so profit looks higher than it is.`)}</b>{" "}
+              <b>{L(`${missingCount} variant ki cost nahi lagi, is liye profit asal se zyada dikh raha hai.`, `${missingCount} ${missingCount === 1 ? "variant has" : "variants have"} no cost, so profit looks higher than it is.`)}</b>{" "}
               <button type="button" className="pl-btn" onClick={() => { setTab("products"); setOpen(Object.fromEntries(missing.map((p) => [p.id, true]))); }}>{L("Cost add karein", "Add costs")}</button>
             </div>
           )}
