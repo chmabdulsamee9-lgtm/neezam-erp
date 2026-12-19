@@ -25,7 +25,18 @@ export function Periods({ kind, rows, basis, onPick, L }) {
   );
 }
 
-const SORTS = [["new", "Naye pehle", "Newest first"], ["loss", "Sab se zyada nuqsan", "Biggest loss"], ["gain", "Sab se zyada profit", "Biggest profit"]];
+/* eslint-disable-next-line react-refresh/only-export-components */
+export const SORTS = [["new", "Naye pehle", "Newest first"], ["loss", "Sab se zyada nuqsan", "Biggest loss"], ["gain", "Sab se zyada profit", "Biggest profit"]];
+/** what is in an order and where it has been */
+export const OrderItems = ({ o, p, L }) => (
+  <div>
+    <b>{L("Samaan", "Items")}</b>
+    {o.lines.map((l, i) => <p key={i}>{l.qty} x {p.names[l.product] || l.key}{p.variants[l.key]?.variant ? `, ${p.variants[l.key].variant}` : ""}<small>{l.key}, {l.unit == null ? L("cost nahi lagi", "no cost yet") : `cost ${rs(l.unit * l.qty)}`}</small></p>)}
+    <b>{L("Safar", "Journey")}</b>
+    <p>{L("Aaya", "Received")} {dayName(o.d)}{o.booked && `, ${L("book hua", "booked")} ${dayName(o.booked)}`}{o.closed && `, ${L(STAGES[o.stage][0], STAGES[o.stage][1])} ${dayName(o.closed)}`}{o.att > 0 && `, ${o.att} ${L("koshish", "attempts")}`}{o.courier && `, ${o.courier}`}<small>{o.status}{o.stage !== "delivered" && o.fail ? `, ${o.fail}` : ""}{o.reason ? `, ${o.reason}` : ""}</small></p>
+  </div>
+);
+
 /** every order of the period with its own profit */
 export function Orders({ s, p, L }) {
   const [q, setQ] = useState(""), [stage, setStage] = useState(""), [sort, setSort] = useState("new"), [page, setPage] = useState(0), [open, setOpen] = useState(null);
@@ -58,12 +69,7 @@ export function Orders({ s, p, L }) {
                 </tr>
                 {open === o.id && (
                   <tr className="sub"><td colSpan={8}><div className="pf-detail">
-                    <div>
-                      <b>{L("Samaan", "Items")}</b>
-                      {o.lines.map((l, i) => <p key={i}>{l.qty} x {p.names[l.product] || l.key}{p.variants[l.key]?.variant ? `, ${p.variants[l.key].variant}` : ""}<small>{l.key}, {l.unit == null ? L("cost nahi lagi", "no cost yet") : `cost ${rs(l.unit * l.qty)}`}</small></p>)}
-                      <b>{L("Safar", "Journey")}</b>
-                      <p>{L("Aaya", "Received")} {dayName(o.d)}{o.booked && `, ${L("book hua", "booked")} ${dayName(o.booked)}`}{o.closed && `, ${L(STAGES[o.stage][0], STAGES[o.stage][1])} ${dayName(o.closed)}`}{o.att > 0 && `, ${o.att} ${L("koshish", "attempts")}`}{o.courier && `, ${o.courier}`}<small>{o.status}{o.stage !== "delivered" && o.fail ? `, ${o.fail}` : ""}{o.reason ? `, ${o.reason}` : ""}</small></p>
-                    </div>
+                    <OrderItems o={o} p={p} L={L} />
                     <dl className="pf-list">
                       {settled ? [["Sale (COD)", m.sale], [L("Product cost", "Product cost"), -m.cost], ["Packing", -m.packing], [L("Courier fee", "Courier fee"), -(m.courier + m.return_courier)], [L("Courier tax", "Courier tax"), -m.tax], [L("Return pe nuqsan", "Lost on the return"), -m.return_loss], [L("Gum parcel", "Lost parcel"), -m.lost_loss], [L("Order fee", "Order fee"), -m.fee], [L("Ads ka hissa", "Its share of ads"), -o.ads]].filter(([, n]) => Math.round(n) !== 0).map(([k, n]) => <div key={k}><dt>{k}</dt><dd>{rs(n)}</dd></div>)
                         : <div><dt>{L("Ads ka hissa", "Its share of ads")}</dt><dd>{rs(-o.ads)}</dd></div>}

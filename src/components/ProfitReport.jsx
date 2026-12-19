@@ -7,6 +7,7 @@ import { useLanguage } from "../i18n";
 import { SkelTable } from "./Skeletons";
 import Overview from "./profit/Overview";
 import { Periods, Orders, Products, Returns, Ads, Expenses } from "./profit/Tables";
+import Statement from "./profit/Statement";
 import { rs, periodName, dayName } from "./profit/bits";
 import "./ProfitReport.css";
 
@@ -120,7 +121,7 @@ export default function ProfitReport({ storeId, storeName, cfUrl, onAddExpense, 
     if (data.rates_empty.dex) notes.push(L("DEX ka rate card khaali hai, courier charges kam lag sakte hain.", "The DEX rate card is empty, so courier charges may be too low."));
     else if (!data.card_fuel && !data.settings.dex_fuel_pct && data.orders.some((o) => o.ship && o.courier !== "NeX")) notes.push(L("DEX fuel abhi shamil nahi. Agar DEX aap se fuel leta hai to Settings mein uska % likh dein.", "DEX fuel is not included. If DEX charges you fuel, enter its % in Settings."));
   }
-  const tabs = [["overview", L("Khulasa", "Overview")], ...(kind === "custom" ? [] : [["periods", kind === "month" ? L("Sab mahine", "All months") : kind === "week" ? L("Sab hafte", "All weeks") : L("Sab statement", "All statements")]]), ["orders", L("Har order", "Every order")], ["products", "Products"], ["returns", "Returns"], ["ads", "Ads"], ["expenses", L("Kharche", "Expenses")]];
+  const tabs = [["overview", L("Khulasa", "Overview")], ["statement", L("Parcel ka hisab", "Parcel statement")], ...(kind === "custom" ? [] : [["periods", kind === "month" ? L("Sab mahine", "All months") : kind === "week" ? L("Sab hafte", "All weeks") : L("Sab statement", "All statements")]]), ["orders", L("Har order", "Every order")], ["products", "Products"], ["returns", "Returns"], ["ads", "Ads"], ["expenses", L("Kharche", "Expenses")]];
   const on = tabs.some(([k]) => k === tab) ? tab : "overview";
   const name = !range ? "" : kind !== "custom" ? periodName(kind, range) : range.from === range.to ? dayName(range.from) : `${dayName(range.from)} - ${dayName(range.to)}`;
 
@@ -164,6 +165,7 @@ export default function ProfitReport({ storeId, storeName, cfUrl, onAddExpense, 
         <div className={`pf-body${loading ? " wait" : ""}`} aria-busy={loading}>
           <div className="pf-tabs" role="tablist">{tabs.map(([k, n]) => <button key={k} type="button" role="tab" aria-selected={on === k} onClick={() => { setTab(k); setMissingFirst(0); }}>{n}</button>)}</div>
           {on === "overview" && <Overview p={p} s={s} prev={prev} kind={kind} name={name} trend={trend} onPick={pick} onTab={setTab} onCosts={() => { setMissingFirst(missingFirst + 1); setTab("products"); }} L={L} />}
+          {on === "statement" && <Statement key={`${s.from}${s.to}${basis}`} s={s} p={p} L={L} />}
           {on === "periods" && <Periods kind={kind} rows={rows} basis={basis} onPick={pick} L={L} />}
           {on === "orders" && <Orders key={`${s.from}${s.to}${basis}`} s={s} p={p} L={L} />}
           {on === "products" && <Products key={`${s.from}${missingFirst}`} s={s} p={p} L={L} onSave={saveCost} startMissing={missingFirst > 0} />}

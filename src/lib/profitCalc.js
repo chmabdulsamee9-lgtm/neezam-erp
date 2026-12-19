@@ -73,6 +73,9 @@ export function prepare(data) {
   return { ...data, orders, ratio: store, ratioFor, adRows: ads };
 }
 
+/** ad spend typed by hand counts only when there is none from Meta */
+const typedAds = (p) => !p.ads.total && (!p.ads.connected || !!p.ads.error);
+
 const counts = () => ({ orders: 0, pending: 0, cancelled: 0, confirmed: 0, approved: 0, courier_cancelled: 0, dispatched: 0, transit: 0, returning: 0, delivered: 0, returned: 0, lost: 0, missing_cost: 0 });
 const row = () => ({ ...counts(), ads: 0, now: money(), expected: money(), best: money(), approved_est: money() });
 function count(x, o) {
@@ -118,7 +121,7 @@ export function summarize(p, { from, to, basis = "order" }) {
   const exp = p.expenses.filter((e) => inDays(e.expense_date));
   const typedRows = exp.filter((e) => e.category === "ad_spend");
   const typed = typedRows.reduce((a, e) => a + (Number(e.amount) || 0), 0);
-  const useTyped = !p.ads.total && (!p.ads.connected || !!p.ads.error);
+  const useTyped = typedAds(p);
   const perAd = new Map();
   let spend = useTyped ? typed : 0, unlinked = useTyped ? typed : 0;
   for (const a of p.adRows) {
@@ -157,6 +160,45 @@ export function summarize(p, { from, to, basis = "order" }) {
     variants: [...variants.values()].map((x) => finish(x)).sort((a, b) => b.orders - a.orders),
     ads: [...perAd.values()].sort((a, b) => b.spend - a.spend),
   };
+}
+
+/** the groups of the parcel statement */
+export const groupOf = (stage) => (CLOSED.has(stage) ? stage : stage === "cancelled" || stage === "courier_cancelled" ? "cancelled" : "open");
+
+/**
+ * The parcel statement of a summary s: every order with its own charges, and the ads by DAY: what was spent on the day the order came
+ * in, over all the orders of that day (cancelled ones too). The share is the same in every view, also in a courier statement.
+ * Returns { rows, days, groups, total, idle, other, net }; idle = spend of days without any order. By order, net is the period's profit.
+ */
+export function parcelStatement(p, s) {
+  const inDays = (d) => d >= s.from && d <= s.to;
+  const tax = 1 + (Number(p.settings?.meta_tax_pct) || 0) / 100;
+  const days = new Map();
+  const day = (d) => { if (!days.has(d)) days.set(d, { day: d, spend: 0, orders: 0, per: 0, sale: 0, profit: 0, shown: 0, delivered: 0, returned: 0, lost: 0, cancelled: 0, open: 0 }); return days.get(d); };
+  for (const o of p.orders) day(o.d).orders++;
+  if (typedAds(p)) { for (const e of p.expenses) if (e.category === "ad_spend" && e.expense_date) day(e.expense_date).spend += (Number(e.amount) || 0) * tax; }
+  else for (const a of p.adRows) day(a.day).spend += a.spend * tax;
+  for (const d of days.values()) d.per = d.orders ? d.spend / d.orders : 0;
+
+  const total = { n: 0, ...money(), shipping: 0, fuel: 0, vat: 0, loss: 0, ads: 0, profit: 0, won: 0, lost_n: 0 };
+  const groups = Object.fromEntries(["delivered", "returned", "lost", "cancelled", "open"].map((g) => [g, { n: 0, ads: 0, profit: 0 }]));
+  const rows = s.orders.map((o) => {
+    const d = day(o.d), group = groupOf(o.stage), ads = d.per, profit = o.before_ads - ads;
+    const [shipping, fuel, vat] = o.stage === "delivered" || o.stage === "returned" ? o.f || [o.ship, 0, 0] : [0, 0, 0];
+    const r = { ...o, group, shipping, fuel, vat, loss: o.m.return_loss + o.m.lost_loss, ads, profit };
+    if (group === "open") { const m = money(); for (const l of o.lines) addTo(m, l.m.delivered); r.if_delivered = margin(m) - ads; }
+    for (const f of FIELDS) total[f] += o.m[f];
+    for (const f of ["shipping", "fuel", "vat", "loss", "ads", "profit"]) total[f] += r[f];
+    total.n++;
+    if (group === "delivered") total[profit < 0 ? "lost_n" : "won"]++;
+    groups[group].n++; groups[group].ads += ads; groups[group].profit += profit;
+    d.shown++; d[group]++; d.sale += o.m.sale; d.profit += profit;
+    return r;
+  });
+  const order = s.basis === "order";
+  const idle = order ? [...days.values()].reduce((a, d) => a + (!d.orders && inDays(d.day) ? d.spend : 0), 0) : 0;
+  const other = s.total.other;
+  return { rows, days: [...days.values()].filter((d) => d.shown || (order && inDays(d.day) && d.spend)).sort((a, b) => b.day.localeCompare(a.day)), groups, total, idle, other, net: total.profit - idle - other };
 }
 
 const div = (a, b) => (b ? a / b : null);

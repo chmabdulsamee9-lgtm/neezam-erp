@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { periodOf, periodsOf, prepare, summarize, metrics, simulator, findings } from "./profitCalc.js";
+import { periodOf, periodsOf, prepare, summarize, metrics, simulator, findings, parcelStatement } from "./profitCalc.js";
 
 const near = (a, b, m) => assert.ok(Math.abs(a - b) < 1e-6, `${m || ""} ${a} != ${b}`);
 // toothpaste: 80 + 10 packing, loses the packing when it comes back
@@ -75,4 +75,31 @@ test("findings: what is wrong and where money is", () => {
   const p = prepare(base([order("approved", "2026-12-10"), order("transit", "2026-12-01"), order("delivered", "2026-12-01", { cod: 100 }), order("delivered", "2026-12-01", { lines: [["CL", 1, 1000, null, 0, 0]] })]));
   const ids = findings(p, summarize(p, { from: "2026-12-01", to: "2026-12-31" })).map((f) => f.id);
   for (const id of ["not_booked", "stuck", "below_cost", "missing_cost"]) assert.ok(ids.includes(id), id);
+});
+
+test("parcel statement: a day's ads over all orders of that day, and the parcels add up to the period's profit", () => {
+  const list = [...mixed(), order("cancelled", "2026-12-02", { f: [100, 12, 18, 20, 20] }), order("delivered", "2026-12-02", { ship: 130, f: [100, 12, 18, 20, 20] })];
+  const spend = { ...ads, rows: [["a", "2026-12-02", 600], ["b", "2026-12-03", 100], ["a", "2026-12-09", 70]] };
+  const p = prepare(base(list, { ads: spend, settings: { meta_tax_pct: 10, delivered_fee: 0 }, expenses: [{ category: "salary", amount: 50, expense_date: "2026-12-05" }] }));
+  const s = summarize(p, { from: "2026-12-01", to: "2026-12-31" }), t = parcelStatement(p, s);
+  const on = (d) => t.rows.filter((r) => r.d === d);
+  assert.deepEqual(on("2026-12-02").map((r) => Math.round(r.ads)), [220, 220, 220], "cancelled orders carry their share too");
+  near(on("2026-12-03")[0].ads, 55);
+  near(on("2026-12-04")[0].ads, 0);
+  const cancelled = on("2026-12-02").find((r) => r.group === "cancelled");
+  near(cancelled.profit, -220); near(cancelled.shipping, 0);
+  const del = on("2026-12-02").find((r) => r.fuel);
+  assert.deepEqual([del.shipping, del.fuel, del.vat], [100, 12, 18]);
+  near(del.profit, 1000 - 90 - 130 - 40 - 220);
+  near(t.idle, 77, "a day with ads and no order");
+  near(t.net, s.total.profit.now);
+  near(t.days.reduce((a, d) => a + d.spend, 0), s.total.ads + s.total.ads_tax);
+  assert.deepEqual(Object.fromEntries(Object.entries(t.groups).map(([k, g]) => [k, g.n])), { delivered: 3, returned: 1, lost: 1, cancelled: 3, open: 4 });
+  near(Object.values(t.groups).reduce((a, g) => a + g.profit, 0), t.total.profit);
+});
+
+test("parcel statement of a courier statement: the ads of the day the order came in", () => {
+  const p = prepare(base([order("delivered", "2026-12-02", { closed: "2026-12-08" }), order("pending", "2026-12-02")], { ads }));
+  const t = parcelStatement(p, summarize(p, { from: "2026-12-07", to: "2026-12-09", basis: "statement" }));
+  assert.equal(t.rows.length, 1); near(t.rows[0].ads, 250); near(t.idle, 0);
 });
