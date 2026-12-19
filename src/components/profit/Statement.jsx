@@ -25,7 +25,7 @@ const COLS = [
   ["fee", "Order fee", "Order fee", (r) => r.fee],
 ];
 const minus = (n) => (Math.round(n) ? rs(-n) : "—");
-const flat = (r) => ({ ...r.m, ...r });
+const flat = (r) => ({ ...r, ...r.m }); // (an order's own tax and fee are only charged once it is settled: r.m)
 
 function Dashboard({ t, s, order, L }) {
   const g = t.groups, x = t.total, spend = x.ads + t.idle;
@@ -33,7 +33,7 @@ function Dashboard({ t, s, order, L }) {
   const tile = (k, v, note, cls = "") => <div key={k}><span>{k}</span><b className={cls}>{v}</b><small>{note}</small></div>;
   return (
     <>
-      <div className="pf-two">
+      <div className="pf-two even">
         <div className="pf-card pf-hero">
           <span className="k">{result < 0 ? L("Kul nuqsan", "Total loss") : L("Kul profit", "Total profit")}</span>
           <span className={`v ${tone(result)}`}>{rs(result)}</span>
