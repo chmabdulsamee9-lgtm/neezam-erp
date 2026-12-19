@@ -1112,7 +1112,7 @@ export const translations = {
     'dashboard.noData': 'Koi data nahi',
 
     'pnl.title': 'Profit & Loss',
-    'pnl.subtitle': 'Approved orders ke basis pe',
+    'pnl.subtitle': 'Asal profit: delivered, returned aur ads ke kharche ke saath',
     'pnl.metaAdSpendLabel': 'Meta Ad Spend (Live)',
     'pnl.metaSyncPrompt': 'Meta se live number lane ke liye Sync karo',
     'pnl.metaSyncNoCustomRange': 'Custom range ke liye Meta sync support nahi hai',
@@ -3799,7 +3799,7 @@ export const translations = {
     'dashboard.noData': 'No data',
 
     'pnl.title': 'Profit & Loss',
-    'pnl.subtitle': 'Based on approved orders',
+    'pnl.subtitle': 'Real profit after returns, courier charges and ads',
     'pnl.metaAdSpendLabel': 'Meta Ad Spend (Live)',
     'pnl.metaSyncPrompt': 'Sync to pull the live number from Meta',
     'pnl.metaSyncNoCustomRange': 'Meta sync is not supported for a custom range',
