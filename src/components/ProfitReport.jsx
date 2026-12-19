@@ -55,7 +55,10 @@ export default function ProfitReport({ storeId, storeName, cfUrl, onAddExpense, 
   const p = useMemo(() => (data ? prepare(data) : null), [data]);
   const basis = kind === "statement" ? "statement" : "order";
   const list = useMemo(() => (p && kind !== "custom" ? periodsOf(kind, p.from, p.today) : []), [p, kind]);
-  const idx = Math.max(0, list.findIndex((x) => x.from === picked[kind]));
+  const rows = useMemo(() => (p ? list.map((x) => summarize(p, { ...x, basis })) : []), [p, list, basis]);
+  // without a choice: the newest period with anything in it (a store that stopped selling does not open on an empty page)
+  const chosen = list.findIndex((x) => x.from === picked[kind]);
+  const idx = chosen >= 0 ? chosen : Math.max(0, rows.findIndex((r) => r.total.orders || r.total.ads || r.total.other));
   const range = useMemo(() => {
     if (!p) return null;
     if (kind !== "custom") return list[idx] || null;
@@ -67,7 +70,6 @@ export default function ProfitReport({ storeId, storeName, cfUrl, onAddExpense, 
     return { from: shift(t, 1 - Number(quick)), to: t };
   }, [p, kind, list, idx, quick, dates]);
   const s = useMemo(() => (p && range ? summarize(p, { ...range, basis }) : null), [p, range, basis]);
-  const rows = useMemo(() => (p ? list.map((x) => summarize(p, { ...x, basis })) : []), [p, list, basis]);
   const prev = rows[idx + 1] || null;
   const trend = useMemo(() => {
     const end = Math.max(0, Math.min(idx, rows.length - 8));
