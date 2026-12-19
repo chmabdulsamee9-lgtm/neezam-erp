@@ -176,7 +176,8 @@
   .pf-sim .knobs{grid-template-columns:1fr}
   .pf .hide-s{display:none}
   .pf-money .barcol{display:none}
-  .pf-detail{grid-template-columns:1fr;gap:8px}
+  .pf-detail{grid-template-columns:minmax(0,1fr);gap:8px;width:calc(100vw - 92px);max-width:100%;position:sticky;left:0}
+  .pf-orders th,.pf-orders td{padding-left:6px;padding-right:6px}
   .pf-hbars li{grid-template-columns:1fr auto}
   .pf-hbars .track{grid-column:1/-1;grid-row:2}
   .pf-form label{flex:1 1 100%}
