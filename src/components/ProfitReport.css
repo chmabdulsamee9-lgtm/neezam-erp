@@ -76,15 +76,8 @@
 .pf-counts b{font-size:24px}
 .pf-counts i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
 .pf-counts small{white-space:normal;line-height:1.35}
-.pf-funnel{display:grid;grid-template-columns:repeat(4,1fr);gap:20px}
-.pf-funnel .step{display:flex;flex-direction:column;gap:5px;min-width:0}
-.pf-funnel .n{font-size:13px;color:var(--ne-muted)}
-.pf-funnel .v{font-size:24px;font-weight:800;letter-spacing:-.02em}
-.pf-funnel em{font-style:normal;font-size:14px;font-weight:600;color:var(--ne-muted);margin-left:8px;letter-spacing:0}
 .pf .track{display:block;height:8px;border-radius:99px;background:var(--ne-border);overflow:hidden}
 .pf .track i{display:block;height:100%;border-radius:99px;background:var(--ne-accent)}
-.pf .track i.done{background:var(--ne-success)}
-.pf-funnel .s{font-size:12px;line-height:1.45;color:var(--ne-muted)}
 .pf-two{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
 .pf-two.wide{grid-template-columns:1.7fr 1fr}
 .pf-list{margin:0;display:flex;flex-direction:column}
@@ -178,7 +171,6 @@
   .pf-hero .minis{grid-template-columns:1fr 1fr}
   .pf-tiles,.pf-counts{grid-template-columns:1fr 1fr}
   .pf-tiles span{white-space:normal}
-  .pf-funnel{grid-template-columns:1fr;gap:16px}
   .pf-find li{grid-template-columns:1fr auto;gap:6px 12px}
   .pf-find li>div{grid-column:1/-1;grid-row:2}
   .pf-sim .knobs{grid-template-columns:1fr}

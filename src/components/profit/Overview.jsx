@@ -35,32 +35,6 @@ function Trend({ kind, items, current, onPick, L }) {
   );
 }
 
-function Funnel({ t, m, L }) {
-  const say = (list) => list.filter(([n]) => n > 0).map(([n, w]) => `${n} ${w}`).join(", ");
-  const open = t.transit + t.returning;
-  const steps = [
-    [L("Orders aaye", "Orders received"), t.orders, null, say([[t.cancelled, L("cancel hue", "cancelled")], [t.pending, L("abhi confirm nahi", "not confirmed yet")]])],
-    [L("Confirm hue", "Confirmed"), t.confirmed, m.confirm, say([[t.approved, L("book hona baqi", "still to book")], [t.courier_cancelled, L("courier ne nahi uthaye", "not picked up")]])],
-    [L("Dispatch hue", "Dispatched"), t.dispatched, m.dispatch, say([[t.transit, L("raste mein", "on the way")], [t.returning, L("wapas aa rahe hain", "coming back")], [t.returned, L("return hue", "returned")], [t.lost, L("gum / damage", "lost")]])],
-    [L("Deliver hue", "Delivered"), t.delivered, m.delivery, open ? L(`${t.delivered + t.returned} faisla-shuda mein se, ${open} ka faisla baqi`, `of ${t.delivered + t.returned} decided, ${open} still open`) : L(`${t.delivered + t.returned} faisla-shuda parcel mein se`, `of ${t.delivered + t.returned} decided parcels`)],
-  ];
-  return (
-    <div className="pf-card">
-      <h2 className="pf-h">{L("Order aane se deliver hone tak", "From order to delivery")}</h2>
-      <div className="pf-funnel">
-        {steps.map(([name, n, r, note], i) => (
-          <div key={name} className="step">
-            <span className="n">{name}</span>
-            <span className="v">{n.toLocaleString()}{r != null && <em>{pct(r)}</em>}</span>
-            <span className="track"><i className={i === 3 ? "done" : ""} style={{ width: `${t.orders ? (n / t.orders) * 100 : 0}%` }} /></span>
-            <span className="s">{note}</span>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 /** how many orders stand where, as plain counts */
 function Counts({ t, L }) {
   const mid = t.transit + t.returning, of = (n, all) => (all ? pct(n / all) : "—");
@@ -152,7 +126,7 @@ const REASON = (r) => String(r || "").replace(/_/g, " ");
 function findingText(f, L) {
   const v = f.v;
   const t = {
-    missing_cost: () => [L(`${v.n} variant ki cost nahi lagi`, `${v.n} ${v.n === 1 ? "variant has" : "variants have"} no cost`), L(`${v.orders} order ka profit asal se zyada dikh raha hai. Cost daal dein.`, `The profit of ${v.orders} orders looks higher than it is. Add the cost.`)],
+    missing_cost: () => [L(`${v.n} variant ki cost nahi lagi`, `${v.n} ${v.n === 1 ? "variant has" : "variants have"} no cost`), L(`${v.orders} order ka profit asal se zyada dikh raha hai. Cost daal dein.`, `The profit of ${v.orders} ${v.orders === 1 ? "order" : "orders"} looks higher than it is. Add the cost.`)],
     stuck: () => [L(`${v.n} parcel 10 din se raste mein hain`, `${v.n} parcels are on the way for 10+ days`), L("Courier se poochein, der ho to customer lene se mana kar deta hai. Raqam inka COD hai.", "Ask the courier: customers refuse late parcels. The amount is their COD.")],
     return_stuck: () => [L(`${v.n} return parcel abhi tak wapas nahi pohnche`, `${v.n} returns have not reached you yet`), L("15 din se zyada ho gaye. Raqam inke maal ki cost hai, courier se wapsi pakki karein.", "Booked over 15 days ago. The amount is the cost of the goods, so follow up with the courier.")],
     not_booked: () => [L(`${v.n} confirm order book nahi hue`, `${v.n} confirmed orders are not booked`), L("2 din ya zyada ho gaye. Aaj hi book karein, raqam inka COD hai.", "Waiting for 2 days or more. Book them today. The amount is their COD.")],
@@ -165,7 +139,7 @@ function findingText(f, L) {
     pending: () => [L(`${v.n} order abhi confirm nahi hue`, `${v.n} orders are not confirmed yet`), L("Dobara call karein ya WhatsApp message bhejein. Ads ka kharcha in pe ho chuka hai, confirm hue to lagbhag itna faida:", "Call again or send a WhatsApp message. Their ads are already paid. Roughly worth, if they confirm as usual:")],
     confirm: () => [L(`Confirmation sirf ${pct(v.ratio)} hai`, `Only ${pct(v.ratio)} of orders are confirmed`), L("Order aate hi pehle ghante mein call karein, aur checkout pe phone number check karein. 5% barhe to:", "Call within the first hour and check phone numbers at checkout. Worth, if it rises by 5 points:")],
     product_loss: () => [L(`${v.title} nuqsan mein hai`, `${v.title} is losing money`), L(`${rs(v.ads)} ads lage aur ${v.delivered} order deliver hue. Ads band karein ya price aur offer badlein.`, `${rs(v.ads)} of ads for ${v.delivered} delivered orders. Stop the ads or change the price and offer.`)],
-    cities: () => [L("In shehron se return zyada aate hain", "These cities return the most"), `${v.list.map((c) => `${c.city} ${pct(c.ratio)} (${c.n})`).join(", ")}. ${L("Yahan advance ya pakki confirmation ke baad bhejein. Raqam returns pe gaya kharcha hai.", "Ask for an advance or a firm confirmation here. The amount is what their returns cost.")}`],
+    cities: () => [L("In shehron se return zyada aate hain", "These cities return the most"), `${v.list.map((c) => L(`${c.city} (${c.n} mein se ${pct(c.ratio)} deliver)`, `${c.city} (${pct(c.ratio)} of ${c.n} delivered)`)).join(", ")}. ${L("Yahan advance ya pakki confirmation ke baad bhejein. Raqam returns pe gaya kharcha hai.", "Ask for an advance or a firm confirmation here. The amount is what their returns cost.")}`],
     reasons: () => [L("Return ki bari wajah", "Why parcels come back"), `${v.list.map((r) => `${REASON(r.reason)} ${pct(r.share)}`).join(", ")}. ${L("Pehli wajah pe pehle kaam karein.", "Work on the first one first.")}`],
     slow_booking: () => [L("Der se book hue orders kam deliver hote hain", "Orders booked late are delivered less"), L(`1 din mein book: ${pct(v.fast)} delivery. 3 din ya zyada: ${pct(v.slow)} (${v.n} parcel). Jaldi book karne pe lagbhag itna faida:`, `Booked within a day: ${pct(v.fast)} delivered. After 3 days or more: ${pct(v.slow)} (${v.n} parcels). Booking faster is worth roughly:`)],
     upsell: () => [L(`${v.best} zyada kamata hai`, `${v.best} earns more`), L(`${v.title}: ${v.best} har delivered pe ${rs(v.bestEach)} deta hai, ${v.main} ${rs(v.mainEach)} (ads se pehle). Har 10 mein se 1 customer upar wala pack le to:`, `${v.title}: ${v.best} leaves ${rs(v.bestEach)} per delivered order, ${v.main} ${rs(v.mainEach)} (before ads). Worth, if 1 in 10 customers moves up:`)],
@@ -277,7 +251,6 @@ export default function Overview({ p, s, prev, kind, name, trend, onPick, onTab,
         <div><span>{L("Profit, har delivered", "Profit per delivered")}</span><b className={tone(m.profit_delivered ?? 0)}>{rs(m.profit_delivered)}</b>{was(pm?.profit_delivered, rs)}</div>
       </div>
 
-      {basis === "order" && <Funnel t={t} m={m} L={L} />}
       <Findings key={`${s.from}${s.to}${basis}`} list={findings(p, s)} L={L} onCosts={onCosts} />
       <div className="pf-two wide"><Breakdown t={t} basis={basis} L={L} /><PerOrder t={t} m={m} basis={basis} L={L} /></div>
       <div className="pf-two"><Returns s={s} m={m} L={L} onOpen={() => onTab("returns")} /><WhatIf key={`${s.from}${s.to}`} s={s} p={p} L={L} /></div>

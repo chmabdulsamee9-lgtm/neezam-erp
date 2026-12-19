@@ -200,8 +200,11 @@ export function simulator(s, p) {
 
 const top = (list, by) => {
   const m = new Map();
-  for (const x of list) { const k = by(x); if (k) m.set(k, (m.get(k) || 0) + 1); }
-  return [...m.entries()].sort((a, b) => b[1] - a[1]);
+  for (const x of list) { // "Mind change" and "Mind Change" are one reason
+    const name = String(by(x) || "").trim(), k = name.toLowerCase();
+    if (k) m.set(k, [m.get(k)?.[0] || name, (m.get(k)?.[1] || 0) + 1]);
+  }
+  return [...m.values()].sort((a, b) => b[1] - a[1]);
 };
 
 /** delivered and returned parcels per city, with the money they brought before ads */
