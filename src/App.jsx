@@ -2458,8 +2458,8 @@ function App() {
   const ordersPending = !ordersLoaded && !isAdminOnlyPage
   // Store-dependent pages sirf ordersStore (store row) chahte hain, jo orders se pehle set hota hai — orders load hone ka intezar nahi.
   const storePending = !ordersStore && !isAdminOnlyPage
-  const ORDERS_DEPENDENT_PAGES = ['ads', 'pnl', 'budget']
-  const STORE_DEPENDENT_PAGES = ['orders', 'products', 'finance-statement', 'nex-statement', 'courier', 'courier-dashboard', 'courier-dashboard/detailed', 'returns']
+  const ORDERS_DEPENDENT_PAGES = ['ads', 'budget']
+  const STORE_DEPENDENT_PAGES = ['orders', 'pnl', 'products', 'finance-statement', 'nex-statement', 'courier', 'courier-dashboard', 'courier-dashboard/detailed', 'returns']
 
   const currentUserStoreEntry = userStoresList.find(us => us.store_id === selectedStoreId)
   const isStaff = profile.role === 'staff'
@@ -2961,8 +2961,8 @@ function App() {
                 onStoreNameChanged={(name) => setUserStoresList((list) => list.map((us) => (us.store_id === selectedStoreId ? { ...us, stores: { ...us.stores, store_name: name } } : us)))}
               />
             )}
-            {activeMenu === 'pnl' && hasAccess('pnl') && !ordersPending && (
-              <ProfitLoss ordersData={ordersData} storeId={selectedStoreId} ordersStore={ordersStore} cfUrl={CF_URL} activePeriod={activePeriod} onPeriodChange={handlePeriodChange} />
+            {activeMenu === 'pnl' && hasAccess('pnl') && !storePending && (
+              <ProfitLoss storeId={selectedStoreId} ordersStore={ordersStore} cfUrl={CF_URL} />
             )}
             {activeMenu === 'ledger' && hasAccess('ledger') && (
               <SupplierLedger storeId={selectedStoreId} cfUrl={CF_URL} />

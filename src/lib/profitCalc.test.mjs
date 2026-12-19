@@ -1,0 +1,78 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { periodOf, periodsOf, prepare, summarize, metrics, simulator, findings } from "./profitCalc.js";
+
+const near = (a, b, m) => assert.ok(Math.abs(a - b) < 1e-6, `${m || ""} ${a} != ${b}`);
+// toothpaste: 80 + 10 packing, loses the packing when it comes back
+let n = 0;
+const order = (stage, d, extra = {}) => ({ id: String(++n), no: `#${n}`, d, stage, booked: ["pending", "cancelled", "approved"].includes(stage) ? null : d, closed: ["delivered", "returned", "lost"].includes(stage) ? "2026-12-10" : null, city: "Lahore", cod: 1000, ship: 180, tax: 40, lines: [["TP", 1, 1000, 90, 10, 10]], att: 1, fail: null, reason: null, ...extra });
+const base = (orders, more = {}) => ({ today: "2026-12-19", from: "2026-12-01", orders, variants: { TP: { product: "1", variant: "1 tube", cost: 90 }, CL: { product: "2", variant: "", cost: null } }, names: { 1: "Toothpaste", 2: "Clock" }, settings: { meta_tax_pct: 0, delivered_fee: 0 }, expenses: [], ads: { connected: true, total: 0, rows: [], list: {}, foreign: {} }, ...more });
+
+test("periods: week Mon-Sun, month, courier statement Mon-Wed and Thu-Sun", () => {
+  assert.deepEqual(periodOf("week", "2026-12-19"), { from: "2026-12-14", to: "2026-12-20" });
+  assert.deepEqual(periodOf("month", "2026-02-10"), { from: "2026-02-01", to: "2026-02-28" });
+  assert.deepEqual(periodOf("statement", "2026-12-16"), { from: "2026-12-14", to: "2026-12-16" });
+  assert.deepEqual(periodOf("statement", "2026-12-20"), { from: "2026-12-17", to: "2026-12-20" });
+  assert.deepEqual(periodsOf("statement", "2026-12-10", "2026-12-19").map((p) => p.from), ["2026-12-17", "2026-12-14", "2026-12-10"]);
+  assert.equal(periodsOf("month", "2026-10-05", "2026-12-19").length, 3);
+});
+
+const mixed = () => [order("delivered", "2026-12-02"), order("delivered", "2026-12-03"), order("returned", "2026-12-03"), order("lost", "2026-12-04"), order("transit", "2026-12-05"), order("returning", "2026-12-05"), order("approved", "2026-12-06"), order("pending", "2026-12-06"), order("cancelled", "2026-12-06"), order("courier_cancelled", "2026-12-06")];
+const ads = { connected: true, total: 700, rows: [["a", "2026-12-02", 500], ["b", "2026-12-03", 100], ["a", "2026-11-30", 100]], list: { a: { name: "A", product: "1" }, b: { name: "B", product: null } }, foreign: {} };
+
+test("an order period: funnel, money and scenarios", () => {
+  const p = prepare(base(mixed(), { ads, expenses: [{ category: "salary", amount: 50, expense_date: "2026-12-05" }] }));
+  p.ratioFor = () => 0.5;
+  const s = summarize(p, { from: "2026-12-01", to: "2026-12-31" }), t = s.total;
+  assert.deepEqual([t.orders, t.confirmed, t.dispatched, t.delivered, t.returned, t.pending, t.cancelled, t.approved], [10, 8, 6, 2, 1, 1, 1, 1]);
+  const del = 1000 - 90 - 220, ret = -190, lost = -90;
+  near(t.margin.now, 2 * del + ret + lost);
+  near(t.profit.now, 2 * del + ret + lost - 600 - 50);
+  near(t.profit.expected, 2 * del + ret + lost + ret + 2 * (0.5 * del + 0.5 * ret) - 650);
+  near(t.profit.best, 2 * del + ret + lost + ret + 2 * del - 650);
+  near(t.profit.approved, 7 * del - 650);
+  near(s.orders.reduce((a, o) => a + o.profit, 0), t.profit.now + 50, "the orders add up to the period");
+  near(s.unlinked, 100);
+  const m = metrics(t);
+  near(m.cpa_order, 60); near(m.cpa_confirmed, 75); near(m.cpa_delivered, 300); near(m.confirm, 0.8); near(m.delivery, 2 / 3); near(m.return_each, 190);
+});
+
+test("a statement period holds the parcels that were delivered or came back in it", () => {
+  const p = prepare(base([order("delivered", "2026-12-01", { closed: "2026-12-08" }), order("returned", "2026-12-01", { closed: "2026-12-09" }), order("delivered", "2026-12-08", { closed: "2026-12-11" }), order("transit", "2026-12-08")], { ads }));
+  const s = summarize(p, { from: "2026-12-07", to: "2026-12-09", basis: "statement" });
+  assert.deepEqual([s.total.orders, s.total.delivered, s.total.returned, s.total.ads], [2, 1, 1, 0]);
+  assert.equal(metrics(s.total, "statement").cpa_order, null);
+});
+
+test("all periods together give the same profit as the whole time", () => {
+  const p = prepare(base(mixed(), { ads }));
+  for (const kind of ["week", "month"]) {
+    const sum = periodsOf(kind, "2026-11-28", "2026-12-19").reduce((a, x) => a + summarize(p, x).total.profit.now, 0);
+    near(sum, summarize(p, { from: "2026-11-01", to: "2026-12-31" }).total.profit.now, kind);
+  }
+});
+
+test("two products share the parcel's COD and charges; typed ad spend counts only without Meta; fee and ad tax", () => {
+  const o = order("delivered", "2026-12-02", { cod: 2000, lines: [["TP", 1, 500, 90, 10, 10], ["CL", 1, 1500, null, 0, 0]] });
+  const exp = [{ category: "ad_spend", amount: 200, expense_date: "2026-12-02" }];
+  const s = summarize(prepare(base([o], { expenses: exp, settings: { meta_tax_pct: 5, delivered_fee: 80 }, ads: { connected: false, total: 0, rows: [], list: {}, foreign: {} } })), { from: "2026-12-01", to: "2026-12-31" });
+  near(s.products.find((x) => x.id === "1").now.sale, 500);
+  near(s.total.profit.now, 2000 - 90 - 220 - 80 - 210);
+  assert.equal(s.total.missing_cost, 1);
+  assert.equal(summarize(prepare(base([o], { expenses: exp, ads })), { from: "2026-12-01", to: "2026-12-31" }).total.ads, 600);
+});
+
+test("simulator starts at the expected profit and moves the right way", () => {
+  const p = prepare(base([...mixed(), order("returned", "2026-12-02")], { ads }));
+  const s = summarize(p, { from: "2026-12-01", to: "2026-12-31" }), sim = simulator(s, p);
+  near(sim.run({}), s.total.profit.expected);
+  assert.ok(sim.run({ delivery: sim.base.delivery + 0.1 }) > sim.run({}));
+  assert.ok(sim.run({ cpa: sim.base.cpa + 10 }) < sim.run({}));
+  near(sim.run({ cpa: sim.base.cpa - 1 }) - sim.run({}), s.total.orders);
+});
+
+test("findings: what is wrong and where money is", () => {
+  const p = prepare(base([order("approved", "2026-12-10"), order("transit", "2026-12-01"), order("delivered", "2026-12-01", { cod: 100 }), order("delivered", "2026-12-01", { lines: [["CL", 1, 1000, null, 0, 0]] })]));
+  const ids = findings(p, summarize(p, { from: "2026-12-01", to: "2026-12-31" })).map((f) => f.id);
+  for (const id of ["not_booked", "stuck", "below_cost", "missing_cost"]) assert.ok(ids.includes(id), id);
+});
