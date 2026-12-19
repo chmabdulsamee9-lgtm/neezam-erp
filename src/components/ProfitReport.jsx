@@ -61,7 +61,7 @@ function CostForm({ v, L, onSave, onClose }) {
       <label>{L("Return pe kitna bachta hai", "Worth when returned")}<input inputMode="decimal" value={f.return_value} onChange={num("return_value")} placeholder={String(total - packing)} /></label>
       <button type="submit" className="pl-btn primary" disabled={busy}>{busy ? L("Save ho raha hai...", "Saving...") : L("Save karein", "Save")}</button>
       <button type="button" className="pl-btn" onClick={onClose}>{L("Band karein", "Close")}</button>
-      <span className="pl-small">{L("Kul", "Total")} {rs(total)}, {L("har return pe nuqsan", "loss on each return")} {rs(loss)}</span>
+      <span className="pl-small">{L("Kul", "Total")} {rs(total)}, {L("har return pe nuqsan", "loss on each return")} {rs(loss)}. {v.unit_cost == null ? L("Purane orders pe bhi lagegi.", "Applies to past orders too.") : L("Nayi cost aaj se book hone wale orders pe lagegi.", "A new cost applies to orders booked from today.")}</span>
       {err && <span className="neg pl-small">{err}</span>}
     </form>
   );
