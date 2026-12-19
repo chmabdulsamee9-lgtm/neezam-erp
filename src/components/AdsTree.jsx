@@ -101,7 +101,7 @@ export default function AdsTree({ storeId, ordersStore, datePreset, timeRange = 
   const adsetsOf = (cid) => (data?.adsets || []).filter((x) => x.campaign_id === cid);
   const adsOf = (sid) => (data?.ads || []).filter((x) => x.adset_id === sid);
   const statOf = (level, id) => data?.stats?.[level]?.[id] || blank;
-  const skuForAd = (ad) => own[`ad:${ad.id}`] || own[`adset:${ad.adset_id}`] || own[`campaign:${ad.campaign_id}`] || null;
+  const skuForAd = (ad) => own[`ad:${ad.id}`] || own[`adset:${ad.adset_id}`] || own[`campaign:${ad.campaign_id}`] || data?.auto_products?.[ad.id] || null; // last: by the product link in the ad
 
   // profit of an ad (null when its SKU or the SKU's cost is unknown)
   const adProfit = (ad) => {

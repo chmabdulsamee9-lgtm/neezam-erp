@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import { supabase } from "../supabase";
 import Icon from "../components/Icon";
+import ProfitReport from "../components/ProfitReport";
 import { SkelTable } from "../components/Skeletons";
 import { useLanguage, useTranslation } from "../i18n";
 
@@ -41,7 +42,8 @@ const META_DATE_PRESETS = { today: "today", yesterday: "yesterday", "7days": "la
 export default function ProfitLoss({ ordersData, storeId, ordersStore, cfUrl = CF_URL, activePeriod, onPeriodChange }) {
   const [lang] = useLanguage();
   const t = useTranslation(lang);
-  const [dateFilter, setDateFilter] = useState("today");
+  const [dateFilter, setDateFilter] = useState("30days");
+  const [reportKey, setReportKey] = useState(0); // reloads the report after an expense is added
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
   const [isMobile, setIsMobile] = useState(typeof window !== "undefined" && window.innerWidth <= 760);
@@ -415,6 +417,7 @@ export default function ProfitLoss({ ordersData, storeId, ordersStore, cfUrl = C
     if (error) { setExpenseError(error.message); return; }
     setShowExpenseModal(false);
     setExpenseForm({ category: "ad_spend", amount: "", expense_date: new Date().toISOString().slice(0, 10), notes: "" });
+    setReportKey((k) => k + 1);
     fetchAll();
   };
 
@@ -527,20 +530,9 @@ export default function ProfitLoss({ ordersData, storeId, ordersStore, cfUrl = C
     );
   };
 
-  return (
-    <div style={{ padding: isMobile ? "1rem" : "1.5rem", color: "var(--ne-text)" }}>
-
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1rem", flexWrap: "wrap", gap: 10 }}>
-        <div>
-          <h1 style={{ margin: 0, fontSize: 18, fontWeight: 700, display: "flex", alignItems: "center", gap: 8 }}><Icon name="trending" size={17} /> {t("pnl.title")}</h1>
-          <p style={{ margin: "2px 0 0", fontSize: 11.5, color: "var(--ne-muted)" }}>{t("pnl.subtitle")}</p>
-        </div>
-        <button onClick={() => setShowExpenseModal(true)}
-          style={{ padding: "8px 16px", borderRadius: 9, border: "none", background: "var(--ne-grad)", color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer" }}>
-          {t("pnl.addExpense")}
-        </button>
-      </div>
-
+  // the older estimate: every Approved order counted as a sale, shown in the report's last tab
+  const estimate = (
+    <div>
       {/* Date Filter */}
       <div style={{ display: "flex", gap: 7, marginBottom: "1rem", flexWrap: "wrap", alignItems: "center" }}>
         {DATE_FILTERS.map(f => (
@@ -696,6 +688,20 @@ export default function ProfitLoss({ ordersData, storeId, ordersStore, cfUrl = C
           </div>
         )}
       </div>
+    </div>
+  );
+
+  return (
+    <div style={{ padding: isMobile ? "1rem" : "1.5rem", color: "var(--ne-text)" }}>
+
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1rem", flexWrap: "wrap", gap: 10 }}>
+        <div>
+          <h1 style={{ margin: 0, fontSize: 18, fontWeight: 700, display: "flex", alignItems: "center", gap: 8 }}><Icon name="trending" size={17} /> {t("pnl.title")}</h1>
+          <p style={{ margin: "2px 0 0", fontSize: 11.5, color: "var(--ne-muted)" }}>{t("pnl.subtitle")}</p>
+        </div>
+      </div>
+
+      <ProfitReport key={storeId} storeId={storeId} storeName={ordersStore?.store_name || "store"} cfUrl={cfUrl} reloadKey={reportKey} onAddExpense={() => setShowExpenseModal(true)} estimate={estimate} />
 
       {/* Add Expense Modal */}
       {showExpenseModal && (
