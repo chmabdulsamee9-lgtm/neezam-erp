@@ -3,6 +3,8 @@ import { supabase } from "../supabase";
 import Icon from "../components/Icon";
 import { ProductsSkeleton } from "../components/Skeletons";
 import { useLanguage, useTranslation } from "../i18n";
+import ProductCost from "../components/ProductCost";
+import { useProductCosts } from "../lib/productCosts";
 import { getCachedProducts, saveProductsBulk, upsertProduct, getProductsMeta, setProductsMeta } from "../productsCache";
 import { generateSku, isDuplicateSku } from "../utils/skuGenerator";
 import EneezamProducts from "../components/EneezamProducts";
@@ -207,6 +209,7 @@ function ShopifyProductsPanel({ storeId, ordersStore, cfUrl = CF_URL }) {
 
   // ---- Costing (merged from ProductCosting.jsx) ----
   const [costComponents, setCostComponents] = useState({}); // { [sku]: { [component_name]: number } }
+  const titleCosts = useProductCosts(storeId);
   const [costRates, setCostRates] = useState({}); // { [sku]: { id, cost_price, return_value, supplier_id, effective_from } } — current effective row
   const [costLabels, setCostLabels] = useState(DEFAULT_COMPONENT_LABELS);
   const [suppliers, setSuppliers] = useState([]);
@@ -391,33 +394,49 @@ function ShopifyProductsPanel({ storeId, ordersStore, cfUrl = CF_URL }) {
   const getCostInputValue = (sku, key) => {
     const dk = draftKey(sku, `cost-${key}`);
     if (Object.prototype.hasOwnProperty.call(drafts, dk)) return drafts[dk];
-    return costComponents[sku]?.[key] != null ? String(costComponents[sku][key]) : "";
+    const saved = baseComponents(sku)[key];
+    return saved != null ? String(saved) : "";
   };
 
-  // Writes one component's value, recomputes the total, and upserts today's product_costs row
-  // (preserving return_value/supplier_id) — same pattern as ProductCosting.jsx's applyCostVersion,
-  // simplified to always apply immediately (no "apply from a future date" scheduling here).
-  const saveCostComponent = async (sku, key, rawValue) => {
+  // the saved components of a SKU; a cost saved as one number counts as the first component
+  const baseComponents = (sku) => {
+    const saved = costComponents[sku];
+    if (saved && Object.keys(saved).length > 0) return saved;
+    return costRates[sku]?.cost_price ? { component_1: costRates[sku].cost_price } : {};
+  };
+
+  // Saves what changed on a SKU's costing (components, supplier, return value) with ONE product_costs row.
+  // Saved one by one, every step started from the values as they were before the save, so changing two
+  // things at once lost one of them.
+  const saveCosting = async (sku, entry) => {
     if (!sku) return;
-    const trimmed = String(rawValue ?? "").trim();
-    const value = trimmed === "" ? 0 : Number(trimmed);
-    const currentMap = costComponents[sku] || {};
-    const nextMap = { ...currentMap };
-    if (!trimmed || value === 0) {
-      delete nextMap[key];
-      const { error } = await supabase.from("product_cost_components").delete().eq("store_id", storeId).eq("sku", sku).eq("component_name", key);
-      if (error) throw error;
-    } else {
-      nextMap[key] = value;
-      const { error } = await supabase.from("product_cost_components").upsert(
-        { store_id: storeId, sku, component_name: key, cost_price: value, updated_at: new Date().toISOString() },
-        { onConflict: "store_id,sku,component_name" }
-      );
-      if (error) throw error;
+    const overrides = {};
+    if (entry.supplier_id !== undefined) overrides.supplier_id = entry.supplier_id || null;
+    if (entry.return_value !== undefined) {
+      const back = String(entry.return_value ?? "").trim();
+      overrides.return_value = back === "" ? null : Number(back);
     }
-    const total = Object.values(nextMap).reduce((sum, v) => sum + (Number(v) || 0), 0);
-    await upsertCostRate(sku, { cost_price: total });
-    setCostComponents((prev) => ({ ...prev, [sku]: nextMap }));
+    if (entry.cost) {
+      const nextMap = { ...baseComponents(sku) };
+      for (const [key, raw] of Object.entries(entry.cost)) {
+        const value = Number(String(raw ?? "").trim()) || 0;
+        if (value) nextMap[key] = value; else delete nextMap[key];
+      }
+      const now = new Date().toISOString();
+      const gone = Object.keys(costComponents[sku] || {}).filter((k) => !(k in nextMap));
+      if (gone.length) {
+        const { error } = await supabase.from("product_cost_components").delete().eq("store_id", storeId).eq("sku", sku).in("component_name", gone);
+        if (error) throw error;
+      }
+      const rows = Object.entries(nextMap).map(([component_name, cost_price]) => ({ store_id: storeId, sku, component_name, cost_price, updated_at: now }));
+      if (rows.length) {
+        const { error } = await supabase.from("product_cost_components").upsert(rows, { onConflict: "store_id,sku,component_name" });
+        if (error) throw error;
+      }
+      overrides.cost_price = Object.values(nextMap).reduce((sum, v) => sum + (Number(v) || 0), 0);
+      setCostComponents((prev) => ({ ...prev, [sku]: nextMap }));
+    }
+    await upsertCostRate(sku, overrides);
   };
 
   // Shared helper — updates (or creates) today's product_costs row for a SKU, carrying forward
@@ -444,18 +463,6 @@ function ShopifyProductsPanel({ storeId, ordersStore, cfUrl = CF_URL }) {
       saved = data;
     }
     setCostRates((prev) => ({ ...prev, [sku]: { id: saved.id, cost_price: Number(saved.cost_price) || 0, return_value: saved.return_value != null ? Number(saved.return_value) : null, supplier_id: saved.supplier_id || null, effective_from: saved.effective_from } }));
-  };
-
-  const saveReturnValue = async (sku, rawValue) => {
-    if (!sku) return;
-    const trimmed = String(rawValue ?? "").trim();
-    const value = trimmed === "" ? null : Number(trimmed);
-    await upsertCostRate(sku, { return_value: value });
-  };
-
-  const saveSupplierForSku = async (sku, supplierId) => {
-    if (!sku) return;
-    await upsertCostRate(sku, { supplier_id: supplierId || null });
   };
 
   const addAnotherCostExtra = (sku) => {
@@ -733,11 +740,7 @@ function ShopifyProductsPanel({ storeId, ordersStore, cfUrl = CF_URL }) {
 
       for (const [sku, entry] of Object.entries(pending.supabase || {})) {
         if (entry.stock !== undefined) await saveStock(product, sku, entry.stock);
-        if (entry.cost) {
-          for (const [key, val] of Object.entries(entry.cost)) await saveCostComponent(sku, key, val);
-        }
-        if (entry.supplier_id !== undefined) await saveSupplierForSku(sku, entry.supplier_id);
-        if (entry.return_value !== undefined) await saveReturnValue(sku, entry.return_value);
+        if (entry.cost || entry.supplier_id !== undefined || entry.return_value !== undefined) await saveCosting(sku, entry);
       }
 
       setPendingChanges((prev) => { const n = { ...prev }; delete n[productId]; return n; });
@@ -882,11 +885,9 @@ function ShopifyProductsPanel({ storeId, ordersStore, cfUrl = CF_URL }) {
         if (!sku || !returnedVariants[i]) continue;
         try {
           if (formRow.stock.trim() !== "") await saveStock(productForFollowUp, sku, formRow.stock);
-          if (formRow.supplierId) await saveSupplierForSku(sku, formRow.supplierId);
-          if (formRow.returnValue.trim() !== "") await saveReturnValue(sku, formRow.returnValue);
-          for (const [key, val] of Object.entries(formRow.cost || {})) {
-            if (String(val ?? "").trim() !== "") await saveCostComponent(sku, key, val);
-          }
+          const cost = Object.fromEntries(Object.entries(formRow.cost || {}).filter(([, val]) => String(val ?? "").trim() !== ""));
+          const entry = { ...(Object.keys(cost).length ? { cost } : {}), ...(formRow.supplierId ? { supplier_id: formRow.supplierId } : {}), ...(formRow.returnValue.trim() !== "" ? { return_value: formRow.returnValue } : {}) };
+          if (Object.keys(entry).length) await saveCosting(sku, entry);
         } catch (err) {
           followUpFailures.push({ sku, error: err.message });
         }
@@ -1291,6 +1292,7 @@ function ShopifyProductsPanel({ storeId, ordersStore, cfUrl = CF_URL }) {
                     const stockTooltip = invRows.length > 1 ? invRows.map((r) => `${r.location_name || t("products.noLocationLabel")}: ${r.quantity ?? 0}`).join(", ") : undefined;
                     const costTotal = costTotalForSku(sku);
                     const rate = costRates[sku];
+                    const hasCost = !!rate || Object.keys(costComponents[sku] || {}).length > 0;
                     const isExpanded = expandedCostSku === sku;
 
                     return (
@@ -1342,7 +1344,7 @@ function ShopifyProductsPanel({ storeId, ordersStore, cfUrl = CF_URL }) {
                                   <span style={fieldLabelStyle}>{t("products.costLabel")}</span>
                                   <div onClick={() => setExpandedCostSku(isExpanded ? null : sku)} title={t("products.costExpandTooltip")}
                                     style={{ ...numCellInputStyle, width: isMobile ? "100%" : COST_CELL_WIDTH, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 4 }}>
-                                    <span>Rs. {costTotal.toLocaleString()}</span>
+                                    {hasCost ? <span>Rs. {costTotal.toLocaleString()}</span> : <span style={{ color: "var(--ne-danger)", fontWeight: 700 }}>{t("products.addCost")}</span>}
                                     <Icon name={isExpanded ? "chevronDown" : "chevronRight"} size={9} />
                                   </div>
                                 </div>
@@ -1386,10 +1388,15 @@ function ShopifyProductsPanel({ storeId, ordersStore, cfUrl = CF_URL }) {
                           </button>
                         </div>
 
+                        {/* no SKU (or its cost was saved before it got one): the cost under "title - variant", as in Profit/Loss */}
+                        {(!sku || (!hasCost && titleCosts.costOf("", p.raw_data?.title, variant.title))) && (
+                          <div style={{ marginTop: 8 }}><ProductCost costs={titleCosts} sku={sku} title={p.raw_data?.title} variant={variant.title} price={variant.price} /></div>
+                        )}
+
                         {sku && isExpanded && (
                           <div style={{ marginTop: 8, paddingTop: 8, borderTop: "1px dashed var(--ne-border)" }}>
                             <CostComponentsEditor componentKeys={DEFAULT_COMPONENT_KEYS} componentLabels={costLabels}
-                              values={{ ...costComponents[sku], ...(pendingChanges[productId]?.supabase?.[sku]?.cost || {}) }}
+                              values={{ ...baseComponents(sku), ...(pendingChanges[productId]?.supabase?.[sku]?.cost || {}) }}
                               extraCount={costExtraCounts[sku] || 0}
                               onChangeValue={(key, val) => stageSupabaseField(p, sku, "cost", key, val, getCostInputValue(sku, key))}
                               onAddExtra={() => addAnotherCostExtra(sku)} t={t} />

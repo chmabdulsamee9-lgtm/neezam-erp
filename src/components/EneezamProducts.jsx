@@ -4,6 +4,7 @@ import Icon from "./Icon";
 import { useLanguage, useTranslation } from "../i18n";
 import { upsertProduct } from "../productsCache";
 import ProductEditor from "./ProductEditor";
+import { useProductCosts } from "../lib/productCosts";
 import EneezamProductCard from "./EneezamProductCard";
 
 // eNeezam-native catalog (store_products) for stores with a connected custom domain.
@@ -32,6 +33,7 @@ export default function EneezamProducts({ storeId, ordersStore, cfUrl, storeUrl 
   const [lang] = useLanguage();
   const t = useTranslation(lang);
   const eneezamId = ordersStore?.eneezam_id;
+  const costs = useProductCosts(storeId);
 
   const api = async (path, opts = {}) => {
     const { data: { session } } = await supabase.auth.getSession();
@@ -516,7 +518,7 @@ export default function EneezamProducts({ storeId, ordersStore, cfUrl, storeUrl 
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           <label style={{ fontSize: 12, color: "var(--ne-muted)", display: "inline-flex", gap: 6, alignItems: "center" }}><input type="checkbox" checked={items.length > 0 && items.every((p) => picked.has(p.id))} onChange={(e) => setPicked(e.target.checked ? new Set(items.map((p) => p.id)) : new Set())} /> Select all on this page</label>
           {items.map((p) => (
-            <EneezamProductCard key={`${p.id}-${p.updated_at}`} p={p} isMobile={isMobile} storeUrl={storeUrl}
+            <EneezamProductCard key={`${p.id}-${p.updated_at}`} p={p} isMobile={isMobile} storeUrl={storeUrl} costs={costs}
               allSkus={new Set(items.flatMap((x) => (x.variants || []).map((v) => v.sku).filter(Boolean)))}
               selected={picked.has(p.id)} onSelect={() => togglePick(p.id)} onOpen={() => openEdit(p)}
               onDelete={() => { setDeleteError(""); setDeleteTarget(p); }}
@@ -570,7 +572,7 @@ export default function EneezamProducts({ storeId, ordersStore, cfUrl, storeUrl 
 
       {/* add / edit: Shopify-style editor for eNeezam products */}
       {formOpen && (editing || listOn === "eneezam") && (
-        <ProductEditor storeId={storeId} cfUrl={cfUrl} product={editing}
+        <ProductEditor storeId={storeId} cfUrl={cfUrl} product={editing} costs={costs}
           onClose={() => { setFormOpen(false); loadList(); }}
           onSaved={(p) => { logActivity(editing ? "product_update" : "product_create", { product_id: p.id, title: p.title, source: "eneezam" }); setEditing(p); loadList(); }}
           onListOnShopify={hasShopify ? () => setListOn("shopify") : null} />

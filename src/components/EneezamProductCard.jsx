@@ -3,6 +3,7 @@
 // Changes stay on the card until "Save" (one /save-store-product call); the full editor opens from the pencil.
 import { useState } from "react";
 import Icon from "./Icon";
+import ProductCost from "./ProductCost";
 import { generateSku } from "../utils/skuGenerator";
 
 const fieldLabel = { fontSize: 9.5, fontWeight: 700, color: "var(--ne-muted-2)", textTransform: "uppercase", letterSpacing: ".04em", display: "block", marginBottom: 3 };
@@ -10,7 +11,7 @@ const cell = { padding: "5px 8px", borderRadius: 7, border: "1px solid var(--ne-
 const iconBtn = (c) => ({ background: "transparent", border: "none", color: c, cursor: "pointer", padding: 4, borderRadius: 6, display: "inline-flex" });
 const pill = (bg, fg) => ({ display: "inline-flex", alignItems: "center", gap: 3, padding: "2px 8px", borderRadius: 10, fontSize: 10, fontWeight: 700, background: bg, color: fg, whiteSpace: "nowrap" });
 
-export default function EneezamProductCard({ p, selected, onSelect, onOpen, onDelete, onSave, storeUrl, allSkus, isMobile }) {
+export default function EneezamProductCard({ p, selected, onSelect, onOpen, onDelete, onSave, storeUrl, allSkus, isMobile, costs }) {
   const [d, setD] = useState(null); // draft: { title, vendor, product_type, status, variants }
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState("");
@@ -94,6 +95,7 @@ export default function EneezamProductCard({ p, selected, onSelect, onOpen, onDe
                 <div><span style={fieldLabel}>Stock</span><input inputMode="numeric" value={v.inventory_quantity ?? ""} placeholder="Not tracked" onChange={(e) => setVar(i, "inventory_quantity", e.target.value.replace(/[^\d-]/g, ""))} style={{ ...cell, width: "100%" }} /></div>
                 <label title="Keep selling when stock is 0" style={{ fontSize: 10.5, color: "var(--ne-muted)", display: "inline-flex", alignItems: "center", gap: 4, paddingBottom: 6, whiteSpace: "nowrap" }}><input type="checkbox" checked={!!v.continue_selling} onChange={(e) => setVar(i, "continue_selling", e.target.checked)} />Sell at 0</label>
               </div>
+              <div style={{ marginTop: 8 }}><ProductCost costs={costs} sku={p.variants?.[i]?.sku} title={p.title} variant={p.variants?.[i]?.title} price={v.price} /></div>
             </div>
           );
         })}

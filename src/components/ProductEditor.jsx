@@ -5,6 +5,7 @@
 import { useMemo, useRef, useState } from "react";
 import { supabase } from "../supabase";
 import Icon from "./Icon";
+import ProductCost from "./ProductCost";
 import RichTextEditor from "./RichTextEditor";
 import { htmlText } from "../lib/richtext";
 
@@ -33,7 +34,7 @@ function fromProduct(p) {
   };
 }
 
-export default function ProductEditor({ storeId, cfUrl, product, onClose, onSaved, onListOnShopify }) {
+export default function ProductEditor({ storeId, cfUrl, product, costs, onClose, onSaved, onListOnShopify }) {
   const [f, setF] = useState(() => fromProduct(product));
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState(null);
@@ -287,6 +288,10 @@ export default function ProductEditor({ storeId, cfUrl, product, onClose, onSave
                 <button type="button" style={btn(false)} onClick={() => { const p = window.prompt("Price for all variants (Rs)"); if (p && Number(p) >= 0) setAllVar("price", p); }}>Set all prices</button>
                 <button type="button" style={btn(false)} onClick={() => setAllVar("continue_selling", !f.variants.every((v) => v.continue_selling))}>{f.variants.every((v) => v.continue_selling) ? "Stop selling at 0 for all" : "Sell at 0 stock for all"}</button>
               </div>}
+              <div style={{ display: "grid", gap: 8 }}>
+                {product?.id ? (product.variants || []).map((v, i) => <ProductCost key={v.id || i} costs={costs} sku={v.sku} title={product.title} variant={v.title} price={v.price} label={product.variants.length > 1 ? v.title : ""} />)
+                  : <p style={hint}>Save the product once, then add its cost here for Profit/Loss.</p>}
+              </div>
               <p style={hint}>Leave stock empty if you don't count stock (it keeps selling). Tick "Sell when 0" to keep taking orders when stock runs out.</p>
             </div>
 
