@@ -42,6 +42,7 @@ export default function ProfitReport({ storeId, storeName, cfUrl, onAddExpense, 
     for (let i = 0; i < 8; i++) {
       const { data: d } = await call("/profit/data", { fresh: fresh === true && i === 0, lifetime: whole.current });
       if (mine !== turn.current) return;
+      if (!d?.orders && i === 0) { await new Promise((r) => setTimeout(r, 1500)); continue; } // once more before saying so
       if (!d?.orders) { setError(d?.error || "Network error"); break; }
       setData(d);
       if (d.ads.complete) break;
