@@ -111,17 +111,18 @@ export default function Statement({ s, p, L }) {
             <select aria-label={L("Tarteeb", "Sort")} value={sort} onChange={(e) => set(setSort)(e.target.value)}>{SORTS.map(([k, ur, en]) => <option key={k} value={k}>{L(ur, en)}</option>)}</select>
           </div>
           <div className="pf-scroll"><table className="pf-orders pf-state">
-            <thead><tr><th>{L("Parcel", "Parcel")}</th><th>Status</th><th className="hide-s">{L("Sheher", "City")}</th><th className="hide-s">Sale (COD)</th>{cols.map(([k, ur, en]) => <th key={k} className="hide-s">{L(ur, en)}</th>)}<th>Ads</th><th>Profit / Loss</th></tr></thead>
+            <thead><tr><th>{L("Parcel", "Parcel")}</th><th className="hide-s">Status</th><th className="hide-s">{L("Sheher", "City")}</th><th className="hide-s">Sale (COD)</th>{cols.map(([k, ur, en]) => <th key={k} className="hide-s">{L(ur, en)}</th>)}<th>Ads</th><th>Profit / Loss</th></tr></thead>
             <tbody>
-              <tr className="total"><td>{L("Kul", "Total")}</td><td>{list.length} orders</td><td className="hide-s" /><td className="hide-s">{rs(sums.sale)}</td>{cols.map(([k]) => <td key={k} className="hide-s">{minus(sums[k])}</td>)}<td>{minus(sums.ads)}</td><Money n={sums.profit} /></tr>
+              <tr className="total"><td>{L("Kul", "Total")}<span className="only-s">, {list.length} orders</span></td><td className="hide-s">{list.length} orders</td><td className="hide-s" /><td className="hide-s">{rs(sums.sale)}</td>{cols.map(([k]) => <td key={k} className="hide-s">{minus(sums[k])}</td>)}<td>{minus(sums.ads)}</td><Money n={sums.profit} /></tr>
               {shown.map((o, i) => {
+                const status = <span className="pf-st"><i style={{ background: STAGES[o.stage][2] }} />{L(STAGES[o.stage][0], STAGES[o.stage][1])}</span>;
                 const f = flat(o), d = byDay[o.d], first = sort === "new" && (i === 0 || shown[i - 1].d !== o.d);
                 return (
                   <Fragment key={o.id}>
                     {first && <tr className="day"><td colSpan={span}><div><b>{dayName(o.d)}</b><span>{L(`Ads ${rs(d.spend)} ÷ ${d.orders} orders = ${rs(d.per)} har order`, `Ads ${rs(d.spend)} ÷ ${d.orders} orders = ${rs(d.per)} per order`)}</span></div></td></tr>}
                     <tr>
-                      <td><button type="button" className="pf-link" aria-expanded={open === o.id} onClick={() => setOpen(open === o.id ? null : o.id)}>{o.no}</button><div className="pf-small">{sort === "new" ? o.tr || "" : `${dayName(o.d)}${o.tr ? `, ${o.tr}` : ""}`}</div></td>
-                      <td><span className="pf-st"><i style={{ background: STAGES[o.stage][2] }} />{L(STAGES[o.stage][0], STAGES[o.stage][1])}</span></td>
+                      <td><button type="button" className="pf-link" aria-expanded={open === o.id} onClick={() => setOpen(open === o.id ? null : o.id)}>{o.no}</button><div className="pf-small">{sort === "new" ? o.tr || "" : `${dayName(o.d)}${o.tr ? `, ${o.tr}` : ""}`}</div><div className="only-s pf-small">{status}</div></td>
+                      <td className="hide-s">{status}</td>
                       <td className="hide-s">{o.city || "—"}</td>
                       <td className="hide-s">{o.stage === "delivered" ? rs(f.sale) : <span className="pf-small">({rs(o.cod)})</span>}</td>
                       {cols.map(([k]) => <td key={k} className="hide-s">{minus(f[k])}</td>)}

@@ -148,6 +148,7 @@
 .pf-state tbody td:first-child{min-width:110px}
 .pf-state td,.pf-state th{padding-left:8px;padding-right:8px}
 .pf-view{margin-bottom:0}
+.pf .only-s{display:none}
 .pf-from dt{display:flex;gap:6px;flex-wrap:wrap}
 .pf-detail{display:grid;grid-template-columns:1fr 1fr;gap:28px;white-space:normal;text-align:left;padding:4px 12px 8px 0}
 .pf-detail p{margin:4px 0 12px;line-height:1.5}
@@ -184,6 +185,8 @@
   .pf-find li>div{grid-column:1/-1;grid-row:2}
   .pf-sim .knobs{grid-template-columns:1fr}
   .pf .hide-s{display:none}
+  .pf div.only-s{display:block}
+  .pf span.only-s{display:inline}
   .pf-money .barcol{display:none}
   .pf-detail{grid-template-columns:minmax(0,1fr);gap:8px;width:calc(100vw - 92px);max-width:100%;position:sticky;left:0}
   .pf-orders th,.pf-orders td{padding-left:6px;padding-right:6px}
