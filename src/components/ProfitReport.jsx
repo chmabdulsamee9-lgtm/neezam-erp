@@ -115,6 +115,7 @@ export default function ProfitReport({ storeId, storeName, cfUrl, onAddExpense, 
     if (s.typed > 0 && !s.typed_counted) notes.push(L(`Haath se likha ad spend ${rs(s.typed)} nahi gina, kyunke Meta ka asal kharcha lag raha hai.`, `Ad spend typed by hand (${rs(s.typed)}) is not counted because Meta's real spend is used.`));
     if (s.foreign > 0) notes.push(L(`Isi ad account se ${rs(s.foreign)} kisi aur store ke ads pe lage, yahan nahi gine.`, `${rs(s.foreign)} of this ad account went to another store's ads and is not counted here.`));
     if (data.rates_empty.dex) notes.push(L("DEX ka rate card khaali hai, courier charges kam lag sakte hain.", "The DEX rate card is empty, so courier charges may be too low."));
+    else if (!data.card_fuel && !data.settings.dex_fuel_pct && data.orders.some((o) => o.ship && o.courier !== "NeX")) notes.push(L("DEX fuel abhi shamil nahi. Agar DEX aap se fuel leta hai to Settings mein uska % likh dein.", "DEX fuel is not included. If DEX charges you fuel, enter its % in Settings."));
   }
   const tabs = [["overview", L("Khulasa", "Overview")], ...(kind === "custom" ? [] : [["periods", kind === "month" ? L("Sab mahine", "All months") : kind === "week" ? L("Sab hafte", "All weeks") : L("Sab statement", "All statements")]]), ["orders", L("Har order", "Every order")], ["products", "Products"], ["returns", "Returns"], ["ads", "Ads"], ["expenses", L("Kharche", "Expenses")]];
   const on = tabs.some(([k]) => k === tab) ? tab : "overview";
@@ -134,7 +135,7 @@ export default function ProfitReport({ storeId, storeName, cfUrl, onAddExpense, 
         <div className="pf-acts">
           <button type="button" className="pf-btn" onClick={onAddExpense}>{L("Kharcha add karein", "Add expense")}</button>
           <button type="button" className="pf-btn" disabled={!s || loading || !!busy} onClick={excel}>{busy === "excel" ? L("Ban rahi hai...", "Preparing...") : "Excel"}</button>
-          <button type="button" className="pf-btn" disabled={!data} aria-expanded={!!settings} onClick={() => setSettings(settings ? null : { meta_tax_pct: String(data.settings.meta_tax_pct || ""), delivered_fee: String(data.settings.delivered_fee || "") })}>Settings</button>
+          <button type="button" className="pf-btn" disabled={!data} aria-expanded={!!settings} onClick={() => setSettings(settings ? null : { meta_tax_pct: String(data.settings.meta_tax_pct || ""), delivered_fee: String(data.settings.delivered_fee || ""), dex_fuel_pct: String(data.settings.dex_fuel_pct || "") })}>Settings</button>
           <button type="button" className="pf-btn" disabled={loading} onClick={() => load(true)}>{loading ? L("Load ho raha hai...", "Loading...") : "Refresh"}</button>
         </div>
       </div>
@@ -148,8 +149,9 @@ export default function ProfitReport({ storeId, storeName, cfUrl, onAddExpense, 
         <form className="pf-card pf-form" onSubmit={saveSettings}>
           <label>{L("Ads pe tax %", "Tax on ads %")}<input inputMode="decimal" value={settings.meta_tax_pct} placeholder="0" onChange={decimal("meta_tax_pct")} /></label>
           <label>{L("Har delivered order pe fee (Rs)", "Fee per delivered order (Rs)")}<input inputMode="decimal" value={settings.delivered_fee} placeholder="0" onChange={decimal("delivered_fee")} /></label>
+          <label>{L("DEX fuel %", "DEX fuel %")}<input inputMode="decimal" value={data.card_fuel ? String(data.card_fuel) : settings.dex_fuel_pct} placeholder="0" disabled={!!data.card_fuel} onChange={decimal("dex_fuel_pct")} /></label>
           <button type="submit" className="pf-btn primary" disabled={busy === "settings"}>{L("Save karein", "Save")}</button>
-          <span className="pf-small">{L("Fee ki misal: advertiser ka har delivered order pe hissa.", "Fee: for example the advertiser's share of each delivered order.")}</span>
+          <span className="pf-small">{L("Fee ki misal: advertiser ka har delivered order pe hissa.", "Fee: for example the advertiser's share of each delivered order.")} {data.card_fuel ? L("DEX fuel store ke rate card se lag raha hai.", "DEX fuel comes from the store's rate card.") : L("DEX fuel: courier fee ka kitna % fuel ke naam pe alag katta hai.", "DEX fuel: the % of the courier fee that is charged apart as fuel.")}</span>
         </form>
       )}
       {error && <div className="pf-note" role="alert">{error} <button type="button" className="pf-btn" onClick={() => load(false)}>{L("Dobara koshish", "Try again")}</button></div>}
