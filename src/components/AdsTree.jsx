@@ -14,7 +14,8 @@ const roas = (rev, spend) => (spend > 0 ? (rev / spend).toFixed(2) : "—");
 const blank = { spend: 0, impressions: 0, clicks: 0, purchases: 0, revenue: 0 };
 
 // Ads manager: campaign -> ad set -> ad, Meta stats at every level, a product SKU per level for costing, on/off and budget.
-// The SKU of an ad is its own, else its ad set's, else its campaign's. Profit = revenue - purchases x product cost - spend.
+// The SKU of an ad is its own, else its ad set's, else its campaign's, else the product found by the ad's link (auto_info).
+// A product without any SKU is picked as "#<product id>" (worker shared/profit-core.js). Profit = revenue - purchases x product cost - spend.
 export default function AdsTree({ storeId, ordersStore, datePreset, timeRange = null, reloadKey = 0 }) {
   const [lang] = useLanguage();
   const t = useTranslation(lang);
@@ -81,16 +82,26 @@ export default function AdsTree({ storeId, ordersStore, datePreset, timeRange = 
     const seen = new Set();
     for (const p of products) {
       const title = p.title || p.raw_data?.title || "";
+      const id = p.shopify_product_id ?? p.raw_data?.id;
+      const variants = p.raw_data?.variants || [];
+      if (id && !variants.some((v) => String(v?.sku || "").trim())) {
+        const v = variants[0] || {}; // its cost is saved under "title - variant" (or the title)
+        out.push({ sku: `#${id}`, label: title, title, price: Number(v.price) || 0, costKey: v.title && v.title !== "Default Title" ? `${title} - ${v.title}` : title });
+        continue;
+      }
       for (const v of p.raw_data?.variants || []) {
-        if (!v?.sku || seen.has(v.sku)) continue;
-        seen.add(v.sku);
+        const sku = String(v?.sku || "").trim();
+        if (!sku || seen.has(sku)) continue;
+        seen.add(sku);
         const vt = v.title && v.title !== "Default Title" ? ` / ${v.title}` : "";
-        out.push({ sku: v.sku, label: `${v.sku} — ${title}${vt}`, price: Number(v.price) || 0 });
+        out.push({ sku, label: `${title}${vt} (${sku})`, title: `${title}${vt}`, price: Number(v.price) || 0 });
       }
     }
     return out.sort((a, b) => a.label.localeCompare(b.label));
   }, [products]);
-  const priceOf = useMemo(() => Object.fromEntries(skuOptions.map((o) => [o.sku, o.price])), [skuOptions]);
+  const optionOf = useMemo(() => Object.fromEntries(skuOptions.map((o) => [o.sku, o])), [skuOptions]);
+  const costOf = (sku) => costs[sku] ?? costs[optionOf[sku]?.costKey];
+  const titleOf = (sku) => optionOf[sku]?.title || sku;
 
   const own = useMemo(() => {
     const m = {};
@@ -101,14 +112,16 @@ export default function AdsTree({ storeId, ordersStore, datePreset, timeRange = 
   const adsetsOf = (cid) => (data?.adsets || []).filter((x) => x.campaign_id === cid);
   const adsOf = (sid) => (data?.ads || []).filter((x) => x.adset_id === sid);
   const statOf = (level, id) => data?.stats?.[level]?.[id] || blank;
-  const skuForAd = (ad) => own[`ad:${ad.id}`] || own[`adset:${ad.adset_id}`] || own[`campaign:${ad.campaign_id}`] || data?.auto_products?.[ad.id] || null; // last: by the product link in the ad
+  const autoSku = (id) => { const a = data?.auto_info?.[id]; return data?.auto_products?.[id] || (a?.id ? `#${a.id}` : null); };
+  const skuForAd = (ad) => own[`ad:${ad.id}`] || own[`adset:${ad.adset_id}`] || own[`campaign:${ad.campaign_id}`] || autoSku(ad.id); // last: by the product link in the ad
 
   // profit of an ad (null when its SKU or the SKU's cost is unknown)
   const adProfit = (ad) => {
     const s = statOf("ad", ad.id);
     const sku = skuForAd(ad);
-    if (!sku || costs[sku] === undefined) return null;
-    return s.revenue - s.purchases * costs[sku] - s.spend;
+    const cost = sku ? costOf(sku) : undefined;
+    if (cost === undefined) return null;
+    return s.revenue - s.purchases * cost - s.spend;
   };
   // ad set / campaign: the sum over its ads; "partial" when some ad with spend has no costed SKU
   const sumProfit = (ads) => {
@@ -121,8 +134,8 @@ export default function AdsTree({ storeId, ordersStore, datePreset, timeRange = 
     return { value: any ? total : null, partial };
   };
   const beRoas = (sku) => {
-    const price = priceOf[sku];
-    const cost = costs[sku];
+    const price = optionOf[sku]?.price;
+    const cost = costOf(sku);
     if (!sku || !price || cost === undefined || price <= cost) return "—";
     return (price / (price - cost)).toFixed(2);
   };
@@ -183,15 +196,45 @@ export default function AdsTree({ storeId, ordersStore, datePreset, timeRange = 
     return <td style={{ ...cell, color: "var(--ne-muted)" }}>{level === "adset" ? T("campaignBudget") : "—"}</td>;
   };
 
-  const skuCell = (level, id, inherited) => {
-    const mine = own[`${level}:${id}`] || "";
+  // the product a row stands for: picked here, taken from the level above, or found in the ads under it
+  const productOf = (level, x) => {
+    const mine = own[`${level}:${x.id}`];
+    if (mine) return { kind: "picked", sku: mine };
+    const up = level === "ad" && own[`adset:${x.adset_id}`] ? ["adset", own[`adset:${x.adset_id}`]] : level !== "campaign" && own[`campaign:${x.campaign_id}`] ? ["campaign", own[`campaign:${x.campaign_id}`]] : null;
+    if (up) return { kind: "above", from: up[0], sku: up[1] };
+    const ads = level === "ad" ? [x] : level === "adset" ? adsOf(x.id) : (data?.ads || []).filter((a) => a.campaign_id === x.id);
+    const found = {}, others = {};
+    let byHand = false;
+    for (const ad of ads) {
+      const sku = skuForAd(ad);
+      const auto = data?.auto_info?.[ad.id];
+      if (sku) {
+        const hand = own[`ad:${ad.id}`] || own[`adset:${ad.adset_id}`];
+        if (hand) byHand = true;
+        found[sku] = hand ? titleOf(sku) : auto?.title || titleOf(sku);
+      } else if (auto?.other) others[`${auto.site}/${auto.other}`] = auto;
+    }
+    const skus = Object.keys(found), far = Object.values(others);
+    if (skus.length === 1 && !far.length) return { kind: byHand ? "below" : "auto", sku: skus[0], title: found[skus[0]] };
+    if (skus.length) return { kind: "mixed", count: skus.length + far.length, titles: [...Object.values(found), ...far.map((o) => o.other)] };
+    if (far.length) return { kind: "other", title: far.length === 1 ? far[0].other.replace(/-/g, " ") : `${far.length} ${T("productsWord")}`, site: far[0].site };
+    return { kind: "none" };
+  };
+
+  const skuCell = (level, id, p) => {
+    const first = p.kind === "above" ? titleOf(p.sku) : p.kind === "auto" || p.kind === "below" || p.kind === "other" ? p.title : p.kind === "mixed" ? `${p.count} ${T("productsWord")}` : p.kind === "picked" ? T("backToAuto") : T("pickProduct");
+    const note = { picked: T("srcPicked"), above: T(`srcAbove_${p.from}`), auto: T("srcAuto"), below: T("srcBelow"), mixed: T("srcMixed"), other: p.site ? `${T("srcOther")}: ${p.site}` : T("srcOther") }[p.kind];
+    const known = p.kind !== "picked" || !!optionOf[p.sku];
     return (
       <td style={{ ...cell, textAlign: "left" }}>
-        <select value={mine} disabled={!!busy || data?.products_available === false} onChange={(e) => setSku(level, id, e.target.value)} aria-label={T("product")}
-          style={{ maxWidth: 190, fontSize: 12, padding: "4px 6px" }}>
-          <option value="">{inherited ? `↳ ${inherited}` : T("pickProduct")}</option>
+        <select value={p.kind === "picked" ? p.sku : ""} disabled={!!busy || data?.products_available === false} onChange={(e) => setSku(level, id, e.target.value)} aria-label={T("product")}
+          title={p.titles ? p.titles.join(", ") : p.kind === "picked" ? titleOf(p.sku) : first}
+          style={{ width: 210, maxWidth: 210, fontSize: 12, padding: "4px 6px", textOverflow: "ellipsis", fontWeight: p.kind === "none" ? 400 : 600, color: p.kind === "none" ? "var(--ne-muted)" : "var(--ne-text)" }}>
+          <option value="">{first}</option>
+          {!known && <option value={p.sku}>{p.sku}</option>}
           {skuOptions.map((o) => <option key={o.sku} value={o.sku}>{o.label}</option>)}
         </select>
+        {note && <span style={{ display: "block", marginTop: 3, fontSize: 11, color: p.kind === "other" || p.kind === "mixed" ? "var(--ne-warning)" : "var(--ne-muted)" }}>{note}</span>}
       </td>
     );
   };
@@ -199,6 +242,7 @@ export default function AdsTree({ storeId, ordersStore, datePreset, timeRange = 
   const row = (level, x, depth, extra) => {
     const s = statOf(level, x.id);
     const profit = extra.profit;
+    const product = productOf(level, x);
     return (
       <tr key={`${level}-${x.id}`} className={`ne-adt-row ne-adt-${level}`}>
         <td style={{ ...nameCell, paddingLeft: 10 + depth * 22 }}>
@@ -223,11 +267,11 @@ export default function AdsTree({ storeId, ordersStore, datePreset, timeRange = 
         <td style={cell}>{s.purchases > 0 ? rs(s.spend / s.purchases) : "—"}</td>
         <td style={cell}>{rs(s.revenue)}</td>
         <td style={cell}>{roas(s.revenue, s.spend)}</td>
-        {skuCell(level, x.id, extra.inherited)}
+        {skuCell(level, x.id, product)}
         <td style={{ ...cell, fontWeight: 700, color: profit.value === null ? "var(--ne-muted)" : profit.value >= 0 ? "var(--ne-success)" : "var(--ne-danger)" }}>
           {profit.value === null ? "—" : rs(profit.value)}{profit.partial && <span title={T("partial")} style={{ marginLeft: 4 }}>*</span>}
         </td>
-        <td style={cell}>{extra.be}</td>
+        <td style={cell}>{beRoas(product.sku)}</td>
       </tr>
     );
   };
@@ -288,20 +332,17 @@ export default function AdsTree({ storeId, ordersStore, datePreset, timeRange = 
                 const sets = adsetsOf(c.id);
                 const cOpen = !!open[c.id];
                 const cAds = (data.ads || []).filter((a) => a.campaign_id === c.id);
-                const cSku = own[`campaign:${c.id}`];
                 return (
                   <Fragment key={c.id}>
-                    {row("campaign", c, 0, { toggle: () => setOpen((o) => ({ ...o, [c.id]: !cOpen })), open: cOpen, profit: sumProfit(cAds), be: beRoas(cSku) })}
+                    {row("campaign", c, 0, { toggle: () => setOpen((o) => ({ ...o, [c.id]: !cOpen })), open: cOpen, profit: sumProfit(cAds) })}
                     {cOpen && sets.map((st) => {
                       const sOpen = !!open[st.id];
-                      const sSku = own[`adset:${st.id}`] || cSku;
                       return (
                         <Fragment key={st.id}>
-                          {row("adset", st, 1, { toggle: () => setOpen((o) => ({ ...o, [st.id]: !sOpen })), open: sOpen, profit: sumProfit(adsOf(st.id)), inherited: own[`adset:${st.id}`] ? null : cSku, be: beRoas(sSku) })}
+                          {row("adset", st, 1, { toggle: () => setOpen((o) => ({ ...o, [st.id]: !sOpen })), open: sOpen, profit: sumProfit(adsOf(st.id)) })}
                           {sOpen && adsOf(st.id).map((ad) => {
                             const p = adProfit(ad);
-                            const inh = own[`ad:${ad.id}`] ? null : own[`adset:${st.id}`] || cSku;
-                            return row("ad", ad, 2, { profit: { value: p, partial: p === null && statOf("ad", ad.id).spend > 0 }, inherited: inh, be: beRoas(skuForAd(ad)) });
+                            return row("ad", ad, 2, { profit: { value: p, partial: p === null && statOf("ad", ad.id).spend > 0 } });
                           })}
                         </Fragment>
                       );
