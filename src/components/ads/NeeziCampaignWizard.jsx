@@ -13,7 +13,7 @@ const firstImage = (p) => (typeof p?.images?.[0] === "string" ? p.images[0] : p?
 
 function Step({ n, title, done, children }) {
   return (
-    <div style={{ ...S.subBox, display: "grid", gap: 8 }}>
+    <div style={{ ...S.subBox, display: "grid", gap: 8, gridTemplateColumns: "minmax(0,1fr)" }}>
       <b style={{ fontSize: 13.5, display: "flex", gap: 8, alignItems: "center" }}>
         <span style={{ width: 22, height: 22, borderRadius: 99, display: "grid", placeItems: "center", fontSize: 11, color: "#fff", background: done ? "var(--ne-success)" : "var(--ne-grad)" }}>{done ? "✓" : n}</span>{title}
       </b>
@@ -199,7 +199,7 @@ export default function NeeziCampaignWizard({ storeId, storeName, open, onClose,
 
   return (
     <div className="nz" role="dialog" aria-modal="true" aria-label="Setup campaign with Neezi" style={{ position: "fixed", inset: 0, background: "rgba(15,18,30,.55)", zIndex: 1000005, display: "grid", placeItems: "center", padding: 12 }}>
-      <div style={{ width: 720, maxWidth: "100%", maxHeight: "92vh", overflowY: "auto", background: "var(--ne-surface)", borderRadius: 16, boxShadow: "0 24px 70px rgba(0,0,0,.35)", padding: 18, display: "grid", gap: 12 }}>
+      <div style={{ width: 720, maxWidth: "100%", maxHeight: "92vh", overflowY: "auto", background: "var(--ne-surface)", borderRadius: 16, boxShadow: "0 24px 70px rgba(0,0,0,.35)", padding: 18, display: "grid", gap: 12, gridTemplateColumns: "minmax(0,1fr)", boxSizing: "border-box" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
           <div><b style={{ fontSize: 17 }}>✨ Setup campaign with Neezi</b><div style={S.muted}>Sales campaign: Neezi texts likhega, ad sets aur ads banayega, phir live karega.</div></div>
           <button type="button" style={S.btn(false)} onClick={() => (run && !run.done && !run.error ? setRun((r) => ({ ...r, minimized: true })) : (setRun(null), (made.current = null), onClose()))}>{run && !run.done && !run.error ? "Chhupayein (kaam jari rahega)" : "Band karein"}</button>
