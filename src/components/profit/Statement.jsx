@@ -2,6 +2,7 @@ import { useMemo, useState, Fragment } from "react";
 import { parcelStatement } from "../../lib/profitCalc";
 import { rs, tone, dayName, Money, STAGES } from "./bits";
 import { OrderItems, SORTS } from "./Tables";
+import { vals, shownCols, useOpenCols, colCount, AllCols, MoneyHead, MoneyCells, Sequence } from "./money";
 
 // Parcel by parcel, like the courier's statement (user 2026-12-19): every order with its own charges, the ads of the day it came in
 // split over that day's orders, and its profit or loss at the end. On top: what all of them made together.
@@ -13,20 +14,6 @@ const GROUPS = [
   ["cancelled", "Cancel orders (sirf ads lage)", "Cancelled orders (ads only)", "var(--ne-muted)"],
   ["open", "Faisla baqi (abhi sirf ads)", "Not settled yet (ads only so far)", "var(--ne-accent)"],
 ];
-// [id, Roman Urdu, English, the amount of a row or of the total]; a column that is empty in the whole period is left out
-const COLS = [
-  ["cost", "Product cost", "Product cost", (r) => r.cost],
-  ["packing", "Packing", "Packing", (r) => r.packing],
-  ["shipping", "Shipping fee", "Shipping fee", (r) => r.shipping],
-  ["fuel", "Fuel", "Fuel", (r) => r.fuel],
-  ["vat", "VAT", "VAT", (r) => r.vat],
-  ["tax", "Courier tax", "Courier tax", (r) => r.tax],
-  ["loss", "Return / gum nuqsan", "Return / lost loss", (r) => r.loss],
-  ["fee", "Order fee", "Order fee", (r) => r.fee],
-];
-const minus = (n) => (Math.round(n) ? rs(-n) : "—");
-const flat = (r) => ({ ...r, ...r.m }); // (an order's own tax and fee are only charged once it is settled: r.m)
-
 function Dashboard({ t, s, order, L }) {
   const g = t.groups, x = t.total, spend = x.ads + t.idle;
   const result = order ? t.net : t.total.profit - t.other;
@@ -90,13 +77,15 @@ export default function Statement({ s, p, L }) {
     if (sort === "gain") return l.sort((a, b) => b.profit - a.profit);
     return l.sort((a, b) => b.d.localeCompare(a.d) || String(b.no).localeCompare(String(a.no), undefined, { numeric: true }));
   }, [t, p, stage, day, need, sort]);
-  const cols = COLS.filter(([, , , f]) => Math.round(f(t.total)) !== 0);
-  const sums = useMemo(() => { const x = { sale: 0, ads: 0, profit: 0 }; for (const [k] of COLS) x[k] = 0; for (const r of list) { const f = flat(r); for (const k of Object.keys(x)) x[k] += f[k]; } return x; }, [list]);
+  const oc = useOpenCols(), taxPct = Number(p.settings?.meta_tax_pct) || 0;
+  const v = useMemo(() => new Map(t.rows.map((o) => [o.id, vals(o.m, { adsIn: o.ads, taxPct, net: o.profit })])), [t, taxPct]);
+  const cols = useMemo(() => shownCols([...v.values()]), [v]);
+  const sums = useMemo(() => { const x = {}; for (const r of list) for (const [k, n] of Object.entries(v.get(r.id))) x[k] = (x[k] || 0) + n; return x; }, [list, v]);
   const byDay = Object.fromEntries(t.days.map((d) => [d.day, d]));
   const pages = Math.max(1, Math.ceil(list.length / SIZE)), at = Math.min(page, pages - 1);
   const set = (f) => (v) => { f(v); setPage(0); setOpen(null); };
   const have = Object.keys(STAGES).filter((k) => s.total[k] > 0);
-  const span = cols.length + 6;
+  const span = 3 + colCount(cols, oc.open) + 1;
   const shown = list.slice(at * SIZE, at * SIZE + SIZE);
 
   return (
@@ -112,14 +101,15 @@ export default function Statement({ s, p, L }) {
             <select aria-label="Status" value={stage} onChange={(e) => set(setStage)(e.target.value)}><option value="">{L("Sab status", "All statuses")} ({t.rows.length})</option>{have.map((k) => <option key={k} value={k}>{L(STAGES[k][0], STAGES[k][1])} ({s.total[k]})</option>)}</select>
             <select aria-label={L("Tareekh", "Date")} value={day} onChange={(e) => set(setDay)(e.target.value)}><option value="">{L("Sab tareekhein", "All dates")}</option>{t.days.filter((d) => d.shown).map((d) => <option key={d.day} value={d.day}>{dayName(d.day)} ({d.shown})</option>)}</select>
             <select aria-label={L("Tarteeb", "Sort")} value={sort} onChange={(e) => set(setSort)(e.target.value)}>{SORTS.map(([k, ur, en]) => <option key={k} value={k}>{L(ur, en)}</option>)}</select>
+            <AllCols cols={cols} oc={oc} L={L} />
           </div>
           <div className="pf-scroll"><table className="pf-orders pf-state">
-            <thead><tr><th>{L("Parcel", "Parcel")}</th><th className="hide-s">Status</th><th className="hide-s">{L("Sheher", "City")}</th><th className="hide-s">Sale (COD)</th>{cols.map(([k, ur, en]) => <th key={k} className="hide-s">{L(ur, en)}</th>)}<th>Ads</th><th>Profit / Loss</th></tr></thead>
+            <MoneyHead lead={[["o", L("Parcel", "Parcel")], ["st", "Status", "hide-s"], ["c", L("Sheher", "City"), "hide-s"]]} tail={[["n", "Profit / Loss"]]} cols={cols} oc={oc} L={L} />
             <tbody>
-              <tr className="total"><td>{L("Kul", "Total")}<span className="only-s">, {list.length} orders</span></td><td className="hide-s">{list.length} orders</td><td className="hide-s" /><td className="hide-s">{rs(sums.sale)}</td>{cols.map(([k]) => <td key={k} className="hide-s">{minus(sums[k])}</td>)}<td>{minus(sums.ads)}</td><Money n={sums.profit} /></tr>
+              <tr className="total"><td>{L("Kul", "Total")}<span className="only-s">, {list.length} orders</span></td><td className="hide-s">{list.length} orders</td><td className="hide-s" /><MoneyCells v={sums} cols={cols} oc={oc} /><Money n={sums.net || 0} /></tr>
               {shown.map((o, i) => {
                 const status = <span className="pf-st"><i style={{ background: STAGES[o.stage][2] }} />{L(STAGES[o.stage][0], STAGES[o.stage][1])}</span>;
-                const f = flat(o), d = byDay[o.d], first = sort === "new" && (i === 0 || shown[i - 1].d !== o.d);
+                const f = v.get(o.id), d = byDay[o.d], first = sort === "new" && (i === 0 || shown[i - 1].d !== o.d);
                 return (
                   <Fragment key={o.id}>
                     {first && <tr className="day"><td colSpan={span}><div><b>{dayName(o.d)}</b><span>{L(`Ads ${rs(d.spend)} ÷ ${d.orders} orders = ${rs(d.per)} har order`, `Ads ${rs(d.spend)} ÷ ${d.orders} orders = ${rs(d.per)} per order`)}</span></div></td></tr>}
@@ -127,19 +117,16 @@ export default function Statement({ s, p, L }) {
                       <td><button type="button" className="pf-link" aria-expanded={open === o.id} onClick={() => setOpen(open === o.id ? null : o.id)}>{o.no}</button><div className="pf-small">{sort === "new" ? o.tr || "" : `${dayName(o.d)}${o.tr ? `, ${o.tr}` : ""}`}</div><div className="only-s pf-small">{status}</div></td>
                       <td className="hide-s">{status}</td>
                       <td className="hide-s">{o.city || "—"}</td>
-                      <td className="hide-s">{o.stage === "delivered" ? rs(f.sale) : <span className="pf-small">({rs(o.cod)})</span>}</td>
-                      {cols.map(([k]) => <td key={k} className="hide-s">{minus(f[k])}</td>)}
-                      <td>{minus(o.ads)}</td><Money n={o.profit} />
+                      <MoneyCells v={f} cols={cols} oc={oc} sale={o.stage === "delivered" ? rs(f.sale) : <span className="pf-small">({rs(o.cod)})</span>} />
+                      <Money n={o.profit} />
                     </tr>
                     {open === o.id && (
                       <tr className="sub"><td colSpan={span}><div className="pf-detail">
                         <OrderItems o={o} p={p} L={L} />
-                        <dl className="pf-list">
-                          {[["Sale (COD)", f.sale], ...COLS.map(([, ur, en, get]) => [L(ur, en), -get(f)])].filter(([, n]) => Math.round(n)).map(([k, n]) => <div key={k}><dt>{k}</dt><dd>{rs(n)}</dd></div>)}
-                          <div><dt>Ads ({L(`${dayName(o.d)} ka ${rs(d.spend)} ÷ ${d.orders}`, `${rs(d.spend)} of ${dayName(o.d)} ÷ ${d.orders}`)})</dt><dd>{minus(o.ads)}</dd></div>
-                          <div className="sum"><dt>{o.profit < 0 ? L("Nuqsan", "Loss") : "Profit"}</dt><dd className={tone(o.profit)}>{rs(o.profit)}</dd></div>
-                          {o.if_delivered != null && <small>{L(`Deliver ho gaya to ${rs(o.if_delivered)} bachega.`, `If it is delivered: ${rs(o.if_delivered)}.`)}</small>}
-                        </dl>
+                        <div>
+                          <Sequence v={f} L={L} extra={{ ads: `(${L(`${dayName(o.d)} ka ${rs(d.spend)} ÷ ${d.orders}`, `${rs(d.spend)} of ${dayName(o.d)} ÷ ${d.orders}`)})` }} />
+                          {o.if_delivered != null && <small className="pf-small">{L(`Deliver ho gaya to ${rs(o.if_delivered)} bachega.`, `If it is delivered: ${rs(o.if_delivered)}.`)}</small>}
+                        </div>
                       </div></td></tr>
                     )}
                   </Fragment>

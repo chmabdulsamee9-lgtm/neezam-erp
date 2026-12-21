@@ -103,3 +103,11 @@ test("parcel statement of a courier statement: the ads of the day the order came
   const t = parcelStatement(p, summarize(p, { from: "2026-12-07", to: "2026-12-09", basis: "statement" }));
   assert.equal(t.rows.length, 1); near(t.rows[0].ads, 250); near(t.idle, 0);
 });
+
+test("the courier's charges one by one add up to what the parcel pays", () => {
+  const p = prepare(base([order("delivered", "2026-12-02", { ship: 130, tax: 40, f: [100, 12, 18, 25, 15] }), order("returned", "2026-12-02", { ship: 130, f: [100, 12, 18, 0, 0] }), order("delivered", "2026-12-03")]));
+  const n = summarize(p, { from: "2026-12-01", to: "2026-12-31" }).total.now;
+  near(n.c_ship + n.c_fuel + n.c_vat, n.courier + n.return_courier);
+  near(n.t_inc + n.t_sales, n.tax);
+  assert.deepEqual([n.c_fuel, n.c_vat, n.t_inc, n.t_sales], [24, 36, 65, 15], "no f: everything is shipping fee and income tax");
+});

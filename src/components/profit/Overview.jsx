@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { metrics, simulator, findings } from "../../lib/profitCalc";
-import { rs, pct, tone, periodName, periodShort, moneyLines } from "./bits";
+import { rs, pct, tone, periodName, periodShort } from "./bits";
+import { moneyLines, useOpenCols } from "./money";
 
 // The first tab of Profit / Loss: the result, how the orders moved, where the money went, what is wrong and what would help.
 
@@ -55,7 +56,14 @@ function Breakdown({ t, basis, L }) {
   const [sc, setSc] = useState("now");
   const s = basis === "statement" ? "now" : sc;
   const lines = moneyLines(t, s).filter(([id, , , n]) => id === "sale" || Math.round(n) !== 0);
-  const sale = lines[0][3], per = s === "now" ? t.delivered : 0;
+  const sale = lines[0][3], per = s === "now" ? t.delivered : 0, oc = useOpenCols();
+  const line = (id, label, n, cls, btn) => (
+    <tr key={id} className={cls}>
+      <td>{btn || label}</td>
+      <td className="barcol" aria-hidden="true"><i className={id === "sale" ? "sale" : "out"} style={{ width: `${sale > 0 ? Math.min(100, (Math.abs(n) / sale) * 100) : 0}%` }} /></td>
+      <td>{rs(n)}</td><td>{sale > 0 ? pct(Math.abs(n) / sale) : "—"}</td>{per > 0 && <td className="hide-s">{rs(n / per)}</td>}
+    </tr>
+  );
   return (
     <div className="pf-card">
       <div className="pf-row">
@@ -65,13 +73,11 @@ function Breakdown({ t, basis, L }) {
       <div className="pf-scroll"><table className="pf-money">
         <thead><tr><th /><th className="barcol" aria-hidden="true" /><th>{L("Raqam", "Amount")}</th><th>{L("Sale ka hissa", "Share of sales")}</th>{per > 0 && <th className="hide-s">{L("Har delivered pe", "Per delivered")}</th>}</tr></thead>
         <tbody>
-          {lines.map(([id, ur, en, n]) => (
-            <tr key={id} className={id === "sale" ? "main" : ""}>
-              <td>{L(ur, en)}</td>
-              <td className="barcol" aria-hidden="true"><i className={id === "sale" ? "sale" : "out"} style={{ width: `${sale > 0 ? Math.min(100, (Math.abs(n) / sale) * 100) : 0}%` }} /></td>
-              <td>{rs(n)}</td><td>{sale > 0 ? pct(Math.abs(n) / sale) : "—"}</td>{per > 0 && <td className="hide-s">{rs(n / per)}</td>}
-            </tr>
-          ))}
+          {lines.flatMap(([id, ur, en, n, parts]) => {
+            const more = parts.length > 1, on = more && oc.open[id];
+            const btn = more && <button type="button" className="pf-colbtn" aria-expanded={!!on} onClick={() => oc.toggle(id)}>{L(ur, en)}<span aria-hidden="true">{on ? "−" : "+"}</span></button>;
+            return [line(id, L(ur, en), n, id === "sale" ? "main" : "", btn), ...(on ? parts.map(([k, pur, pen, pn]) => line(k, L(pur, pen), pn, "part")) : [])];
+          })}
           <tr className="sum"><td>Net profit</td><td className="barcol" aria-hidden="true"><i className={t.profit[s] < 0 ? "out" : "gain"} style={{ width: `${sale > 0 ? Math.min(100, (Math.abs(t.profit[s]) / sale) * 100) : 0}%` }} /></td><td className={tone(t.profit[s])}>{rs(t.profit[s])}</td><td>{sale > 0 ? pct(t.profit[s] / sale) : "—"}</td>{per > 0 && <td className="hide-s">{rs(t.profit[s] / per)}</td>}</tr>
         </tbody>
       </table></div>

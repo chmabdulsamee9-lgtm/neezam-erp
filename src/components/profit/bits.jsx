@@ -30,22 +30,3 @@ export const STAGES = {
   returned: ["Returned", "Returned", "var(--ne-danger)"],
   lost: ["Gum / damage", "Lost / damaged", "var(--ne-danger)"],
 };
-
-/** the money lines of a summary row for a scenario: [id, Roman Urdu, English, amount (minus = cost)] */
-export function moneyLines(x, scenario) {
-  const m = scenario === "approved" ? x.approved_est : x[scenario];
-  return [
-    ["sale", "Sale (COD)", "Sales (COD)", m.sale],
-    ["cost", "Product cost", "Product cost", -m.cost],
-    ["packing", "Packing", "Packing", -m.packing],
-    ["courier", "Delivered parcel ki courier fee", "Courier fee, delivered parcels", -m.courier],
-    ["tax", "Tax jo courier kaat leta hai", "Tax withheld by the courier", -m.tax],
-    ["return_courier", "Returned parcel ki courier fee", "Courier fee, returned parcels", -m.return_courier],
-    ["return_loss", "Return pe packing / product ka nuqsan", "Packing and product lost on returns", -m.return_loss],
-    ["lost_loss", "Gum / damage parcel", "Lost / damaged parcels", -m.lost_loss],
-    ["ads", "Ads", "Ads", -x.ads],
-    ["ads_tax", "Ads pe tax", "Tax on ads", -x.ads_tax],
-    ["fee", "Delivered order fee", "Fee per delivered order", -m.fee],
-    ["other", "Salary aur baqi kharcha", "Salary and other expenses", -x.other],
-  ];
-}

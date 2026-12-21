@@ -29,7 +29,8 @@ export function periodsOf(kind, first, today) {
   return out;
 }
 
-const FIELDS = ["sale", "cost", "packing", "courier", "tax", "return_loss", "return_courier", "lost_loss", "fee"];
+// c_ship + c_fuel + c_vat = courier + return_courier and t_inc + t_sales = tax: the courier's charges one by one, only to show them
+const FIELDS = ["sale", "cost", "packing", "courier", "tax", "return_loss", "return_courier", "lost_loss", "fee", "c_ship", "c_fuel", "c_vat", "t_inc", "t_sales"];
 const money = () => Object.fromEntries(FIELDS.map((f) => [f, 0]));
 const addTo = (t, o, w = 1) => { for (const f of FIELDS) t[f] += o[f] * w; };
 /** money in, less everything that depends on the parcel (before ads and other expenses) */
@@ -43,9 +44,11 @@ const share = (o) => {
 function lineMoney(o, i, s, fee) {
   const [, qty, , unit, pack, loss] = o.lines[i];
   const full = (unit || 0) * qty, packing = (pack || 0) * qty;
+  const [, fuel = 0, vat = 0, inc = o.tax] = o.f || [];
+  const parts = { c_ship: (o.ship - fuel - vat) * s, c_fuel: fuel * s, c_vat: vat * s };
   return {
-    delivered: { ...money(), sale: o.cod * s, cost: full - packing, packing, courier: o.ship * s, tax: o.tax * s, fee: fee * s },
-    returned: { ...money(), return_loss: loss * qty, return_courier: o.ship * s },
+    delivered: { ...money(), sale: o.cod * s, cost: full - packing, packing, courier: o.ship * s, tax: o.tax * s, fee: fee * s, ...parts, t_inc: inc * s, t_sales: (o.tax - inc) * s },
+    returned: { ...money(), return_loss: loss * qty, return_courier: o.ship * s, ...parts },
     lost: { ...money(), lost_loss: full },
   };
 }
@@ -184,8 +187,7 @@ export function parcelStatement(p, s) {
   const groups = Object.fromEntries(["delivered", "returned", "lost", "cancelled", "open"].map((g) => [g, { n: 0, ads: 0, profit: 0 }]));
   const rows = s.orders.map((o) => {
     const d = day(o.d), group = groupOf(o.stage), ads = d.per, profit = o.before_ads - ads;
-    const [shipping, fuel, vat] = o.stage === "delivered" || o.stage === "returned" ? o.f || [o.ship, 0, 0] : [0, 0, 0];
-    const r = { ...o, group, shipping, fuel, vat, loss: o.m.return_loss + o.m.lost_loss, ads, profit };
+    const r = { ...o, group, shipping: o.m.c_ship, fuel: o.m.c_fuel, vat: o.m.c_vat, loss: o.m.return_loss + o.m.lost_loss, ads, profit };
     if (group === "open") { const m = money(); for (const l of o.lines) addTo(m, l.m.delivered); r.if_delivered = margin(m) - ads; }
     for (const f of FIELDS) total[f] += o.m[f];
     for (const f of ["shipping", "fuel", "vat", "loss", "ads", "profit"]) total[f] += r[f];

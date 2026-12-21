@@ -1,0 +1,123 @@
+/* eslint-disable react-refresh/only-export-components */
+import { useState } from "react";
+import { rs, tone } from "./bits";
+
+// The money of an order, a product or a period in one fixed order, the same on every tab (user 2026-12-21):
+// sale -> product -> courier -> return / lost -> advertiser fee -> ads -> other -> profit or loss.
+// A group with more than one part opens and closes; open ones stay open on every tab (localStorage).
+
+/** [id, Roman Urdu, English, parts: [id, Roman Urdu, English]] */
+export const GROUPS = [
+  ["sale", "Sale (COD)", "Sale (COD)", [["sale", "Sale (COD)", "Sale (COD)"]]],
+  ["product", "Product", "Product", [["cost", "Product cost", "Product cost"], ["packing", "Packing", "Packing"]]],
+  ["courier", "Courier", "Courier", [["c_ship", "Shipping fee", "Shipping fee"], ["c_fuel", "Fuel", "Fuel"], ["c_vat", "VAT", "VAT"], ["t_inc", "Income tax", "Income tax"], ["t_sales", "Sales tax", "Sales tax"]]],
+  ["loss", "Return / gum nuqsan", "Return / lost loss", [["return_loss", "Return pe samaan, packing", "Goods, packing lost on returns"], ["lost_loss", "Gum / damage parcel", "Lost / damaged parcel"]]],
+  ["fee", "Advertiser fee", "Advertiser fee", [["fee", "Advertiser fee", "Advertiser fee"]]],
+  ["ads", "Ads", "Ads", [["ad_spend", "Ad spend", "Ad spend"], ["ad_tax", "Ads pe tax", "Tax on ads"]]],
+  ["other", "Salary / baqi kharcha", "Salary / other", [["other", "Salary aur baqi kharcha", "Salary and other expenses"]]],
+];
+const PARTS = GROUPS.flatMap(([, , , parts]) => parts.map(([id]) => id));
+
+/** the values of a row: m = money (now or a scenario), ads with their tax inside (adsIn) or apart (ads, adsTax); net = the result */
+export function vals(m, { ads = 0, adsTax = 0, adsIn = null, taxPct = 0, other = 0, net }) {
+  const v = Object.fromEntries(PARTS.map((k) => [k, Number(m[k]) || 0]));
+  if (adsIn != null) { v.ad_spend = adsIn / (1 + taxPct / 100); v.ad_tax = adsIn - v.ad_spend; } else { v.ad_spend = ads; v.ad_tax = adsTax; }
+  v.other = other;
+  v.net = net;
+  return v;
+}
+export const groupSum = (v, g) => g[3].reduce((a, [k]) => a + (v[k] || 0), 0);
+
+/** the groups and parts that have money in any of these rows (sale always) */
+export function shownCols(rows) {
+  const has = (k) => rows.some((v) => Math.round(v[k] || 0) !== 0);
+  return GROUPS.map(([id, ur, en, parts]) => [id, ur, en, parts.filter(([k]) => has(k))]).filter(([id, , , parts]) => id === "sale" || parts.length);
+}
+
+const KEY = "ne_pf_open_cols";
+/** which groups are open: shared by every tab */
+export function useOpenCols() {
+  const [open, setOpen] = useState(() => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } });
+  const save = (o) => { setOpen(o); try { localStorage.setItem(KEY, JSON.stringify(o)); } catch { /* private mode */ } };
+  return {
+    open,
+    toggle: (id) => save({ ...open, [id]: !open[id] }),
+    setAll: (on) => save(on ? Object.fromEntries(GROUPS.map(([id]) => [id, true])) : {}),
+  };
+}
+const wide = (g, open) => open[g[0]] && g[3].length > 1;
+export const colCount = (cols, open) => cols.reduce((a, g) => a + (wide(g, open) ? g[3].length : 1), 0);
+
+/** a button that opens or closes every group */
+export function AllCols({ cols, oc, L }) {
+  const can = cols.filter((g) => g[3].length > 1);
+  if (!can.length) return null;
+  const all = can.every((g) => oc.open[g[0]]);
+  return <button type="button" className="pf-btn" aria-pressed={all} onClick={() => oc.setAll(!all)}>{all ? L("Kharche band karein", "Hide the details") : L("Har kharcha alag dikhayein", "Show every charge")}</button>;
+}
+
+/** the header: lead and tail are [key, label, className]; open groups get a second row with their parts */
+export function MoneyHead({ lead, tail, cols, oc, L, hide = "hide-s" }) {
+  const two = cols.some((g) => wide(g, oc.open));
+  const span = two ? 2 : undefined;
+  const th = ([k, label, cls = ""]) => <th key={k} rowSpan={span} className={cls}>{label}</th>;
+  return (
+    <thead>
+      <tr>
+        {lead.map(th)}
+        {cols.map((g) => {
+          const [id, ur, en, parts] = g, w = wide(g, oc.open), cls = id === "sale" ? "" : hide;
+          return (
+            <th key={id} colSpan={w ? parts.length : undefined} rowSpan={w ? undefined : span} className={`${cls} ${w ? "pf-grp" : ""}`}>
+              {parts.length > 1 ? <button type="button" className="pf-colbtn" aria-expanded={w} title={w ? L("Band karein", "Close") : L("Kholein", "Open")} onClick={() => oc.toggle(id)}>{L(ur, en)}<span aria-hidden="true">{w ? "−" : "+"}</span></button> : L(ur, en)}
+            </th>
+          );
+        })}
+        {tail.map(th)}
+      </tr>
+      {two && <tr className="pf-parts">{cols.filter((g) => wide(g, oc.open)).flatMap((g) => g[3].map(([k, ur, en]) => <th key={k} className={hide}>{L(ur, en)}</th>))}</tr>}
+    </thead>
+  );
+}
+
+const minus = (n) => (n == null ? "—" : Math.round(n) ? rs(-n) : "—");
+/** the money cells of a row; sale can be drawn by the caller */
+export function MoneyCells({ v, cols, oc, sale, hide = "hide-s" }) {
+  return cols.map((g) => {
+    const [id, , , parts] = g;
+    if (id === "sale") return <td key={id}>{sale ?? rs(v.sale)}</td>;
+    if (wide(g, oc.open)) return parts.map(([k]) => <td key={k} className={`${hide} pf-part`}>{v[k] == null ? "—" : minus(v[k])}</td>);
+    const n = parts.some(([k]) => v[k] == null) ? null : groupSum(v, g);
+    return <td key={id} className={hide}>{minus(n)}</td>;
+  });
+}
+
+/** one row's money as a list in the same order: groups with their parts under them, then the result */
+export function Sequence({ v, L, result, extra }) {
+  const groups = shownCols([v]);
+  return (
+    <dl className="pf-list pf-seq">
+      {groups.map((g) => {
+        const [id, ur, en, parts] = g, n = groupSum(v, g);
+        if (id === "sale") return <div key={id} className="main"><dt>Sale (COD)</dt><dd>{rs(n)}</dd></div>;
+        return (
+          <div key={id} className="grp">
+            <div><dt>{L(ur, en)}{id === "ads" && extra?.ads ? <small> {extra.ads}</small> : null}</dt><dd>{rs(-n)}</dd></div>
+            {parts.length > 1 && parts.map(([k, pur, pen]) => <div key={k} className="part"><dt>{L(pur, pen)}</dt><dd>{rs(-v[k])}</dd></div>)}
+          </div>
+        );
+      })}
+      <div className="sum"><dt>{result ?? (v.net < 0 ? L("Nuqsan", "Loss") : "Profit")}</dt><dd className={tone(v.net)}>{rs(v.net)}</dd></div>
+    </dl>
+  );
+}
+
+/** the money of a summary row for a scenario as groups: [id, Roman Urdu, English, amount (minus = cost), parts [id, ur, en, amount]] */
+export function moneyLines(x, scenario) {
+  const m = scenario === "approved" ? x.approved_est : x[scenario];
+  const v = vals(m, { ads: x.ads, adsTax: x.ads_tax, other: x.other || 0 });
+  return GROUPS.map((g) => {
+    const sign = g[0] === "sale" ? 1 : -1;
+    return [g[0], g[1], g[2], sign * groupSum(v, g), g[3].map(([k, ur, en]) => [k, ur, en, sign * v[k]]).filter(([, , , n]) => Math.round(n) !== 0)];
+  });
+}
