@@ -5,6 +5,7 @@ import { workerFetch } from "../lib/storeApi";
 import { useLanguage, useTranslation } from "../i18n";
 import AdsManagerEditor from "./ads/AdsManagerEditor";
 import ScaleCampaign from "./ads/ScaleCampaign";
+import AddBudget from "./ads/AddBudget";
 
 const CF_URL = "https://neezam-erp.chmabdulsamee9.workers.dev";
 const rs = (n) => (n === null || n === undefined || !Number.isFinite(Number(n)) ? "—" : `Rs ${Math.round(Number(n)).toLocaleString()}`);
@@ -31,6 +32,7 @@ export default function AdsTree({ storeId, datePreset, timeRange = null, reloadK
   const [adding, setAdding] = useState(null); // { campaign } | { adset }
   const [winners, setWinners] = useState({}); // { [campaignId]: { winners, options } } ad sets with ROAS 3.5+ (last 3 days)
   const [scaling, setScaling] = useState(null); // campaign
+  const [budgeting, setBudgeting] = useState(null); // campaign: "Add budget"
 
   const call = useCallback((path, extra = {}) => workerFetch(CF_URL, path, { method: "POST", body: JSON.stringify({ store_id: storeId, ...extra }) }), [storeId]);
 
@@ -264,6 +266,10 @@ export default function AdsTree({ storeId, datePreset, timeRange = null, reloadK
               <button type="button" className="ne-acc-outline" style={{ padding: "3px 9px", fontSize: 11, fontWeight: 700, color: "var(--ne-success)", borderColor: "var(--ne-success)" }}
                 title={`${winners[x.id].winners.length} ad set ka ROAS pichle 3 din mein 3.5+ hai`} onClick={() => setScaling(x)}>Scale</button>
             )}
+            {level === "campaign" && x.status === "ACTIVE" && !x.daily_budget && !x.lifetime_budget && (
+              <button type="button" className="ne-acc-outline" style={{ padding: "3px 9px", fontSize: 11, fontWeight: 700, whiteSpace: "nowrap" }}
+                title="Best ad set duplicate karke naye creatives aur budget add karein" disabled={!!budgeting} onClick={() => setBudgeting(x)}>Add budget</button>
+            )}
             <span>
               <span style={{ fontWeight: 600, display: "block" }}>{x.name || x.id}</span>
               <span style={{ fontSize: 11, color: "var(--ne-muted)" }}>{T(`level_${level}`)} · {String(x.effective_status || x.status || "").toLowerCase().replace(/_/g, " ")}</span>
@@ -368,6 +374,7 @@ export default function AdsTree({ storeId, datePreset, timeRange = null, reloadK
         <AdsManagerEditor storeId={storeId} tree={data} start={editing} onClose={() => setEditing(null)} onChanged={() => load(true)}
           onNewChild={(parent) => { setEditing(null); setAdding(parent); }} />
       )}
+      {budgeting && <AddBudget storeId={storeId} campaign={budgeting} onClose={() => setBudgeting(null)} onDone={() => { load(true); loadWinners(true); }} />}
       {scaling && <ScaleCampaign campaign={scaling} info={winners[scaling.id]} call={call} onClose={() => setScaling(null)} onDone={() => { load(true); loadWinners(true); }} />}
       {adding && <AdsManagerEditor storeId={storeId} tree={data} create={adding} onClose={() => setAdding(null)} onChanged={() => load(true)} />}
     </div>
