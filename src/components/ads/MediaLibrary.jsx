@@ -14,16 +14,17 @@ export const mediaKey = (m) => `${m.kind}:${m.hash || m.id}`;
 const mb = (n) => `${(n / 1048576).toFixed(1)} MB`;
 
 /** every upload with its own progress */
-export function UploadList({ jobs }) {
+export function UploadList({ jobs, uploads }) {
   return (
     <div className="nz-list" role="status">
       {jobs.map((j) => {
         const p = j.p != null ? Math.round(j.p * 100) : null;
         const text = j.state === "wait" ? "Line mein hai" : j.state === "up" ? (p == null || p >= 100 ? "Meta ko ja rahi hai..." : `${p}% upload`) : j.state === "process" ? `Meta process kar raha hai${p != null ? ` · ${p}%` : "..."}` : j.state === "done" ? "Ho gayi ✓" : j.error;
         return (
-          <div key={j.id} className="nz-item" style={{ gridTemplateColumns: "minmax(0,1fr)" }}>
+          <div key={j.id} className="nz-item" style={{ gridTemplateColumns: "minmax(0,1fr) auto" }}>
             <div><div className="nz-name" title={j.name}>{j.name}</div><div className={`nz-meta ${j.state === "error" ? "bad" : ""}`}>{mb(j.size)} · {text}</div>
               {(j.state === "up" || j.state === "process") && <div className="nz-bar"><i className={p == null ? "wait" : ""} style={{ width: `${Math.max(3, p ?? 0)}%` }} /></div>}</div>
+            {j.state === "error" && <div style={{ display: "flex", gap: 4, alignItems: "center" }}><button type="button" style={{ ...S.btn(false), padding: "5px 12px", fontSize: 12 }} onClick={() => uploads.retry(j.id)}>Dobara</button><button type="button" className="nz-x" aria-label={`${j.name} hatayein`} onClick={() => uploads.remove(j.id)}>×</button></div>}
           </div>
         );
       })}
@@ -109,7 +110,7 @@ export default function MediaLibrary({ storeId, pageId, instagramId, onPick, onC
 
   const list = (items || []).filter((x) => !q || `${x.name || ""} ${x.title || ""} ${x.message || ""} ${x.caption || ""}`.toLowerCase().includes(q.toLowerCase()));
   return (
-    <div role="dialog" aria-modal="true" aria-label="Media" onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(15,18,30,.55)", zIndex: 1000010, display: "grid", placeItems: "center", padding: 16 }}>
+    <div className="nz" role="dialog" aria-modal="true" aria-label="Media" onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(15,18,30,.55)", zIndex: 1000010, display: "grid", placeItems: "center", padding: 16 }}>
       <div onClick={(e) => e.stopPropagation()} style={{ width: 980, maxWidth: "96vw", height: "82vh", background: "var(--ne-surface)", borderRadius: 14, boxShadow: "0 24px 70px rgba(0,0,0,.35)", display: "grid", gridTemplateRows: multi ? "auto minmax(0,1fr) auto" : "auto minmax(0,1fr)", overflow: "hidden" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "14px 18px", borderBottom: "1px solid var(--ne-border)" }}>
           <div><b style={{ fontSize: 16 }}>Media chunein</b><div style={S.muted}>Files Meta ke ad account library mein jati hain, eNeezam mein save nahi hoti.</div></div>
@@ -139,14 +140,14 @@ export default function MediaLibrary({ storeId, pageId, instagramId, onPick, onC
             {tab === "upload" && (
               <div onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)} onDrop={(e) => { e.preventDefault(); setDrag(false); files(e.dataTransfer.files); }}
                 onClick={() => !busy && fileRef.current?.click()}
-                style={{ border: `2px dashed ${drag ? "var(--ne-accent)" : "var(--ne-border)"}`, borderRadius: 14, padding: "56px 20px", textAlign: "center", cursor: busy ? "default" : "pointer", background: drag ? "var(--ne-accent-soft, rgba(99,102,241,.08))" : "var(--ne-bg)", display: "grid", gap: 8, justifyItems: "center" }}>
+                style={{ border: `2px dashed ${drag ? "var(--ne-accent)" : "var(--ne-border)"}`, borderRadius: 14, padding: multi && uploads.jobs.length ? "18px 20px" : "56px 20px", textAlign: "center", cursor: busy ? "default" : "pointer", background: drag ? "var(--ne-accent-soft, rgba(99,102,241,.08))" : "var(--ne-bg)", display: "grid", gap: 8, justifyItems: "center" }}>
                 <div style={{ width: 54, height: 54, borderRadius: 14, display: "grid", placeItems: "center", background: "var(--ne-grad)", color: "#fff", fontSize: 26 }}>↑</div>
                 <b style={{ fontSize: 15 }}>{multi ? "Videos ya tasveerein yahan chhorein, ya click karke chunein (ek sath kai)" : "Video ya tasveer yahan chhorein, ya click karke chunein"}</b>
                 <span style={S.muted}>Video: MP4 / MOV, 9:16 (Reels, Stories) ya 1:1 / 4:5 (Feed), 95 MB tak · Tasveer: JPG / PNG, 1080×1080 ya 1080×1350</span>
                 <input ref={fileRef} type="file" accept="video/*,image/jpeg,image/png" multiple={multi} style={{ display: "none" }} disabled={!!busy} onChange={(e) => { files(e.target.files); if (multi) e.target.value = ""; }} />
               </div>
             )}
-            {tab === "upload" && multi && uploads.jobs.length > 0 && <UploadList jobs={uploads.jobs} />}
+            {tab === "upload" && multi && uploads.jobs.length > 0 && <UploadList jobs={uploads.jobs} uploads={uploads} />}
             {tab !== "upload" && (
               <>
                 <input style={S.input} placeholder="Dhoondein" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -165,7 +166,7 @@ export default function MediaLibrary({ storeId, pageId, instagramId, onPick, onC
                       else if (tab === "page_posts") onPick({ kind: "post", id: x.id, picture: x.picture, name: label });
                       else onPick({ kind: "instagram", id: x.id, picture: x.picture, name: label }); };
                     return (
-                      <div key={x.hash || x.id} className={`nz-card ${no ? "on" : ""}`} role="button" aria-pressed={multi ? !!no : undefined} tabIndex={0} title={label} onClick={choose} onKeyDown={(e) => e.key === "Enter" && choose()}
+                      <div key={x.hash || x.id} className={`nz-card ${no || wait ? "on" : ""}`} role="button" aria-pressed={multi ? !!no : undefined} tabIndex={0} title={label} onClick={choose} onKeyDown={(e) => e.key === "Enter" && choose()}
                         style={{ breakInside: "avoid", marginBottom: 12, border: "1px solid var(--ne-border)", borderRadius: 12, overflow: "hidden", background: "var(--ne-surface)", cursor: busy ? "default" : "pointer", color: "var(--ne-text)" }}>
                         <div style={{ position: "relative", background: "#111", aspectRatio: ratio }}>
                           {pic ? <img src={pic} alt="" loading="lazy" style={{ width: "100%", height: ratio ? "100%" : "auto", objectFit: "contain", display: "block", borderRadius: 0 }} /> : <div style={{ aspectRatio: "1", display: "grid", placeItems: "center", ...S.muted }}>No preview</div>}

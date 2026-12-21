@@ -291,7 +291,7 @@ export default function NeeziCampaignWizard({ storeId, storeName, open, onClose,
                   );
                 })}
               </div>
-              {uploads.jobs.some((j) => j.state !== "done") && <UploadList jobs={uploads.jobs.filter((j) => j.state !== "done")} />}
+              {uploads.jobs.some((j) => j.state !== "done") && <UploadList jobs={uploads.jobs.filter((j) => j.state !== "done")} uploads={uploads} />}
               <button type="button" className="nz-add" onClick={() => setLib(true)}>+ {media.length ? "Aur videos ya tasveerein" : "Videos ya tasveerein chunein"}</button>
               {plan && media.length > 0 && (
                 <>

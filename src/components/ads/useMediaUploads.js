@@ -53,12 +53,15 @@ export default function useMediaUploads(storeId, onReady) {
       if (all.current.some((j) => j.name === file.name && j.size === file.size && j.state !== "error")) continue;
       const id = ++seq.current, video = isVideo(file);
       const error = !video && !isImage(file) ? "Sirf MP4, MOV, JPG ya PNG" : video && file.size > MAX ? "95 MB se bari hai" : null;
-      all.current = [...all.current.filter((j) => !(j.name === file.name && j.size === file.size)), { id, name: file.name, size: file.size, video, state: error ? "error" : "wait", p: null, error }];
+      all.current = [...all.current.filter((j) => !(j.name === file.name && j.size === file.size)), { id, name: file.name, size: file.size, video, file, state: error ? "error" : "wait", p: null, error }];
       if (!error) queue.current.push({ id, file });
     }
     setJobs(all.current);
     pump();
   }, [pump]);
 
-  return { jobs, add, active: jobs.filter((j) => LIVE.includes(j.state)).length };
+  const remove = useCallback((id) => { all.current = all.current.filter((j) => j.id !== id); setJobs(all.current); }, []);
+  const retry = useCallback((id) => { const j = all.current.find((y) => y.id === id); if (j) { remove(id); add([j.file]); } }, [add, remove]);
+
+  return { jobs, add, remove, retry, active: jobs.filter((j) => LIVE.includes(j.state)).length };
 }

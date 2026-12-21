@@ -1,7 +1,7 @@
 /* Neezi campaign wizard: budget steps, content list, ad set plan; media window with uploads and multi select (2026-12-22) */
 .nz button.nz-x,.nz button.nz-tier,.nz button.nz-add{box-shadow:none!important;transform:none!important}
 .nz-tiers{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
-.nz button.nz-tier{display:grid;gap:3px;justify-items:start;text-align:left;padding:10px 11px;border-radius:12px!important;border:1.5px solid var(--ne-border)!important;background:var(--ne-surface)!important;color:var(--ne-text);cursor:pointer;min-width:0}
+.nz button.nz-tier{display:grid;align-content:start;gap:3px;justify-items:start;text-align:left;padding:10px 11px;border-radius:12px!important;border:1.5px solid var(--ne-border)!important;background:var(--ne-surface)!important;color:var(--ne-text);cursor:pointer;min-width:0}
 .nz button.nz-tier[aria-pressed=true]{border-color:var(--ne-accent)!important;background:var(--ne-accent-soft,rgba(99,102,241,.1))!important}
 .nz-tier span{font-size:11px;color:var(--ne-muted);line-height:1.35}
 .nz-tier .tag{font-weight:700;color:var(--ne-text)}
