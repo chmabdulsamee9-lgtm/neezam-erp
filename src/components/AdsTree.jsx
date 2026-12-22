@@ -5,6 +5,7 @@ import { workerFetch } from "../lib/storeApi";
 import { getCachedProducts } from "../productsCache";
 import { useLanguage, useTranslation } from "../i18n";
 import AdsManagerEditor from "./ads/AdsManagerEditor";
+import AddBudget from "./ads/AddBudget";
 
 const CF_URL = "https://neezam-erp.chmabdulsamee9.workers.dev";
 const rs = (n) => (n === null || n === undefined || !Number.isFinite(Number(n)) ? "—" : `Rs ${Math.round(Number(n)).toLocaleString()}`);
@@ -28,6 +29,7 @@ export default function AdsTree({ storeId, ordersStore, datePreset, timeRange = 
   const [costs, setCosts] = useState({}); // { sku: cost }
   const [editing, setEditing] = useState(null); // { level, id }
   const [adding, setAdding] = useState(null); // { campaign } | { adset }
+  const [budgeting, setBudgeting] = useState(null); // campaign: "Add budget"
 
   const call = useCallback((path, extra = {}) => workerFetch(CF_URL, path, { method: "POST", body: JSON.stringify({ store_id: storeId, ...extra }) }), [storeId]);
 
@@ -196,6 +198,10 @@ export default function AdsTree({ storeId, ordersStore, datePreset, timeRange = 
             {statusPill(level, x)}
             {x.thumbnail && <img src={x.thumbnail} alt="" width={28} height={28} style={{ borderRadius: 6, objectFit: "cover" }} />}
             <button type="button" className="ne-acc-outline" style={{ padding: "3px 8px", fontSize: 11 }} title="Edit" onClick={() => setEditing({ level, id: x.id })}><Icon name="edit" size={11} /></button>
+            {level === "campaign" && x.status === "ACTIVE" && !x.daily_budget && !x.lifetime_budget && (
+              <button type="button" className="ne-acc-outline" style={{ padding: "3px 9px", fontSize: 11, fontWeight: 700, whiteSpace: "nowrap" }}
+                title="Best ad set duplicate karke naye creatives aur budget add karein" disabled={!!budgeting} onClick={() => setBudgeting(x)}>Add budget</button>
+            )}
             <span>
               <span style={{ fontWeight: 600, display: "block" }}>{x.name || x.id}</span>
               <span style={{ fontSize: 11, color: "var(--ne-muted)" }}>{T(`level_${level}`)} · {String(x.effective_status || x.status || "").toLowerCase().replace(/_/g, " ")}</span>
@@ -303,6 +309,7 @@ export default function AdsTree({ storeId, ordersStore, datePreset, timeRange = 
         <AdsManagerEditor storeId={storeId} tree={data} start={editing} onClose={() => setEditing(null)} onChanged={() => load(true)}
           onNewChild={(parent) => { setEditing(null); setAdding(parent); }} />
       )}
+      {budgeting && <AddBudget storeId={storeId} campaign={budgeting} onClose={() => setBudgeting(null)} onDone={() => load(true)} />}
       {adding && <AdsManagerEditor storeId={storeId} tree={data} create={adding} onClose={() => setAdding(null)} onChanged={() => load(true)} />}
     </div>
   );

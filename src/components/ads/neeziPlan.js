@@ -1,7 +1,9 @@
 // Neezi campaign setup (user 2026-12-12): the fixed Sales setup and how a budget and the merchant's videos / pictures
 // become ad sets and ads. Pure, tested in neeziPlan.test.mjs.
 //   budget: minimum = 60% of the product's lowest variant price, recommended = 120% (per day)
-//   near the minimum: 1 ad set with 2 ads; near the recommended: 2 ad sets with 2 ads each, the budget split between them
+//   budget steps (user 2026-12-22): every whole minimum in the budget (1x, 2x, 3x...) is worth 1 ad set with 2 ads
+//   fewer creatives than that: 1 ad set per 2 creatives, more only when an ad set would get over 2x the minimum; every ad set
+//   always has 2 ads and a creative is used at most twice (4x + 6 creatives = 3 ad sets, 5x + 4 creatives = 3 ad sets)
 //   ads take the creatives in turn (adset 1: v1 v2, adset 2: v3 v4); a creative used again gets a different text
 
 export const NEEZI_MIN_PCT = 0.6;
@@ -19,10 +21,16 @@ export function budgetTiers(price) {
   const p = Number(price) || 0;
   return { min: Math.round(p * NEEZI_MIN_PCT), recommended: Math.round(p * NEEZI_REC_PCT) };
 }
+/** the choices of the wizard: 1x (minimum) to 5x, with their ad sets and creatives */
+export const budgetOptions = (price) => [1, 2, 3, 4, 5].map((x) => ({ x, budget: Math.round((Number(price) || 0) * NEEZI_MIN_PCT * x), adsets: x, creatives: x * 2 }));
 
-/** 2 ad sets once the budget is closer to the recommended than to the minimum */
-export const adsetCount = (budget, price) => (Number(budget) >= Number(price) * ((NEEZI_MIN_PCT + NEEZI_REC_PCT) / 2) ? 2 : 1);
-export const recommendedCreatives = (budget, price) => (adsetCount(budget, price) === 2 ? 4 : 2);
+/** how many whole minimums are in the budget (at least 1); the half rupee is the rounding of the choices */
+export const budgetStep = (budget, price) => { const min = Number(price) * NEEZI_MIN_PCT; return min > 0 ? Math.max(1, Math.floor((Number(budget) + 0.5) / min)) : 1; };
+export const recommendedCreatives = (budget, price) => budgetStep(budget, price) * 2;
+export function adsetCount(budget, price, creatives) {
+  const step = budgetStep(budget, price), n = Math.max(1, Number(creatives) || 1);
+  return Math.min(step, n, Math.max(Math.ceil(n / 2), Math.ceil(step / 2)));
+}
 
 /**
  * { adsets: [{ budget, ads: [{ creative, text }] }], texts } — creative / text are indexes; texts = how many text sets
@@ -30,7 +38,7 @@ export const recommendedCreatives = (budget, price) => (adsetCount(budget, price
  */
 export function planCampaign({ budget, price, creatives }) {
   const n = Math.max(1, Number(creatives) || 1);
-  const sets = adsetCount(budget, price);
+  const sets = adsetCount(budget, price, n);
   const per = Math.round(Number(budget) / sets);
   const used = {};
   let texts = 1;

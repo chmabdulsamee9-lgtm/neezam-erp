@@ -1,0 +1,46 @@
+/* Neezi campaign wizard: budget steps, content list, ad set plan; media window with uploads and multi select (2026-12-22) */
+.nz button.nz-x,.nz button.nz-tier,.nz button.nz-add{box-shadow:none!important;transform:none!important}
+.nz{grid-template-columns:minmax(0,1fr);justify-items:center}
+.nz-tiers{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.nz button.nz-tier{display:grid;align-content:start;gap:3px;justify-items:start;text-align:left;padding:10px 11px;border-radius:12px!important;border:1.5px solid var(--ne-border)!important;background:var(--ne-surface)!important;color:var(--ne-text);cursor:pointer;min-width:0}
+.nz button.nz-tier[aria-pressed=true]{border-color:var(--ne-accent)!important;background:var(--ne-accent-soft,rgba(99,102,241,.1))!important}
+.nz-tier span{font-size:11px;color:var(--ne-muted);line-height:1.35}
+.nz-tier .tag{font-weight:700;color:var(--ne-text)}
+.nz-tier[aria-pressed=true] .tag{color:var(--ne-accent)}
+.nz-tier b{font-size:14.5px;white-space:nowrap}
+.nz-list{display:grid;gap:8px}
+.nz-item{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:12px;align-items:center;padding:8px;border:1px solid var(--ne-border);border-radius:12px;background:var(--ne-surface)}
+.nz-item.off{opacity:.6}
+.nz-thumb{width:44px;height:58px;border-radius:8px;overflow:hidden;background:#111;display:grid;place-items:center;color:#fff;font-size:13px}
+.nz-thumb img{width:100%;height:100%;object-fit:cover;border-radius:0;display:block}
+.nz-name{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nz-meta{font-size:11.5px;color:var(--ne-muted);line-height:1.5}
+.nz-meta.bad{color:var(--ne-danger)}
+.nz button.nz-x{width:32px;height:32px;padding:0;border-radius:8px!important;border:0!important;background:none!important;color:var(--ne-muted);font-size:18px;line-height:1;cursor:pointer}
+.nz button.nz-x:hover{color:var(--ne-danger);background:var(--ne-bg)!important}
+.nz button.nz-add{width:100%;padding:14px;border-radius:12px!important;border:1.5px dashed var(--ne-border)!important;background:var(--ne-bg)!important;color:var(--ne-accent);font-size:13px;font-weight:700;cursor:pointer}
+.nz button.nz-add:hover{border-color:var(--ne-accent)!important}
+.nz-bar{height:5px;border-radius:99px;background:var(--ne-border);overflow:hidden;margin-top:5px}
+.nz-bar i{display:block;height:100%;background:var(--ne-accent);transition:width .3s}
+.nz-bar i.wait{width:35%!important;animation:nz-slide 1.2s ease-in-out infinite alternate}
+@keyframes nz-slide{to{transform:translateX(185%)}}
+@media (prefers-reduced-motion:reduce){.nz-bar i.wait{animation:none}}
+.nz-plan{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px}
+.nz-set{border:1px solid var(--ne-border);border-radius:10px;padding:9px 11px;font-size:12px;display:grid;gap:4px;background:var(--ne-surface)}
+.nz-set>div:first-child{display:flex;justify-content:space-between;gap:8px;font-weight:700}
+.nz-set p{margin:0;color:var(--ne-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* media window */
+.nz-lib{grid-template-columns:210px minmax(0,1fr)}
+.nz-card{position:relative}
+.nz-card.on{border-color:var(--ne-accent)!important;box-shadow:0 0 0 2px var(--ne-accent)}
+.nz-check{position:absolute;right:8px;top:8px;min-width:24px;height:24px;padding:0 5px;border-radius:99px;display:grid;place-items:center;font-size:12px;font-weight:700;background:rgba(0,0,0,.45);border:2px solid #fff;color:#fff;box-sizing:border-box}
+.nz-card.on .nz-check{background:var(--ne-accent)}
+.nz-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 18px;border-top:1px solid var(--ne-border)}
+@media (max-width:700px){
+  .nz-tiers{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .nz-lib{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
+  .nz-lib>nav{display:flex!important;overflow-x:auto;border-right:0!important;border-bottom:1px solid var(--ne-border)}
+  .nz-lib>nav button{flex:0 0 auto}
+  .nz-lib>nav button span{display:none}
+  .nz-libbody{columns:2 120px!important}
+}

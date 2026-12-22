@@ -4,10 +4,40 @@
 import { useEffect, useRef, useState } from "react";
 import { amApi, amError, uploadImage, uploadVideo, waitForVideo } from "../../lib/metaAm";
 import { S } from "./amStyles";
+import "./neeziMedia.css";
 
 const TABS = [["upload", "Upload", "Computer se video ya tasveer"], ["images", "Images", "Ad account ki tasveerein"], ["videos", "Videos", "Ad account ki videos"], ["page_posts", "Facebook posts", "Page ki posts"], ["instagram", "Instagram posts", "Instagram account ki posts"]];
 
-export default function MediaLibrary({ storeId, pageId, instagramId, onPick, onClose, onConnectPages }) {
+/** what makes a picked file the same file */
+// eslint-disable-next-line react-refresh/only-export-components
+export const mediaKey = (m) => `${m.kind}:${m.hash || m.id}`;
+const mb = (n) => `${(n / 1048576).toFixed(1)} MB`;
+
+/** every upload with its own progress */
+export function UploadList({ jobs, uploads }) {
+  return (
+    <div className="nz-list" role="status">
+      {jobs.map((j) => {
+        const p = j.p != null ? Math.round(j.p * 100) : null;
+        const text = j.state === "wait" ? "Line mein hai" : j.state === "up" ? (p == null || p >= 100 ? "Meta ko ja rahi hai..." : `${p}% upload`) : j.state === "process" ? `Meta process kar raha hai${p != null ? ` · ${p}%` : "..."}` : j.state === "done" ? "Ho gayi ✓" : j.error;
+        return (
+          <div key={j.id} className="nz-item" style={{ gridTemplateColumns: "minmax(0,1fr) auto" }}>
+            <div><div className="nz-name" title={j.name}>{j.name}</div><div className={`nz-meta ${j.state === "error" ? "bad" : ""}`}>{mb(j.size)} · {text}</div>
+              {(j.state === "up" || j.state === "process") && <div className="nz-bar"><i className={p == null ? "wait" : ""} style={{ width: `${Math.max(3, p ?? 0)}%` }} /></div>}</div>
+            {j.state === "error" && <div style={{ display: "flex", gap: 4, alignItems: "center" }}><button type="button" style={{ ...S.btn(false), padding: "5px 12px", fontSize: 12 }} onClick={() => uploads.retry(j.id)}>Dobara</button><button type="button" className="nz-x" aria-label={`${j.name} hatayein`} onClick={() => uploads.remove(j.id)}>×</button></div>}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * One pick: onPick(media) closes it. Many (the Neezi wizard): picked = the chosen ones, onToggle(media) adds or removes one,
+ * uploads = useMediaUploads, max = how many can be chosen.
+ */
+export default function MediaLibrary({ storeId, pageId, instagramId, onPick, onClose, onConnectPages, multi = false, picked = [], onToggle, uploads, max = Infinity }) {
+  const [waiting, setWaiting] = useState({}); // videos Meta is still getting ready
   const [tab, setTab] = useState("upload");
   const [items, setItems] = useState(null);
   const [msg, setMsg] = useState(null);
@@ -51,6 +81,25 @@ export default function MediaLibrary({ storeId, pageId, instagramId, onPick, onC
     onPick({ kind: "image", hash: d.image_hash, url: d.url, name: file.name });
   };
 
+  const order = new Map(picked.map((m, i) => [mediaKey(m), i + 1]));
+  const files = (list) => (multi ? uploads.add(list) : upload(list?.[0]));
+  const toggle = async (m) => {
+    const key = mediaKey(m);
+    if (waiting[key]) return;
+    setMsg(null);
+    if (order.has(key)) { onToggle(m); return; }
+    if (picked.length + Object.keys(waiting).length >= max) { setMsg({ text: `Is budget par ${max} creatives lagte hain. Aur lagane ke liye budget barhayein, ya kisi ko hatayein.` }); return; }
+    if (m.kind === "video") {
+      setWaiting((w) => ({ ...w, [key]: true }));
+      const s = await waitForVideo(storeId, m.id);
+      setWaiting((w) => { const n = { ...w }; delete n[key]; return n; });
+      if (s.error) { setMsg({ text: amError(s) }); return; }
+      onToggle({ ...m, thumbnail_url: s.thumbnail_url || m.thumbnail_url }, true);
+      return;
+    }
+    onToggle(m, true);
+  };
+
   const pickVideo = async (v) => {
     setBusy({ text: "Video tayyar kar raha hoon", progress: null });
     const s = await waitForVideo(storeId, v.id);
@@ -61,15 +110,15 @@ export default function MediaLibrary({ storeId, pageId, instagramId, onPick, onC
 
   const list = (items || []).filter((x) => !q || `${x.name || ""} ${x.title || ""} ${x.message || ""} ${x.caption || ""}`.toLowerCase().includes(q.toLowerCase()));
   return (
-    <div role="dialog" aria-modal="true" aria-label="Media" onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(15,18,30,.55)", zIndex: 1000010, display: "grid", placeItems: "center", padding: 16 }}>
-      <div onClick={(e) => e.stopPropagation()} style={{ width: 980, maxWidth: "96vw", height: "82vh", background: "var(--ne-surface)", borderRadius: 14, boxShadow: "0 24px 70px rgba(0,0,0,.35)", display: "grid", gridTemplateRows: "auto 1fr", overflow: "hidden" }}>
+    <div className="nz" role="dialog" aria-modal="true" aria-label="Media" onClick={onClose} style={{ position: "fixed", inset: 0, background: "rgba(15,18,30,.55)", zIndex: 1000010, display: "grid", placeItems: "center", padding: 16 }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ width: 980, maxWidth: "96vw", height: "82vh", background: "var(--ne-surface)", borderRadius: 14, boxShadow: "0 24px 70px rgba(0,0,0,.35)", display: "grid", gridTemplateRows: multi ? "auto minmax(0,1fr) auto" : "auto minmax(0,1fr)", overflow: "hidden" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "14px 18px", borderBottom: "1px solid var(--ne-border)" }}>
           <div><b style={{ fontSize: 16 }}>Media chunein</b><div style={S.muted}>Files Meta ke ad account library mein jati hain, eNeezam mein save nahi hoti.</div></div>
           <button type="button" style={S.btn(false)} onClick={onClose}>Band karein</button>
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "210px 1fr", minHeight: 0 }}>
+        <div className="nz-lib" style={{ display: "grid", minHeight: 0 }}>
           <nav style={{ borderRight: "1px solid var(--ne-border)", padding: 10, display: "grid", alignContent: "start", gap: 4, background: "var(--ne-bg)" }}>
-            {TABS.map(([k, l, sub]) => (
+            {TABS.filter(([k]) => !multi || !["page_posts", "instagram"].includes(k)).map(([k, l, sub]) => (
               <button key={k} type="button" onClick={() => { setTab(k); setQ(""); }} style={{ textAlign: "left", padding: "9px 12px", borderRadius: 8, border: "none", cursor: "pointer", background: tab === k ? "var(--ne-accent-soft, rgba(99,102,241,.14))" : "transparent", color: tab === k ? "var(--ne-accent)" : "var(--ne-text)", display: "grid", gap: 1 }}>
                 <b style={{ fontSize: 13 }}>{l}</b><span style={{ ...S.muted, fontSize: 11 }}>{sub}</span>
               </button>
@@ -89,35 +138,39 @@ export default function MediaLibrary({ storeId, pageId, instagramId, onPick, onC
               </div>
             )}
             {tab === "upload" && (
-              <div onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)} onDrop={(e) => { e.preventDefault(); setDrag(false); upload(e.dataTransfer.files?.[0]); }}
+              <div onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)} onDrop={(e) => { e.preventDefault(); setDrag(false); files(e.dataTransfer.files); }}
                 onClick={() => !busy && fileRef.current?.click()}
-                style={{ border: `2px dashed ${drag ? "var(--ne-accent)" : "var(--ne-border)"}`, borderRadius: 14, padding: "56px 20px", textAlign: "center", cursor: busy ? "default" : "pointer", background: drag ? "var(--ne-accent-soft, rgba(99,102,241,.08))" : "var(--ne-bg)", display: "grid", gap: 8, justifyItems: "center" }}>
+                style={{ border: `2px dashed ${drag ? "var(--ne-accent)" : "var(--ne-border)"}`, borderRadius: 14, padding: multi && uploads.jobs.length ? "18px 20px" : "56px 20px", textAlign: "center", cursor: busy ? "default" : "pointer", background: drag ? "var(--ne-accent-soft, rgba(99,102,241,.08))" : "var(--ne-bg)", display: "grid", gap: 8, justifyItems: "center" }}>
                 <div style={{ width: 54, height: 54, borderRadius: 14, display: "grid", placeItems: "center", background: "var(--ne-grad)", color: "#fff", fontSize: 26 }}>↑</div>
-                <b style={{ fontSize: 15 }}>Video ya tasveer yahan chhorein, ya click karke chunein</b>
+                <b style={{ fontSize: 15 }}>{multi ? "Videos ya tasveerein yahan chhorein, ya click karke chunein (ek sath kai)" : "Video ya tasveer yahan chhorein, ya click karke chunein"}</b>
                 <span style={S.muted}>Video: MP4 / MOV, 9:16 (Reels, Stories) ya 1:1 / 4:5 (Feed), 95 MB tak · Tasveer: JPG / PNG, 1080×1080 ya 1080×1350</span>
-                <input ref={fileRef} type="file" accept="video/*,image/jpeg,image/png" style={{ display: "none" }} disabled={!!busy} onChange={(e) => upload(e.target.files?.[0])} />
+                <input ref={fileRef} type="file" accept="video/*,image/jpeg,image/png" multiple={multi} style={{ display: "none" }} disabled={!!busy} onChange={(e) => { files(e.target.files); if (multi) e.target.value = ""; }} />
               </div>
             )}
+            {tab === "upload" && multi && uploads.jobs.length > 0 && <UploadList jobs={uploads.jobs} uploads={uploads} />}
             {tab !== "upload" && (
               <>
                 <input style={S.input} placeholder="Dhoondein" value={q} onChange={(e) => setQ(e.target.value)} />
                 {!items && <span style={S.muted}>Load ho raha hai...</span>}
                 {items && !list.length && !msg && <span style={S.muted}>Kuch nahi mila.</span>}
                 {/* like Meta's library: each file in its own shape (9:16, 4:5, 1:1...) with its full name */}
-                <div style={{ columns: "4 170px", columnGap: 12 }}>
+                <div className="nz-libbody" style={{ columns: "4 170px", columnGap: 12 }}>
                   {list.map((x) => {
                     const pic = x.full || x.url || x.picture;
                     const label = x.name || x.title || x.message || x.caption || "";
                     const ratio = x.width && x.height ? `${x.width} / ${x.height}` : undefined;
-                    const choose = () => { if (busy) return; if (tab === "images") onPick({ kind: "image", hash: x.hash, url: x.full || x.url, name: x.name, width: x.width, height: x.height });
+                    const as = multi ? (tab === "images" ? { kind: "image", hash: x.hash, url: x.full || x.url, name: x.name, width: x.width, height: x.height } : { kind: "video", id: String(x.id), thumbnail_url: x.picture, name: x.title, length: x.length, width: x.width, height: x.height }) : null;
+                    const no = as && order.get(mediaKey(as)), wait = as && waiting[mediaKey(as)];
+                    const choose = () => { if (busy) return; if (multi) toggle(as); else if (tab === "images") onPick({ kind: "image", hash: x.hash, url: x.full || x.url, name: x.name, width: x.width, height: x.height });
                       else if (tab === "videos") pickVideo(x);
                       else if (tab === "page_posts") onPick({ kind: "post", id: x.id, picture: x.picture, name: label });
                       else onPick({ kind: "instagram", id: x.id, picture: x.picture, name: label }); };
                     return (
-                      <div key={x.hash || x.id} role="button" tabIndex={0} title={label} onClick={choose} onKeyDown={(e) => e.key === "Enter" && choose()}
+                      <div key={x.hash || x.id} className={`nz-card ${no || wait ? "on" : ""}`} role="button" aria-pressed={multi ? !!no : undefined} tabIndex={0} title={label} onClick={choose} onKeyDown={(e) => e.key === "Enter" && choose()}
                         style={{ breakInside: "avoid", marginBottom: 12, border: "1px solid var(--ne-border)", borderRadius: 12, overflow: "hidden", background: "var(--ne-surface)", cursor: busy ? "default" : "pointer", color: "var(--ne-text)" }}>
                         <div style={{ position: "relative", background: "#111", aspectRatio: ratio }}>
                           {pic ? <img src={pic} alt="" loading="lazy" style={{ width: "100%", height: ratio ? "100%" : "auto", objectFit: "contain", display: "block", borderRadius: 0 }} /> : <div style={{ aspectRatio: "1", display: "grid", placeItems: "center", ...S.muted }}>No preview</div>}
+                          {multi && <span className="nz-check" aria-hidden="true">{wait ? "…" : no ? `✓ ${no}` : ""}</span>}
                           {(tab === "videos" || x.type === "VIDEO" || x.type === "REELS") && <span style={{ position: "absolute", left: 6, bottom: 6, background: "rgba(0,0,0,.65)", color: "#fff", fontSize: 11, padding: "2px 7px", borderRadius: 6 }}>▶ {x.length ? `${Math.round(x.length)}s` : "video"}</span>}
                           {x.width && x.height && <span style={{ position: "absolute", right: 6, bottom: 6, background: "rgba(0,0,0,.65)", color: "#fff", fontSize: 10.5, padding: "2px 6px", borderRadius: 6 }}>{x.width}×{x.height}</span>}
                         </div>
@@ -130,6 +183,12 @@ export default function MediaLibrary({ storeId, pageId, instagramId, onPick, onC
             )}
           </div>
         </div>
+        {multi && (
+          <div className="nz-foot">
+            <span style={{ fontSize: 13 }}><b>{picked.length}</b> chuni{Number.isFinite(max) ? ` (${max} tak)` : ""}{uploads.active > 0 && ` · ${uploads.active} upload jari, band karne se nahi rukegi`}</span>
+            <button type="button" style={S.btn(true)} onClick={onClose}>Ho gaya</button>
+          </div>
+        )}
       </div>
     </div>
   );

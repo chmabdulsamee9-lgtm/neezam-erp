@@ -4,53 +4,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { amApi, amError, DEFAULT_URL_TAGS } from "../../lib/metaAm";
 import { S } from "./amStyles";
-import MediaLibrary from "./MediaLibrary";
-import { lowestPrice, budgetTiers, recommendedCreatives, planCampaign, NEEZI_TARGETING, neeziEnhancements } from "./neeziPlan";
-
-const rs = (n) => `Rs ${Math.round(Number(n) || 0).toLocaleString("en-PK")}`;
-const firstImage = (p) => (typeof p?.images?.[0] === "string" ? p.images[0] : p?.images?.[0]?.src) || p?.image?.src || p?.image || null;
-
-function Step({ n, title, done, children }) {
-  return (
-    <div style={{ ...S.subBox, display: "grid", gap: 8 }}>
-      <b style={{ fontSize: 13.5, display: "flex", gap: 8, alignItems: "center" }}>
-        <span style={{ width: 22, height: 22, borderRadius: 99, display: "grid", placeItems: "center", fontSize: 11, color: "#fff", background: done ? "var(--ne-success)" : "var(--ne-grad)" }}>{done ? "✓" : n}</span>{title}
-      </b>
-      {children}
-    </div>
-  );
-}
-
-/** the product list with each product's picture, name and lowest price (a native select cannot show pictures) */
-function ProductPicker({ products, value, onChange }) {
-  const [open, setOpen] = useState(false);
-  const [q, setQ] = useState("");
-  const cur = products.find((p) => String(p.id) === value) || null;
-  const row = (p) => (
-    <span style={{ display: "flex", gap: 10, alignItems: "center", minWidth: 0, textAlign: "left" }}>
-      {firstImage(p) ? <img src={firstImage(p)} alt="" style={{ width: 40, height: 40, objectFit: "cover", borderRadius: 8, flexShrink: 0 }} /> : <span style={{ width: 40, height: 40, borderRadius: 8, background: "var(--ne-border)", flexShrink: 0 }} />}
-      <span style={{ minWidth: 0 }}><span style={{ display: "block", fontSize: 13, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.title}</span><span style={{ ...S.muted, fontSize: 11.5 }}>{rs(lowestPrice(p))} se</span></span>
-    </span>
-  );
-  const list = products.filter((p) => !q || p.title.toLowerCase().includes(q.toLowerCase()));
-  return (
-    <div style={{ position: "relative" }}>
-      <button type="button" onClick={() => setOpen(!open)} style={{ ...S.input, display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8, cursor: "pointer", minHeight: 52 }}>
-        {cur ? row(cur) : <span style={S.muted}>Product chunein</span>}<span aria-hidden>▾</span>
-      </button>
-      {open && (
-        <div style={{ position: "absolute", left: 0, right: 0, top: "calc(100% + 4px)", zIndex: 5, background: "var(--ne-surface)", border: "1px solid var(--ne-border)", borderRadius: 12, boxShadow: "0 12px 30px rgba(0,0,0,.25)", maxHeight: 320, overflowY: "auto", padding: 6, display: "grid", gap: 2 }}>
-          <input style={S.input} placeholder="Product dhoondein" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
-          {list.map((p) => (
-            <button key={p.id} type="button" onClick={() => { onChange(String(p.id)); setOpen(false); setQ(""); }}
-              style={{ border: "none", borderRadius: 10, padding: 6, cursor: "pointer", background: String(p.id) === value ? "var(--ne-accent-soft, rgba(99,102,241,.14))" : "transparent", color: "var(--ne-text)" }}>{row(p)}</button>
-          ))}
-          {!list.length && <span style={{ ...S.muted, padding: 8 }}>Kuch nahi mila.</span>}
-        </div>
-      )}
-    </div>
-  );
-}
+import { rs, Step, ProductPicker, BudgetFields, ContentFields, RunView, useCreatives, planOf } from "./neeziParts";
+import { lowestPrice, budgetTiers, planCampaign, NEEZI_TARGETING, neeziEnhancements } from "./neeziPlan";
 
 export default function NeeziCampaignWizard({ storeId, storeName, open, onClose, onDone }) {
   const [identity, setIdentity] = useState(null);
@@ -59,10 +14,9 @@ export default function NeeziCampaignWizard({ storeId, storeName, open, onClose,
   const [budget, setBudget] = useState("");
   const [pageId, setPageId] = useState("");
   const [igId, setIgId] = useState("");
-  const [media, setMedia] = useState([]);
-  const [lib, setLib] = useState(false);
   const [run, setRun] = useState(null); // { steps: [{ label, state }], error, done, ids }
   const running = useRef(false);
+  const cr = useCreatives(storeId), { media } = cr;
   // what a failed run already made (texts, campaign, ad sets, ads): "Dobara koshish" goes on from there, no second campaign
   const made = useRef(null);
 
@@ -80,9 +34,9 @@ export default function NeeziCampaignWizard({ storeId, storeName, open, onClose,
   const price = lowestPrice(product);
   const tiers = budgetTiers(price);
   const page = (identity?.pages || []).find((p) => p.id === pageId) || null;
-  const recCreatives = price && budget ? recommendedCreatives(budget, price) : 2;
+  const { rec: recCreatives, plan } = planOf(price, budget, media.length);
   const link = product && identity?.base_url ? `${identity.base_url}/products/${product.handle}` : "";
-  const ready = product && Number(budget) >= tiers.min && pageId && media.length > 0 && link && identity?.pixel_id;
+  const ready = product && Number(budget) >= tiers.min && pageId && media.length > 0 && !cr.uploads.active && link && identity?.pixel_id;
 
   const pickProduct = (id) => {
     setProductId(id);
@@ -186,31 +140,15 @@ export default function NeeziCampaignWizard({ storeId, storeName, open, onClose,
   }
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Setup campaign with Neezi" style={{ position: "fixed", inset: 0, background: "rgba(15,18,30,.55)", zIndex: 1000005, display: "grid", placeItems: "center", padding: 12 }}>
-      <div style={{ width: 720, maxWidth: "100%", maxHeight: "92vh", overflowY: "auto", background: "var(--ne-surface)", borderRadius: 16, boxShadow: "0 24px 70px rgba(0,0,0,.35)", padding: 18, display: "grid", gap: 12 }}>
+    <div className="nz" role="dialog" aria-modal="true" aria-label="Setup campaign with Neezi" style={{ position: "fixed", inset: 0, background: "rgba(15,18,30,.55)", zIndex: 1000005, display: "grid", placeItems: "center", padding: 12 }}>
+      <div style={{ width: 720, maxWidth: "100%", maxHeight: "92vh", overflowY: "auto", background: "var(--ne-surface)", borderRadius: 16, boxShadow: "0 24px 70px rgba(0,0,0,.35)", padding: 18, display: "grid", gap: 12, gridTemplateColumns: "minmax(0,1fr)", boxSizing: "border-box" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
           <div><b style={{ fontSize: 17 }}>✨ Setup campaign with Neezi</b><div style={S.muted}>Sales campaign: Neezi texts likhega, ad sets aur ads banayega, phir live karega.</div></div>
           <button type="button" style={S.btn(false)} onClick={() => (run && !run.done && !run.error ? setRun((r) => ({ ...r, minimized: true })) : (setRun(null), (made.current = null), onClose()))}>{run && !run.done && !run.error ? "Chhupayein (kaam jari rahega)" : "Band karein"}</button>
         </div>
 
         {run ? (
-          <div style={{ display: "grid", gap: 8 }}>
-            {run.steps.map((s) => (
-              <div key={s.key} style={{ display: "flex", gap: 10, alignItems: "center", fontSize: 13 }}>
-                <span style={{ width: 22, height: 22, borderRadius: 99, display: "grid", placeItems: "center", fontSize: 12, color: "#fff", background: s.state === "done" ? "var(--ne-success)" : s.state === "error" ? "var(--ne-danger)" : s.state === "run" ? "var(--ne-accent)" : "var(--ne-border)" }}>{s.state === "done" ? "✓" : s.state === "error" ? "!" : s.state === "run" ? "…" : ""}</span>
-                <span style={{ fontWeight: s.state === "run" ? 700 : 500 }}>{s.label}</span>
-                {s.note && <span style={{ ...S.muted, fontSize: 11.5 }}>{s.note}</span>}
-              </div>
-            ))}
-            {run.error && <div role="alert" style={{ color: "var(--ne-danger)", fontSize: 13 }}>{run.error}</div>}
-            {run.error && run.resumable && (
-              <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                <button type="button" style={S.btn(true)} onClick={() => launch()}>Dobara koshish (isi campaign mein)</button>
-                <span style={S.muted}>Jo ban chuka hai (campaign, ad set, ads) wahi rahega, sirf baaqi banega.</span>
-              </div>
-            )}
-            {run.done && <div style={{ color: "var(--ne-success)", fontWeight: 700 }}>Campaign live ho gayi. Ads Manager mein dekhein.</div>}
-          </div>
+          <RunView run={run} onRetry={launch} doneText="Campaign live ho gayi. Ads Manager mein dekhein." />
         ) : !identity || products === null ? <div style={S.muted}>Load ho raha hai...</div> : (
           <>
             <Step n={1} title="Product" done={!!product}>
@@ -219,15 +157,7 @@ export default function NeeziCampaignWizard({ storeId, storeName, open, onClose,
 
             <Step n={2} title="Budget (rozana)" done={product && Number(budget) >= tiers.min}>
               {product ? (
-                <>
-                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                    <button type="button" style={S.btn(Number(budget) === tiers.recommended)} onClick={() => setBudget(String(tiers.recommended))}>Recommended {rs(tiers.recommended)}</button>
-                    <button type="button" style={S.btn(Number(budget) === tiers.min)} onClick={() => setBudget(String(tiers.min))}>Kam se kam {rs(tiers.min)}</button>
-                  </div>
-                  <input style={S.input} inputMode="numeric" value={budget} onChange={(e) => setBudget(e.target.value.replace(/\D/g, ""))} />
-                  {Number(budget) < tiers.min && <span style={{ color: "var(--ne-danger)", fontSize: 12 }}>Kam se kam {rs(tiers.min)} rozana (qeemat ka 60%).</span>}
-                  {Number(budget) >= tiers.min && <span style={S.muted}>{planCampaign({ budget: Number(budget), price, creatives: 1 }).adsets.length === 2 ? `2 ad sets, har ek ${rs(Number(budget) / 2)}` : `1 ad set, ${rs(budget)}`} · har ad set mein 2 ads</span>}
-                </>
+                <BudgetFields price={price} budget={budget} setBudget={setBudget} />
               ) : <span style={S.muted}>Pehle product chunein.</span>}
             </Step>
 
@@ -256,26 +186,15 @@ export default function NeeziCampaignWizard({ storeId, storeName, open, onClose,
             </Step>
 
             <Step n={5} title={`Content (${media.length}) · recommended ${recCreatives}`} done={media.length > 0}>
-              <span style={S.muted}>Kam se kam 1 video ya tasveer. Recommended format: Reel (9:16 video). Budget ke hisaab se {recCreatives} creatives behtar hain.</span>
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                {media.map((m, i) => (
-                  <div key={`${m.id || m.hash}-${i}`} style={{ position: "relative", width: 74, height: 110, borderRadius: 10, overflow: "hidden", background: "#111" }}>
-                    {(m.thumbnail_url || m.url) && <img src={m.thumbnail_url || m.url} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />}
-                    <span style={{ position: "absolute", left: 4, top: 4, background: "rgba(0,0,0,.6)", color: "#fff", fontSize: 10, padding: "1px 6px", borderRadius: 6 }}>V{i + 1}</span>
-                    <button type="button" aria-label="Hatayein" onClick={() => setMedia(media.filter((_, j) => j !== i))} style={{ position: "absolute", right: 4, top: 4, border: "none", borderRadius: 6, background: "rgba(0,0,0,.6)", color: "#fff", cursor: "pointer" }}>×</button>
-                  </div>
-                ))}
-                {media.length < 4 && <button type="button" style={{ ...S.btn(false), width: 74, height: 110 }} onClick={() => setLib(true)}>+ Content</button>}
-              </div>
+              <ContentFields storeId={storeId} pageId={pageId} igId={igId} price={price} budget={budget} cr={cr} />
             </Step>
 
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
-              <button type="button" style={S.btn(true)} disabled={!ready} onClick={() => window.confirm(`Campaign live hogi: ${rs(budget)} rozana (${product.title}). Meta is ka kharcha ad account se lega. Shuru karein?`) && launch()}>Neezi ke sath setup karein</button>
+              <button type="button" style={S.btn(true)} disabled={!ready} onClick={() => window.confirm(`Campaign live hogi: ${rs(budget)} rozana, ${plan.adsets.length} ad sets (${product.title}). Meta is ka kharcha ad account se lega. Shuru karein?`) && launch()}>Neezi ke sath setup karein</button>
             </div>
           </>
         )}
       </div>
-      {lib && <MediaLibrary storeId={storeId} pageId={pageId} instagramId={igId} onClose={() => setLib(false)} onPick={(m) => { setMedia((x) => [...x, m].slice(0, 4)); setLib(false); }} />}
     </div>
   );
 }
