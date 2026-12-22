@@ -44,7 +44,11 @@ export default function AddBudget({ storeId, campaign, onClose, onDone }) {
   const { ok, rec, plan } = planOf(price, budget, media.length);
   const pageId = src?.page_id || identity?.pages?.[0]?.id || "", igId = src?.instagram_user_id || "";
   const link = src?.link || (product && identity?.base_url ? `${identity.base_url}/products/${product.handle}` : "");
-  const words = edited && edited.of === info?.picked ? edited : { primary: src?.primary || "", headline: src?.headline || "" };
+  // "Free Delivery" only when this product really gets it (user 2026-12-22): else the best ad's text is left out and Neezi writes one
+  const free = info?.free_from != null && price > 0 && price >= info.free_from;
+  const promises = (x) => /free\s*(home\s*)?(delivery|shipping)/i.test(x);
+  const dropped = !free && promises(`${src?.headline || ""} ${src?.primary || ""} ${src?.description || ""}`);
+  const words = edited && edited.of === info?.picked ? edited : dropped ? { primary: "", headline: "" } : { primary: src?.primary || "", headline: src?.headline || "" };
   const editText = (k, v) => setEdited({ ...words, of: info.picked, [k]: v });
   const ready = base && product && ok && pageId && link && media.length > 0 && !cr.uploads.active && !loadingSet;
 
@@ -53,7 +57,7 @@ export default function AddBudget({ storeId, campaign, onClose, onDone }) {
     running.current = true;
     if (!made.current) made.current = { texts: null, adsets: {}, ads: {}, left: null };
     const keep = made.current, p = planCampaign({ budget: Number(budget), price, creatives: media.length });
-    const own = words.primary.trim() && words.headline.trim() ? { primary: words.primary.trim(), headline: words.headline.trim(), description: src?.description || "" } : null;
+    const own = words.primary.trim() && words.headline.trim() ? { primary: words.primary.trim(), headline: words.headline.trim(), description: dropped ? "" : src?.description || "" } : null;
     const need = p.texts - (own ? 1 : 0); // texts Neezi has to write
     const steps = [
       ...(need > 0 ? [{ key: "texts", label: `Neezi ${need} naya text likh raha hai` }] : []),
@@ -156,11 +160,11 @@ export default function AddBudget({ storeId, campaign, onClose, onDone }) {
               <Step n={3} title={`Naye creatives (${media.length}) · recommended ${rec}`} done={media.length > 0}>
                 <ContentFields storeId={storeId} pageId={pageId} igId={igId} price={price} budget={budget} cr={cr} />
               </Step>
-              <Step n={4} title="Text (best ad wala, badal sakte hain)" done={!!(words.primary.trim() && words.headline.trim())}>
-                <input aria-label="Headline" style={S.input} value={words.headline} onChange={(e) => editText("headline", e.target.value)} />
-                <textarea aria-label="Text" rows={6} style={{ ...S.input, resize: "vertical", lineHeight: 1.45 }} value={words.primary} onChange={(e) => editText("primary", e.target.value)} />
-                <span style={S.muted}>Khali chhorein to Neezi naya text likhega.</span>
-                {/free\s*(home\s*)?(delivery|shipping)/i.test(`${words.headline} ${words.primary}`) && <span style={{ color: "var(--ne-warning)", fontSize: 12.5 }}>Is text mein "Free Delivery" likha hai. Agar is product par delivery charges lagte hain to hata dein.</span>}
+              <Step n={4} title={dropped ? "Text (Neezi naya likhega)" : "Text (best ad wala, badal sakte hain)"} done>
+                <input aria-label="Headline" placeholder="Headline" style={S.input} value={words.headline} onChange={(e) => editText("headline", e.target.value)} />
+                <textarea aria-label="Text" rows={words.primary ? 6 : 2} placeholder="Text" style={{ ...S.input, resize: "vertical", lineHeight: 1.45 }} value={words.primary} onChange={(e) => editText("primary", e.target.value)} />
+                <span style={S.muted}>{dropped ? "Best ad ke text mein Free Delivery hai, lekin is product par delivery free nahi. Is liye Neezi naya text likhega. Apna text bhi likh sakte hain." : "Khali chhorein to Neezi naya text likhega."}</span>
+                {!free && promises(`${words.headline} ${words.primary}`) && <span role="alert" style={{ color: "var(--ne-danger)", fontSize: 12.5 }}>Is product par delivery free nahi, "Free Delivery" hata dein.</span>}
               </Step>
               {(!pageId || !link) && <span role="alert" style={{ color: "var(--ne-danger)", fontSize: 12.5 }}>Is ad set ke ads se Facebook Page ya link nahi mila. Doosra ad set chunein.</span>}
               <div style={{ display: "flex", justifyContent: "flex-end" }}>
