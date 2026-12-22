@@ -18,6 +18,7 @@ export default function AddBudget({ storeId, campaign, onClose, onDone }) {
   const [identity, setIdentity] = useState(null);
   const [productId, setProductId] = useState("");
   const [typed, setTyped] = useState(null); // null = the recommended budget of the product
+  const [edited, setEdited] = useState(null); // { of: ad set id, primary, headline }: the best ad's text, changed here
   const [run, setRun] = useState(null);
   const cr = useCreatives(storeId), { media } = cr;
   const running = useRef(false), made = useRef(null); // what a failed run already made: a retry goes on from there
@@ -43,6 +44,8 @@ export default function AddBudget({ storeId, campaign, onClose, onDone }) {
   const { ok, rec, plan } = planOf(price, budget, media.length);
   const pageId = src?.page_id || identity?.pages?.[0]?.id || "", igId = src?.instagram_user_id || "";
   const link = src?.link || (product && identity?.base_url ? `${identity.base_url}/products/${product.handle}` : "");
+  const words = edited && edited.of === info?.picked ? edited : { primary: src?.primary || "", headline: src?.headline || "" };
+  const editText = (k, v) => setEdited({ ...words, of: info.picked, [k]: v });
   const ready = base && product && ok && pageId && link && media.length > 0 && !cr.uploads.active && !loadingSet;
 
   const launch = async () => {
@@ -50,7 +53,7 @@ export default function AddBudget({ storeId, campaign, onClose, onDone }) {
     running.current = true;
     if (!made.current) made.current = { texts: null, adsets: {}, ads: {}, left: null };
     const keep = made.current, p = planCampaign({ budget: Number(budget), price, creatives: media.length });
-    const own = src?.primary && src?.headline ? { primary: src.primary, headline: src.headline, description: src.description } : null;
+    const own = words.primary.trim() && words.headline.trim() ? { primary: words.primary.trim(), headline: words.headline.trim(), description: src?.description || "" } : null;
     const need = p.texts - (own ? 1 : 0); // texts Neezi has to write
     const steps = [
       ...(need > 0 ? [{ key: "texts", label: `Neezi ${need} naya text likh raha hai` }] : []),
@@ -153,7 +156,12 @@ export default function AddBudget({ storeId, campaign, onClose, onDone }) {
               <Step n={3} title={`Naye creatives (${media.length}) · recommended ${rec}`} done={media.length > 0}>
                 <ContentFields storeId={storeId} pageId={pageId} igId={igId} price={price} budget={budget} cr={cr} />
               </Step>
-              {src?.primary && <Step n={4} title="Text (best ad wala)" done><div style={{ fontSize: 12.5, whiteSpace: "pre-line", maxHeight: 130, overflowY: "auto" }}><b>{src.headline}</b>{"\n"}{src.primary}</div></Step>}
+              <Step n={4} title="Text (best ad wala, badal sakte hain)" done={!!(words.primary.trim() && words.headline.trim())}>
+                <input aria-label="Headline" style={S.input} value={words.headline} onChange={(e) => editText("headline", e.target.value)} />
+                <textarea aria-label="Text" rows={6} style={{ ...S.input, resize: "vertical", lineHeight: 1.45 }} value={words.primary} onChange={(e) => editText("primary", e.target.value)} />
+                <span style={S.muted}>Khali chhorein to Neezi naya text likhega.</span>
+                {/free\s*(home\s*)?(delivery|shipping)/i.test(`${words.headline} ${words.primary}`) && <span style={{ color: "var(--ne-warning)", fontSize: 12.5 }}>Is text mein "Free Delivery" likha hai. Agar is product par delivery charges lagte hain to hata dein.</span>}
+              </Step>
               {(!pageId || !link) && <span role="alert" style={{ color: "var(--ne-danger)", fontSize: 12.5 }}>Is ad set ke ads se Facebook Page ya link nahi mila. Doosra ad set chunein.</span>}
               <div style={{ display: "flex", justifyContent: "flex-end" }}>
                 <button type="button" style={{ ...S.btn(true), opacity: ready ? 1 : 0.55 }} disabled={!ready} onClick={() => window.confirm(`${rs(budget)} rozana is campaign mein add hoga, ${plan.adsets.length} naye ad sets foran live honge. Shuru karein?`) && launch()}>Budget add karein{ok ? ` (${rs(budget)}/din)` : ""}</button>
