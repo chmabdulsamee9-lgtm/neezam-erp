@@ -208,6 +208,9 @@ function BrandRow({ b, period, reload, setMsg, unsaved = 0 }) {
   const feeLeft = Math.max(0, Math.round(t.payable * 100) / 100);
   const adsFee = Math.min(Number(due.ads) || 0, feeLeft);
   const startFees = { ads: adsFee, cs: Math.min(Number(due.cs) || 0, Math.round((feeLeft - adsFee) * 100) / 100) };
+  // typed fees above what is owed or above the payment itself: the worker refuses them, so the button waits
+  const typedFees = (Number(form.fees?.ads) || 0) + (Number(form.fees?.cs) || 0);
+  const feeTooBig = typedFees > 0 && (typedFees > t.payable + 0.001 || ["ads", "cs"].some((k) => (Number(form.fees?.[k]) || 0) > (Number(due[k]) || 0) + 0.001));
   const startPay = Math.round((t.payable - startFees.ads - startFees.cs) * 100) / 100;
   const setFee = (k, v) => {
     const fees = { ...form.fees, [k]: v };
@@ -267,7 +270,8 @@ function BrandRow({ b, period, reload, setMsg, unsaved = 0 }) {
             <label style={{ ...muted, display: "grid", gap: 3 }}>Amount<input style={{ ...input, width: 130 }} type="number" step="0.01" value={form.paid_amount} onChange={(e) => setForm({ ...form, paid_amount: e.target.value })} /></label>
             <label style={{ ...muted, display: "grid", gap: 3 }}>Tareekh<input style={input} type="date" value={form.paid_on} onChange={(e) => setForm({ ...form, paid_on: e.target.value })} /></label>
             <label style={{ ...muted, display: "grid", gap: 3, flex: 1, minWidth: 180 }}>Transaction ID / reference<input style={input} maxLength={120} value={form.payment_ref} onChange={(e) => setForm({ ...form, payment_ref: e.target.value })} /></label>
-            <button style={btn(true)} disabled={busy || !String(form.payment_ref).trim()} onClick={() => call("status", { statement_id: st.id, action: "release", payment_ref: form.payment_ref, paid_on: form.paid_on, paid_amount: Number(form.paid_amount), service_fees: form.fees }, "Paid mark ho gaya. Merchant ko apni NeX Statement mein Paid aur reference dikhega.")}>Paid mark karein</button>
+            <button style={btn(true)} disabled={busy || !String(form.payment_ref).trim() || feeTooBig} onClick={() => call("status", { statement_id: st.id, action: "release", payment_ref: form.payment_ref, paid_on: form.paid_on, paid_amount: Number(form.paid_amount), service_fees: form.fees }, "Paid mark ho gaya. Merchant ko apni NeX Statement mein Paid aur reference dikhega.")}>Paid mark karein</button>
+            {feeTooBig && <div style={{ color: "var(--ne-danger)", fontSize: 12, flexBasis: "100%" }}>Fee baqi raqam ya is payment se zyada hai.</div>}
           </div>
         </td></tr>
       )}
