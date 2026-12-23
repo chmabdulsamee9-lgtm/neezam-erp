@@ -29,13 +29,13 @@ function Statement({ s, storeId, service, payMode, path, busy, onPay }) {
   const [open, setOpen] = useState(false);
   const [paying, setPaying] = useState(false);
   const [label, color] = STATUS[s.status];
-  const cell = (k, v, c) => <span style={{ minWidth: 74 }}><span style={{ ...mMuted, fontSize: 11, display: "block" }}>{k}</span><b style={{ fontSize: 13, color: c || "var(--ne-text)" }}>{v}</b></span>;
+  const cell = (k, v, c) => <span style={{ flex: "1 1 70px" }}><span style={{ ...mMuted, fontSize: 11, display: "block" }}>{k}</span><b style={{ fontSize: 13, color: c || "var(--ne-text)" }}>{v}</b></span>;
   return (
     <div style={{ border: "1px solid var(--ne-border)", borderRadius: 12, background: "var(--ne-surface)" }}>
       <button onClick={() => setOpen(!open)} aria-expanded={open} style={{ all: "unset", boxSizing: "border-box", width: "100%", cursor: "pointer", padding: "11px 13px", display: "flex", gap: 14, flexWrap: "wrap", alignItems: "center", justifyContent: "space-between" }}>
-        <span style={{ minWidth: 165 }}><b style={{ fontSize: 13 }}>{short(s.period_start)} - {day(s.period_end)}</b><span style={{ ...mMuted, fontSize: 11, display: "block" }}>{s.open ? `${weekday(s.period_end)} ko close hogi` : `${weekday(s.period_end)} ko close hui`}</span></span>
+        <span style={{ flex: "2 1 165px" }}><b style={{ fontSize: 13 }}>{short(s.period_start)} - {day(s.period_end)}</b><span style={{ ...mMuted, fontSize: 11, display: "block" }}>{s.open ? `${weekday(s.period_end)} ko close hogi` : `${weekday(s.period_end)} ko close hui`}</span></span>
         {cell("Orders", s.orders.toLocaleString("en-PK"))}{cell("Fee", money(s.fee))}{cell("Paid", money(s.paid))}{cell("Baqi", money(s.balance), s.balance > 0 && !s.open ? "var(--ne-warning)" : undefined)}
-        <span style={{ display: "flex", gap: 10, alignItems: "center" }}><b style={{ fontSize: 11.5, color, border: `1px solid ${color}`, borderRadius: 999, padding: "3px 9px", whiteSpace: "nowrap" }}>{label}</b><Icon name={open ? "chevronUp" : "chevronDown"} size={13} /></span>
+        <span style={{ display: "flex", gap: 10, alignItems: "center", justifyContent: "flex-end", flex: "0 0 125px" }}><b style={{ fontSize: 11.5, color, border: `1px solid ${color}`, borderRadius: 999, padding: "3px 9px", whiteSpace: "nowrap" }}>{label}</b><Icon name={open ? "chevronUp" : "chevronDown"} size={13} /></span>
       </button>
       {open && (
         <div style={{ borderTop: "1px solid var(--ne-border)", padding: 13, display: "grid", gap: 12 }}>
