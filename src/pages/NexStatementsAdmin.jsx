@@ -189,7 +189,7 @@ function CopyDetails({ b, amount }) {
 }
 
 // ---------- one brand's statement controls ----------
-function BrandRow({ b, period, reload, setMsg, unsaved = 0 }) {
+function BrandRow({ b, period, running, reload, setMsg, unsaved = 0 }) {
   const st = b.statement;
   const [open, setOpen] = useState(null); // "release" | "fuel"
   const [form, setForm] = useState({});
@@ -212,6 +212,14 @@ function BrandRow({ b, period, reload, setMsg, unsaved = 0 }) {
   const typedFees = (Number(form.fees?.ads) || 0) + (Number(form.fees?.cs) || 0);
   const feeTooBig = typedFees > 0 && (typedFees > t.payable + 0.001 || ["ads", "cs"].some((k) => (Number(form.fees?.[k]) || 0) > (Number(due[k]) || 0) + 0.001));
   const startPay = Math.round((t.payable - startFees.ads - startFees.cs) * 100) / 100;
+  // the Ads and CS columns: taken (paid), so far (cycle still running), else what this payment will be cut by
+  const released = st?.status === "released";
+  const soFar = (k) => (Number(b.fees_running?.[k]) || 0) + (b.fees_elsewhere ? 0 : Number(due[k]) || 0);
+  const shown = released ? { ads: Number(b.fees_paid?.ads) || 0, cs: Number(b.fees_paid?.cs) || 0 } : running ? { ads: soFar("ads"), cs: soFar("cs") } : startFees;
+  const feeShown = released ? Number(st.service_fee) || 0 : shown.ads + shown.cs;
+  const feeHeld = released ? feeShown : Math.min(feeShown, feeLeft);
+  const feeRest = feeShown - feeHeld;
+  const netPay = Math.round((t.payable - feeHeld) * 100) / 100;
   const setFee = (k, v) => {
     const fees = { ...form.fees, [k]: v };
     setForm({ ...form, fees, paid_amount: Math.round((t.payable - (Number(fees.ads) || 0) - (Number(fees.cs) || 0)) * 100) / 100 });
@@ -224,7 +232,7 @@ function BrandRow({ b, period, reload, setMsg, unsaved = 0 }) {
         <td style={{ ...td, fontWeight: 700 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             <span>{b.brand_name || "-"}</span>
-            <CopyDetails b={b} amount={has ? (st?.status === "released" ? t.payable - (Number(st.service_fee) || 0) : startPay) : null} />
+            <CopyDetails b={b} amount={has ? netPay : null} />
           </div>
         </td>
         <td style={{ ...td, ...est }}>{has ? `${t.count} (${t.delivered} D / ${t.returned} R)` : "-"}</td>
@@ -232,7 +240,9 @@ function BrandRow({ b, period, reload, setMsg, unsaved = 0 }) {
         <td style={{ ...td, ...est }}>{has ? money(t.shipping) : "-"}</td>
         <td style={{ ...td, ...est }}>{has ? `${money(t.fuel)}${st?.fuel_pct != null ? ` (${st.fuel_pct}%)` : ""}` : "-"}</td>
         <td style={{ ...td, ...est }}>{has ? money(t.vat + t.income_tax + t.sales_tax) : "-"}</td>
-        <td style={{ ...td, fontWeight: 700, ...est, color: t.payable >= 0 ? "var(--ne-success)" : "var(--ne-danger)" }}>{has ? money(t.payable) : "-"}{has && startFees.ads + startFees.cs > 0 && <div style={{ ...muted, fontWeight: 400, fontSize: 11 }}>{startFees.ads > 0 && <>Ads charges −{money(startFees.ads)}<br /></>}{startFees.cs > 0 && <>CS charges −{money(startFees.cs)}<br /></>}dena {money(startPay)}</div>}{Number(st?.service_fee) > 0 && <div style={{ ...muted, fontWeight: 400, fontSize: 11 }}>ads/CS fee −{money(st.service_fee)}</div>}</td>
+        <td style={{ ...td, fontWeight: 700, ...est, color: t.payable >= 0 ? "var(--ne-success)" : "var(--ne-danger)" }}>{has ? money(t.payable) : "-"}</td>
+        {["ads", "cs"].map((k) => <td key={k} style={{ ...td, ...est, ...(shown[k] > 0 ? { color: "var(--ne-danger)" } : {}) }}>{shown[k] > 0 ? `−${money(shown[k])}` : "-"}</td>)}
+        <td style={{ ...td, fontWeight: 700, ...est, color: netPay >= 0 ? "var(--ne-success)" : "var(--ne-danger)" }}>{has ? money(netPay) : "-"}{feeRest > 0.004 && <div style={{ ...muted, fontWeight: 400, fontSize: 11 }}>{money(feeRest)} agli payment se</div>}</td>
         <td style={td}>{st ? <span>{t.courier_rows > 0 && <span style={{ ...muted, fontSize: 11 }}>DEX {money(t.dex_cost ?? t.courier_charges)} · farq <b style={{ color: t.margin >= 0 ? "var(--ne-success)" : "var(--ne-danger)" }}>{money(t.margin)}</b><br /></span>}<span style={{ color: "var(--ne-success)" }}>{b.checked}✓</span> {b.mismatched > 0 && <span style={{ color: "var(--ne-danger)" }}>{b.mismatched}✗</span>} {b.missing > 0 && <span style={{ color: "var(--ne-warning)" }}>{b.missing}?</span>}</span> : "-"}</td>
         <td style={{ ...td, color, fontWeight: 700 }}>{label}{st?.status === "released" && <div style={{ ...muted, fontWeight: 400, fontSize: 11 }}>{money(st.paid_amount)} · {st.payment_ref} · {st.paid_on}</div>}</td>
         <td style={td}>
@@ -247,7 +257,7 @@ function BrandRow({ b, period, reload, setMsg, unsaved = 0 }) {
         </td>
       </tr>
       {open === "fuel" && (
-        <tr><td colSpan={10} style={{ ...td, whiteSpace: "normal", background: "var(--ne-surface)" }}>
+        <tr><td colSpan={13} style={{ ...td, whiteSpace: "normal", background: "var(--ne-surface)" }}>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "end" }}>
             <label style={{ ...muted, display: "grid", gap: 3 }}>Fuel % (is statement ki har row par; khaali = rate card wala)
               <input style={{ ...input, width: 120 }} type="number" min="0" max="100" step="0.01" value={form.fuel_pct} onChange={(e) => setForm({ ...form, fuel_pct: e.target.value })} />
@@ -261,7 +271,7 @@ function BrandRow({ b, period, reload, setMsg, unsaved = 0 }) {
         </td></tr>
       )}
       {open === "release" && (
-        <tr><td colSpan={10} style={{ ...td, whiteSpace: "normal", background: "var(--ne-surface)" }}>
+        <tr><td colSpan={13} style={{ ...td, whiteSpace: "normal", background: "var(--ne-surface)" }}>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "end" }}>
             <span style={{ ...muted, width: "100%" }}>Pehle merchant ke bank (KYC wala account) mein payment khud bhejein, phir yahan record karein. Merchant ko apni NeX Statement mein "Payment released" aur reference dikhega.</span>
             {[["ads", "Neezi Ads fee"], ["cs", "CS Support fee"]].filter(([k]) => Number(due[k]) > 0).map(([k, l]) => (
@@ -517,8 +527,8 @@ function PeriodCard({ cycle, current }) {
               {showFile && <CourierFile period={period} onDone={(v) => setView(v)} />}
               <div style={{ overflowX: "auto" }}>
                 <table style={{ borderCollapse: "collapse", width: "100%" }}>
-                  <thead><tr>{["Brand", "Parcels", "COD", "Shipping", "Fuel", "VAT + tax", "Payable", "Courier check", "Status", ""].map((h) => <th key={h} style={th}>{h}</th>)}</tr></thead>
-                  <tbody>{view.brands.map((b) => <BrandRow key={b.store_id} b={{ ...b, totals: totalsOf(view.lines.filter((l) => (b.statement ? l.statement_id === b.statement.id : !l.id && l.store_id === b.store_id)), fuel.pct) }} period={period} reload={load} setMsg={setMsg} unsaved={b.statement ? view.lines.filter((l) => l.statement_id === b.statement.id && drafts[l.id]).length : 0} />)}</tbody>
+                  <thead><tr>{["Brand", "Parcels", "COD", "Shipping", "Fuel", "VAT + tax", "Courier payable", "Ads", "CS", "Net payable", "Courier check", "Status", ""].map((h) => <th key={h} style={th}>{h}</th>)}</tr></thead>
+                  <tbody>{view.brands.map((b) => <BrandRow key={b.store_id} b={{ ...b, totals: totalsOf(view.lines.filter((l) => (b.statement ? l.statement_id === b.statement.id : !l.id && l.store_id === b.store_id)), fuel.pct) }} period={period} running={view.running} reload={load} setMsg={setMsg} unsaved={b.statement ? view.lines.filter((l) => l.statement_id === b.statement.id && drafts[l.id]).length : 0} />)}</tbody>
                 </table>
               </div>
             </>
