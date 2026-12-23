@@ -7,7 +7,7 @@ import { Monogram, Wordmark } from "../../../components/Logo";
 import Icon from "../../../components/Icon";
 import { useLanguage } from "../../../i18n";
 import { isDevEnv } from "../../../App";
-import { CONTENT, PLANS, COMPARE, ADS_SLABS, CS_FEE } from "./content";
+import { CONTENT, PLANS, COMPARE, ADS_SLABS, CS_SLABS } from "./content";
 import { PAGES, PAGE_ORDER, PAGE_ICONS, PAGE_PATH } from "./pages";
 import { COMPARE_ORDER } from "./compare.js";
 import Neezi from "./Neezi";
@@ -357,18 +357,19 @@ export function AddOns({ c }) {
       </div>
       <div className="lp-addon-ex"><small>{c.addonExample}</small><p>{c[k].example}</p></div>
       <ul className="lp-plan-feat">{c[k].perks.map((f) => <li key={f}><Icon name="check" size={12} />{f}</li>)}</ul>
-      {k === "ads" && <p className="lp-addon-must">{c.ads.must} {c.ads.adSpend}</p>}
+      <p className="lp-addon-must">{c[k].must} {c[k].adSpend}</p>
     </div>
+  );
+  const slabs = (list, per) => (
+    <table className="lp-addon-slabs"><thead><tr><th>{c.ads.slabHead}</th><th /></tr></thead>
+      <tbody>{list.map((sl, i) => <tr key={i}><td>{c.ads.slabs[i]}</td><td><b>{rs(sl.fee)}</b> <small>{per}</small></td></tr>)}</tbody></table>
   );
   return (
     <div className="lp-addons-wrap">
       <div className="lp-sec-head lp-addons-head" data-rv="up"><h3>{c.addonsTitle}</h3><p>{c.addonsSub}</p></div>
       <div className="lp-addons">
-        {box("ads", "ads", (
-          <table className="lp-addon-slabs"><thead><tr><th>{c.ads.slabHead}</th><th /></tr></thead>
-            <tbody>{ADS_SLABS.map((sl, i) => <tr key={i}><td>{c.ads.slabs[i]}</td><td><b>{rs(sl.fee)}</b> <small>{c.ads.perOrder}</small></td></tr>)}</tbody></table>
-        ))}
-        {box("cs", "cs", <div className="lp-addon-big"><b>{rs(CS_FEE)}</b> <small>{c.cs.perOrder}</small></div>)}
+        {box("ads", "ads", slabs(ADS_SLABS, c.ads.perOrder))}
+        {box("cs", "cs", slabs(CS_SLABS, c.cs.perOrder))}
       </div>
     </div>
   );

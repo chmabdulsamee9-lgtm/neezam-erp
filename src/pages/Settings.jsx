@@ -24,10 +24,12 @@ const ShippingSettings = lazy(() => import("./ShippingSettings"));
 const GeneralSettings = lazy(() => import("./GeneralSettings"));
 const PaymentSettings = lazy(() => import("./PaymentSettings"));
 const TaxSettings = lazy(() => import("./TaxSettings"));
+// paid services run by eNeezam: the brand applies, eNeezam approves in Master Dashboard > Services
+const ServiceSettings = lazy(() => import("./ServiceSettings"));
 // Domains: the native store, its subdomain and custom domains (moved here from Store Connect, which now only connects Shopify)
 const StoreConnect = lazy(() => import("./StoreConnect"));
 
-export default function Settings({ profile, onBack, hasAccess, currentStoreInfo, userEmail, storeId, storeName, eneezamId, cfUrl, onOpenOnlineStore, onStoreNameChanged }) {
+export default function Settings({ profile, onBack, hasAccess, currentStoreInfo, userEmail, storeId, storeName, eneezamId, cfUrl, onOpenOnlineStore, onStoreNameChanged, onOpenAds, onAdsService }) {
   const [lang] = useLanguage();
   const t = useTranslation(lang);
   const [backHover, setBackHover] = useState(false);
@@ -74,6 +76,8 @@ export default function Settings({ profile, onBack, hasAccess, currentStoreInfo,
     if (hasAccess?.("courier-connect")) items.push({ id: "courier-connect", label: t("nav.courier-connect"), icon: "truck" });
     if (hasAccess?.("meta-connect")) items.push({ id: "meta-connect", label: t("nav.meta-connect"), icon: "chart" });
     if (isPrivileged) {
+      items.push({ id: "neezi-ads", label: "Neezi Ads", icon: "megaphone" });
+      items.push({ id: "cs-support", label: "CS Support", icon: "phone" });
       items.push({ id: "checkout-settings", label: t("settings.checkout"), icon: "card" });
       items.push({ id: "shipping-settings", label: t("settings.shipping"), icon: "truck" });
       items.push({ id: "payment-settings", label: t("settings.payments"), icon: "cash" });
@@ -191,6 +195,9 @@ export default function Settings({ profile, onBack, hasAccess, currentStoreInfo,
             {activeSection === "whatsapp" && <WhatsApp storeId={storeId} role={profile?.role} />}
             {activeSection === "courier-connect" && <CourierConnect storeId={storeId} />}
             {activeSection === "meta-connect" && <MetaConnect storeId={storeId} storeName={cardName} />}
+            {(activeSection === "neezi-ads" || activeSection === "cs-support") && (
+              <ServiceSettings key={`${activeSection}-${storeId}`} service={activeSection === "neezi-ads" ? "ads" : "cs"} storeId={storeId} onOpenSection={openSection} onAccess={onAdsService} onOpenAds={onOpenAds} />
+            )}
             {activeSection === "general" && (
               <GeneralSettings storeId={storeId} cfUrl={cfUrl} canEdit={isPrivileged} onOpenOnlineStore={onOpenOnlineStore}
                 onSaved={({ storeName: n }) => { setBrand((b) => ({ ...b, name: n })); onStoreNameChanged?.(n); }} />

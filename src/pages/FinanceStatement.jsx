@@ -94,6 +94,24 @@ function NexStatementBadge({ s }) {
   );
 }
 
+// Neezi Ads / CS Support charges held back from this NeX payment, and what the brand gets
+const feesHeld = (fees, payable) => Math.min(fees.ads + fees.cs, Math.max(0, payable)); // never more than the payment itself
+function NexServiceFees({ fees, payable }) {
+  const held = feesHeld(fees, payable);
+  const line = (k, v, c) => <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 12, marginBottom: 6 }}><span style={{ color: "var(--ne-muted-2)" }}>{k}</span><span style={{ color: c, fontWeight: 600 }}>{v}</span></div>;
+  return (
+    <div style={{ background: "var(--ne-surface)", borderRadius: 10, padding: "12px 14px", marginTop: 14 }}>
+      <div style={{ fontSize: 10.5, color: "var(--ne-muted)", textTransform: "uppercase", letterSpacing: ".3px", marginBottom: 8, fontWeight: 700 }}>{fees.paid ? "Services ke charges (kat gaye)" : fees.running ? "Services ke charges (ab tak, cycle chal rahi hai)" : "Services ke charges (is payment se katenge)"}</div>
+      {line("NeX payable", fmtMoney(payable), "var(--ne-text)")}
+      {fees.ads > 0 && line("Ads charges", `-${fmtMoney(fees.ads)}`, "var(--ne-danger)")}
+      {fees.cs > 0 && line("CS charges", `-${fmtMoney(fees.cs)}`, "var(--ne-danger)")}
+      {line(fees.running ? "Aap ki payment (ab tak)" : "Aap ki payment", fmtMoney(payable - held), "var(--ne-success)")}
+      {fees.ads + fees.cs - held > 0.004 && line("Baqi charges agli payment se", fmtMoney(fees.ads + fees.cs - held), "var(--ne-warning)")}
+      <div style={{ fontSize: 10.5, color: "var(--ne-muted-2)" }}>Har order ki tafseel: Settings, Neezi Ads / CS Support.</div>
+    </div>
+  );
+}
+
 function StatementRow({ period, t, cfUrl, storeId, ordersStore, courier }) {
   const [expanded, setExpanded] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -162,6 +180,10 @@ function StatementRow({ period, t, cfUrl, storeId, ordersStore, courier }) {
     income_tax: avgOf("income_tax"), sales_tax: avgOf("sales_tax"), total_deduction: avgOf("total_deduction"), payable: avgOf("payable"),
   } : null;
 
+  // Neezi Ads / CS charges come off this payment
+  const serviceFees = data?.nex_statement?.service_fees || data?.service_fees || null;
+  const toGet = data ? data.total_payable - (serviceFees ? feesHeld(serviceFees, data.total_payable) : 0) : 0;
+
   return (
     <div style={{ ...cardStyle, padding: 0, overflow: "hidden", marginBottom: 10 }}>
       <div onClick={toggle}
@@ -175,8 +197,8 @@ function StatementRow({ period, t, cfUrl, storeId, ordersStore, courier }) {
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
           {data && !loading && (
-            <div style={{ fontSize: 13, fontWeight: 700, color: data.total_payable >= 0 ? "var(--ne-success)" : "var(--ne-danger)" }}>
-              {fmtMoney(data.total_payable)}
+            <div style={{ fontSize: 13, fontWeight: 700, color: toGet >= 0 ? "var(--ne-success)" : "var(--ne-danger)" }}>
+              {fmtMoney(toGet)}
             </div>
           )}
           <button onClick={exportThisPeriod} disabled={exporting} title={t("finance.downloadPeriodTooltip")}
@@ -245,6 +267,7 @@ function StatementRow({ period, t, cfUrl, storeId, ordersStore, courier }) {
               </div>
             </div>
           </div>
+          {serviceFees && <NexServiceFees fees={serviceFees} payable={data.total_payable} />}
         </div>
       ) : null}
 

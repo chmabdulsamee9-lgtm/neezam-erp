@@ -18,9 +18,9 @@ export const PLANS = [
 ];
 
 // Add-on services (Dec 2026). Ads: fee per DELIVERED order by cart value, deducted from the NeX payment (NeX required).
-// CS: Rs 40 per order that comes in.
+// CS: fee per BOOKED order by cart value (35 / 50 / 70). The same defaults are in the database (svc_settings).
 export const ADS_SLABS = [{ upto: 2000, fee: 100 }, { upto: 3999, fee: 150 }, { upto: null, fee: 200 }];
-export const CS_FEE = 40;
+export const CS_SLABS = [{ upto: 2000, fee: 35 }, { upto: 3999, fee: 50 }, { upto: null, fee: 70 }];
 
 // comparison rows: [key, essential, grow, advance]; true = included, false = not, string = value
 export const COMPARE = [
@@ -139,9 +139,10 @@ const ur = {
     name: "CS Support",
     tag: "eNeezam ka apna banda aap ke brand ke liye",
     body: "eNeezam ka ek trained banda ya bandi aap ke brand ko assign hota hai aur poora customer service ka kaam karta hai: order confirmation calls, courier booking, courier ko complaints aur customer ke sawal.",
-    priceHead: "Har aane wale order par",
-    perOrder: "/ order",
-    example: "Har aaye hue order ka charge: 100 x Rs 40 = Rs 4,000. Confirmation ka kaam har order par hota hai, is liye fee bhi har order par.",
+    priceHead: "Fee sirf booked order par",
+    perOrder: "/ booked order",
+    example: "Sirf 90 booked orders ka charge: 90 x Rs 35 = Rs 3,150 (cart Rs 2,000 tak). Jo order book nahi hua us ka koi charge nahi.",
+    must: "Yeh service bhi NeX (Neezam Express) ke saath hai: fee aap ki NeX payment se katti hai.",
     perks: ["Hiring, training aur salary ka jhanjhat khatam", "Ek hi assigned banda jo aap ka brand jaanta hai", "Jaldi confirmation: kam fake aur kam return", "Orders barhein to team khud barhti hai"],
   },
   nexTitle: "Nex · Neezam Express",
@@ -154,7 +155,7 @@ const ur = {
     { q: "Mera Shopify store hai, kya woh chalega?", a: "Ji. Shopify connect karein, orders khud aa jayenge. Shopify connect har plan mein shamil hai, Essential (Rs 5,000 / mahina) se." },
     { q: "WhatsApp messages ka kharcha kaise hota hai?", a: "eNeezam sirf apna plan charge karta hai. Aap apna number jorte hain aur Meta apni per-message fee seedha aap ke Meta account se leta hai. Customer ke jawab wale messages aksar free hote hain." },
     { q: "Ads add-on ka charge kaise hota hai?", a: "Sirf delivered order par: cart Rs 2,000 tak Rs 100, Rs 2,001 se 3,999 tak Rs 150, Rs 4,000 ya zyada Rs 200. Yeh fee NeX payment se kat jati hai, is liye is service ke liye NeX zaroori hai. Ads aap ke plan ki limit ke andar chalte hain." },
-    { q: "CS Support mein kya milta hai?", a: "eNeezam ka ek assigned banda ya bandi aap ke orders confirm karta hai, booking karta hai aur courier complaints sambhalta hai. Charge Rs 40 har aane wale order par." },
+    { q: "CS Support mein kya milta hai?", a: "eNeezam ka ek assigned banda ya bandi aap ke orders confirm karta hai, booking karta hai aur courier complaints sambhalta hai. Charge sirf booked order par: cart Rs 2,000 tak Rs 35, Rs 3,999 tak Rs 50, Rs 4,000 ya zyada Rs 70. Is ke liye NeX zaroori hai." },
     { q: "Courier kaun sa?", a: "Apna courier account jorein, ya Nex (Neezam Express) ke zariye eNeezam ka account use karein." },
     { q: "Kya plan baad mein badal sakte hain?", a: "Ji, kisi bhi waqt upar ya neeche." },
   ],
@@ -257,9 +258,10 @@ const en = {
     name: "CS Support",
     tag: "An eNeezam agent dedicated to your brand",
     body: "A trained eNeezam agent is assigned to your brand and does all of your customer service: order confirmation calls, courier booking, courier complaints and customer questions.",
-    priceHead: "On every order that comes in",
-    perOrder: "/ order",
-    example: "Every incoming order is charged: 100 x Rs 40 = Rs 4,000. Confirmation work happens on every order, so the fee does too.",
+    priceHead: "Fee only on booked orders",
+    perOrder: "/ booked order",
+    example: "You pay for the 90 booked orders only: 90 x Rs 35 = Rs 3,150 (cart up to Rs 2,000). Orders that are not booked cost nothing.",
+    must: "Also available with NeX (Neezam Express) only: the fee is deducted from your NeX payment.",
     perks: ["No hiring, training or salaries", "One assigned agent who knows your brand", "Faster confirmation: fewer fakes and returns", "The team grows with your orders"],
   },
   nexTitle: "Nex · Neezam Express",
@@ -272,7 +274,7 @@ const en = {
     { q: "I have a Shopify store. Will it work?", a: "Yes. Connect Shopify and orders come in on their own. Shopify connect is included in every plan, from Essential (Rs 5,000 / month)." },
     { q: "How are WhatsApp messages charged?", a: "eNeezam charges only its plan. You connect your own number and Meta bills its per-message fee directly to your Meta account. Replies within a customer's chat are usually free." },
     { q: "How is the ads add-on charged?", a: "Only on delivered orders: Rs 100 for a cart up to Rs 2,000, Rs 150 from Rs 2,001 to 3,999, Rs 200 for Rs 4,000 or more. It is deducted from your NeX payment, so NeX is required for this service. Ads run within your plan's limits." },
-    { q: "What does CS Support include?", a: "An assigned eNeezam agent confirms your orders, books them and handles courier complaints. Rs 40 per order that comes in." },
+    { q: "What does CS Support include?", a: "An assigned eNeezam agent confirms your orders, books them and handles courier complaints. Charged on booked orders only: Rs 35 for a cart up to Rs 2,000, Rs 50 up to Rs 3,999, Rs 70 for Rs 4,000 or more. NeX is required." },
     { q: "Which courier?", a: "Connect your own courier account, or use eNeezam's through Nex (Neezam Express)." },
     { q: "Can I change plans later?", a: "Yes, up or down at any time." },
   ],
