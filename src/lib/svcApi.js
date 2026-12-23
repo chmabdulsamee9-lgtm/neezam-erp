@@ -24,6 +24,7 @@ export const balanceTiles = (service, b) => [
   ["Kul fee", money(b?.charged)],
   ["NeX se kati", money(b?.paid_nex)],
   ["Direct transfer", money(b?.paid_direct)],
-  Number(b?.balance) < 0 ? ["Advance", money(-b.balance), "var(--ne-success)"] : ["Baqi", money(b?.balance), Number(b?.balance) > 0 ? "var(--ne-warning)" : "var(--ne-success)"],
+  ...(b?.due === undefined ? [] : [["Abhi dena hai", money(b.due), Number(b.due) > 0 ? "var(--ne-danger)" : "var(--ne-success)"]]),
+  Number(b?.balance) < 0 ? ["Advance", money(-b.balance), "var(--ne-success)"] : ["Overall balance", money(b?.balance), Number(b?.balance) > 0 ? "var(--ne-warning)" : "var(--ne-success)"],
 ];
 export const payWay = (p) => (p.method === "nex" && !p.nex_statements ? "NeX payment se (pehle)" : p.method === "nex" ? `NeX statement ${p.nex_statements ? `${day(p.nex_statements.period_start)} - ${day(p.nex_statements.period_end)}` : ""}` : "Direct transfer");

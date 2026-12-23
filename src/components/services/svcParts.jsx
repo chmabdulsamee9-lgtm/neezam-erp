@@ -36,10 +36,10 @@ export function Tiles({ items }) {
 }
 
 /** every charged order, 100 at a time; `path` is "charges" (brand) or "admin/charges" */
-export function Charges({ storeId, service, path }) {
+export function Charges({ storeId, service, path, period }) {
   const [page, setPage] = useState(0);
   const [data, setData] = useState(null);
-  const load = useCallback(() => svcApi(path, { store_id: storeId, service, page }), [path, storeId, service, page]);
+  const load = useCallback(() => svcApi(path, { store_id: storeId, service, page, period_start: period }), [path, storeId, service, page, period]);
   useEffect(() => {
     let alive = true;
     load().then((d) => { if (alive) setData(d); });

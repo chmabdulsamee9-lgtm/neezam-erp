@@ -5,8 +5,9 @@ import Icon from "../components/Icon";
 import { SettingsCard } from "../components/SettingsUI";
 import { mBtn, mInput, mMuted } from "../components/master/masterUi";
 import ServiceTerms from "../components/services/ServiceTerms";
-import { Rates, Tiles, Charges, Payments } from "../components/services/svcParts";
-import { SERVICE, svcApi, balanceTiles, day, money, today } from "../lib/svcApi";
+import Statements from "../components/services/Statements";
+import { Rates, Tiles, Payments } from "../components/services/svcParts";
+import { SERVICE, svcApi, balanceTiles, day, money } from "../lib/svcApi";
 
 const ABOUT = {
   ads: {
@@ -20,34 +21,17 @@ const ABOUT = {
 };
 const head = { margin: 0, fontSize: 14, fontWeight: 700, color: "var(--ne-text)" };
 
-function DirectPay({ storeId, service, bank, onDone }) {
-  const [f, setF] = useState({ amount: "", ref: "", paid_on: today() });
-  const [msg, setMsg] = useState("");
-  const [busy, setBusy] = useState(false);
-  const send = async (e) => {
-    e.preventDefault();
-    setBusy(true); setMsg("");
-    const d = await svcApi("pay-submit", { store_id: storeId, service, ...f, amount: Number(f.amount) });
-    setBusy(false);
-    if (d.error) { setMsg(d.error); return; }
-    setF({ amount: "", ref: "", paid_on: today() });
-    onDone();
+function PayTo({ bank }) {
+  const [done, setDone] = useState(false);
+  if (!bank) return <p style={{ ...mMuted, margin: 0 }}>Bank account ki tafseel support@eneezam.com se lein.</p>;
+  const copy = async () => {
+    try { await navigator.clipboard.writeText([`Bank: ${bank.bank}`, `Title: ${bank.title}`, bank.account && `Account: ${bank.account}`, bank.iban && `IBAN: ${bank.iban}`].filter(Boolean).join("\n")); setDone(true); setTimeout(() => setDone(false), 1800); } catch { /* the text is on the screen */ }
   };
-  const field = (k, label, props) => <label style={{ ...mMuted, display: "grid", gap: 4, flex: "1 1 150px" }}>{label}<input required style={mInput} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} {...props} /></label>;
   return (
-    <form onSubmit={send} style={{ display: "grid", gap: 10 }}>
-      <h3 style={head}>Direct transfer</h3>
-      {bank?.bank
-        ? <p style={{ ...mMuted, margin: 0 }}>Is account mein bhejein: <b style={{ color: "var(--ne-text)" }}>{bank.bank} · {bank.title} · {bank.account || bank.iban}</b>{bank.account && bank.iban ? ` · IBAN ${bank.iban}` : ""}</p>
-        : <p style={{ ...mMuted, margin: 0 }}>Bank account ki tafseel support@eneezam.com se lein.</p>}
-      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "end" }}>
-        {field("amount", "Kitni raqam bheji", { type: "number", min: 1, step: "0.01" })}
-        {field("paid_on", "Tareekh", { type: "date", max: today() })}
-        {field("ref", "Transaction ID", { maxLength: 120 })}
-        <button style={mBtn(true)} disabled={busy}>{busy ? "Bhej rahe hain..." : "Payment batayein"}</button>
-      </div>
-      {msg && <div role="alert" style={{ color: "var(--ne-danger)", fontSize: 12.5 }}>{msg}</div>}
-    </form>
+    <div style={{ border: "1px solid var(--ne-border)", borderRadius: 11, padding: "11px 13px", display: "flex", gap: 12, justifyContent: "space-between", alignItems: "center", flexWrap: "wrap" }}>
+      <div style={{ fontSize: 13, lineHeight: 1.6 }}><span style={mMuted}>Fee is account mein bhejein</span><br /><b>{bank.bank} · {bank.title}</b><br />{[bank.account, bank.iban && `IBAN ${bank.iban}`].filter(Boolean).join(" · ")}<br /><span style={mMuted}>Payment milte hi eNeezam statement ko Paid kar dega.</span></div>
+      <button style={mBtn(false)} onClick={copy}>{done ? "Copied" : "Copy"}</button>
+    </div>
   );
 }
 
@@ -117,12 +101,12 @@ export default function ServiceSettings({ service, storeId, onOpenSection, onAcc
       {(used || (on && !free)) && (
         <SettingsCard style={{ display: "grid", gap: 16 }}>
           <h3 style={head}>{service === "ads" ? "Advertising ka hisab" : "CS Support ka hisab"}</h3>
-          {s.since && <p style={{ ...mMuted, margin: "0 0 10px" }}>Hisab {day(s.since)} se aane wale orders ka hai.</p>}
-          <Tiles items={balanceTiles(service, s.balance)} />
-          {Number(s.balance?.waiting) > 0 && <p style={{ ...mMuted, margin: 0 }}>{money(s.balance.waiting)} ki transfer check ho rahi hai.</p>}
-          {on && app.pay_mode === "direct" && <DirectPay storeId={storeId} service={service} bank={data.bank} onDone={load} />}
-          <div style={{ display: "grid", gap: 8 }}><h3 style={head}>Payments</h3><Payments list={s.payments} /></div>
-          <div style={{ display: "grid", gap: 8 }}><h3 style={head}>Orders</h3><Charges storeId={storeId} service={service} path="charges" /></div>
+          {s.since && <p style={{ ...mMuted, margin: 0 }}>Hisab {day(s.since)} se aane wale orders ka hai.</p>}
+          <Tiles items={balanceTiles(service, { ...s.balance, due: s.account.due })} />
+          {s.account.running > 0 && <p style={{ ...mMuted, margin: 0 }}>Chalti statement mein {money(s.account.running)} hain. Close hone par dene hote hain.</p>}
+          {on && app.pay_mode === "direct" && <PayTo bank={s.bank} />}
+          <div style={{ display: "grid", gap: 8 }}><h3 style={head}>Statements</h3><Statements account={s.account} storeId={storeId} service={service} payMode={app?.pay_mode} path="charges" /></div>
+          {s.payments.length > 0 && <div style={{ display: "grid", gap: 8 }}><h3 style={head}>Payments</h3><Payments list={s.payments} /></div>}
         </SettingsCard>
       )}
 

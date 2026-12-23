@@ -6,7 +6,9 @@ import Toggle from "../components/Toggle";
 import { mCard, mMuted, mBtn, mInput } from "../components/master/masterUi";
 import { MasterTabs } from "../components/master/MasterParts";
 import StartPicker from "../components/services/StartPicker";
-import { Table, Tiles, Charges, Payments, PayStatus } from "../components/services/svcParts";
+import Statements from "../components/services/Statements";
+import BankAccounts from "../components/services/BankAccounts";
+import { Table, Tiles, Payments, PayStatus } from "../components/services/svcParts";
 import { SERVICE, svcApi, balanceTiles, payWay, money, day, today, slabLabel } from "../lib/svcApi";
 
 const STATUS = { submitted: ["Approve karein", "var(--ne-warning)"], approved: ["On", "var(--ne-success)"], rejected: ["Rejected", "var(--ne-danger)"], stopped: ["Band", "var(--ne-muted)"] };
@@ -37,7 +39,7 @@ const startBody = (s) => (s.value.trim() ? { start: { by: s.by, value: s.value.t
 const startWaits = (s) => s.value.trim() !== "" && !s.ready;
 const typed = (slabs) => slabs.map((s) => ({ upto: s.upto === null ? null : s.upto === "" ? "" : Number(s.upto), fee: s.fee }));
 
-function BrandCard({ row, defaults, payments, run, busy }) {
+function BrandCard({ row, defaults, payments, accounts, run, busy }) {
   const [open, setOpen] = useState(row.status === "submitted");
   const [own, setOwn] = useState(Boolean(row.slabs));
   const [slabs, setSlabs] = useState(row.slabs || defaults);
@@ -47,9 +49,9 @@ function BrandCard({ row, defaults, payments, run, busy }) {
   const [pay, setPay] = useState({ amount: "", ref: "", paid_on: today(), method: "direct" });
   const [start, setStart] = useState(noStart);
   const [recount, setRecount] = useState(false);
-  const [orders, setOrders] = useState(false);
+  const [bank, setBank] = useState(row.account_id || "");
   const id = { store_id: row.store_id, service: row.service };
-  const terms = { slabs: own ? typed(slabs) : null, pay_mode: mode, fee_free: free, ...(free ? {} : startBody(start)), ...(!free && recount ? { recount: true } : {}) };
+  const terms = { slabs: own ? typed(slabs) : null, pay_mode: mode, account_id: bank || null, fee_free: free, ...(free ? {} : startBody(start)), ...(!free && recount ? { recount: true } : {}) };
   const since = row.periods?.[0]?.from;
   const blocked = busy || (!free && startWaits(start));
   const wait = row.status === "submitted";
@@ -61,7 +63,7 @@ function BrandCard({ row, defaults, payments, run, busy }) {
         <span style={{ display: "flex", gap: 9, alignItems: "center" }}><Icon name={SERVICE[row.service].icon} size={15} /><b style={{ fontSize: 14 }}>{name}</b><span style={mMuted}>{SERVICE[row.service].name}</span></span>
         <span style={{ display: "flex", gap: 12, alignItems: "center", fontSize: 12.5 }}>
           {row.fee_free ? <span style={mMuted}>Bina fee</span> : <span>{row.slabs ? "Khaas rate" : "Default rate"} · {row.pay_mode === "nex" ? "NeX se" : "Direct"}</span>}
-          {Number(row.balance?.balance) > 0 && <b style={{ color: "var(--ne-warning)" }}>Baqi {money(row.balance.balance)}</b>}
+          {row.account.due > 0 && <b style={{ color: "var(--ne-warning)" }}>Dena hai {money(row.account.due)}</b>}
           <b style={{ color }}>{label}</b><Icon name={open ? "chevronUp" : "chevronDown"} size={13} />
         </span>
       </button>
@@ -73,7 +75,7 @@ function BrandCard({ row, defaults, payments, run, busy }) {
             {row.note && <div style={{ marginTop: 6, color: "var(--ne-text)" }}>"{row.note}"</div>}
             {row.review_note && <div style={{ marginTop: 6 }}>Note: {row.review_note}</div>}
           </div>
-          {!wait && <Tiles items={balanceTiles(row.service, row.balance)} />}
+          {!wait && <Tiles items={balanceTiles(row.service, { ...row.balance, due: row.account.due })} />}
 
           <div style={{ display: "grid", gap: 12, gridTemplateColumns: "repeat(auto-fit, minmax(270px, 1fr))" }}>
             <div style={{ display: "grid", gap: 10, alignContent: "start" }}>
@@ -87,6 +89,7 @@ function BrandCard({ row, defaults, payments, run, busy }) {
               {[["nex", "NeX payment se khud kate", "Statement 'Mark as paid' karte waqt fee khud minus hoti hai"], ["direct", "Direct transfer", "Brand khud bhejta hai, NeX payment poori jati hai"]].map(([k, t, sub]) => (
                 <label key={k} style={{ display: "flex", gap: 8, fontSize: 12.5, alignItems: "flex-start" }}><input type="radio" name={`pay-${row.store_id}-${row.service}`} checked={mode === k} onChange={() => setMode(k)} style={{ marginTop: 2 }} /><span><b>{t}</b><br /><span style={mMuted}>{sub}</span></span></label>
               ))}
+              {mode === "direct" && <label style={lab}>Brand ko yeh account dikhega<select style={small} value={bank} onChange={(e) => setBank(e.target.value)}><option value="">Default account</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.bank} · {a.title}</option>)}</select></label>}
             </div>
           </div>
 
@@ -112,14 +115,18 @@ function BrandCard({ row, defaults, payments, run, busy }) {
                 {row.status === "approved"
                   ? <button style={mBtn(false, true)} disabled={busy} onClick={() => window.confirm(`${name} ki ${SERVICE[row.service].name} band karein? Pehle ke orders ka hisab rahega.`) && run("save", { ...id, status: "stopped" }, "Service band kar di.")}>Service band karein</button>
                   : <button style={mBtn(false)} disabled={busy} onClick={() => run("save", { ...id, ...terms, status: "approved" }, "Service on kar di.")}>Dobara on karein</button>}
-                <button style={mBtn(false)} aria-expanded={orders} onClick={() => setOrders(!orders)}>{orders ? "Orders band karein" : "Orders dekhein"}</button>
               </>
             )}
           </div>
-          {orders && <Charges storeId={row.store_id} service={row.service} path="admin/charges" />}
+          {!wait && (!row.fee_free || row.account.statements.length > 0) && (
+            <>
+              <b style={{ fontSize: 13 }}>Statements</b>
+              <Statements account={row.account} storeId={row.store_id} service={row.service} payMode={row.pay_mode} path="admin/charges" busy={busy} onPay={(p) => run("statement-pay", { ...id, ...p }, `${name}: statement paid mark ho gayi.`)} />
+            </>
+          )}
           {!wait && !row.fee_free && (
             <>
-              <b style={{ fontSize: 13 }}>Payment mili? Yahan likhein (pehle ki bhi)</b>
+              <b style={{ fontSize: 13 }}>Pehle ki ya ikatthi payment likhein <span style={mMuted}>(sab se purani unpaid statement se shuru ho kar lagti hai)</span></b>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "end" }}>
                 <label style={lab}>Raqam<input style={{ ...small, width: 120 }} type="number" min={1} value={pay.amount} onChange={(e) => setPay({ ...pay, amount: e.target.value })} /></label>
                 <label style={lab}>Tareekh<input style={small} type="date" value={pay.paid_on} onChange={(e) => setPay({ ...pay, paid_on: e.target.value })} /></label>
@@ -192,13 +199,13 @@ export default function ServicesAdmin({ onExit }) {
     if (!d.error) await load();
     return !d.error;
   };
-  const rows = (service) => (data?.stores || []).filter((s) => s.service === service).sort((a, b) => (b.status === "submitted") - (a.status === "submitted") || (Number(b.balance?.balance) || 0) - (Number(a.balance?.balance) || 0));
+  const rows = (service) => (data?.stores || []).filter((s) => s.service === service).sort((a, b) => (b.status === "submitted") - (a.status === "submitted") || b.account.due - a.account.due);
   const open = (service) => rows(service).filter((s) => s.status === "submitted").length;
   const direct = (data?.payments || []).filter((p) => p.method === "direct" || !p.statement_id);
   const toCheck = direct.filter((p) => p.status === "submitted").length;
   const sum = (service) => {
-    const t = { orders: 0, charged: 0, paid_nex: 0, paid_direct: 0, balance: 0 };
-    for (const s of rows(service)) for (const k of Object.keys(t)) t[k] += Number(s.balance?.[k]) || 0;
+    const t = { orders: 0, charged: 0, paid_nex: 0, paid_direct: 0, balance: 0, due: 0 };
+    for (const s of rows(service)) for (const k of Object.keys(t)) t[k] += Number(k === "due" ? s.account.due : s.balance?.[k]) || 0;
     return t;
   };
   const brandOf = (p) => data.stores.find((s) => s.store_id === p.store_id)?.kyc?.brand_name || p.stores?.store_name || "-";
@@ -217,12 +224,13 @@ export default function ServicesAdmin({ onExit }) {
               ...["ads", "cs"].map((k) => ({ key: k, label: SERVICE[k].name, icon: SERVICE[k].icon, count: open(k) || rows(k).length, alert: open(k) > 0 })),
               { key: "direct", label: "Payments", icon: "cash", count: toCheck || direct.length, alert: toCheck > 0 },
               { key: "rates", label: "Default rates", icon: "tag" },
+              { key: "bank", label: "Bank accounts", icon: "card", count: data.accounts.length },
             ]} />
             {(tab === "ads" || tab === "cs") && (
               <>
                 <Tiles items={balanceTiles(tab, sum(tab))} />
                 {rows(tab).length === 0 && <p style={{ ...mMuted, margin: 0 }}>Abhi kisi brand ne apply nahi kiya.</p>}
-                {rows(tab).map((r) => <BrandCard key={`${r.store_id}-${r.service}-${r.updated_at}`} row={r} defaults={data.settings.find((s) => s.service === tab).slabs} payments={data.payments.filter((p) => p.store_id === r.store_id && p.service === tab)} run={run} busy={busy} />)}
+                {rows(tab).map((r) => <BrandCard key={`${r.store_id}-${r.service}-${r.updated_at}`} row={r} defaults={data.settings.find((s) => s.service === tab).slabs} payments={data.payments.filter((p) => p.store_id === r.store_id && p.service === tab)} accounts={data.accounts} run={run} busy={busy} />)}
                 <AddBrand key={tab} data={data} service={tab} run={run} busy={busy} />
               </>
             )}
@@ -236,6 +244,7 @@ export default function ServicesAdmin({ onExit }) {
                     </span>] }))} />
               </div>
             )}
+            {tab === "bank" && <BankAccounts accounts={data.accounts} run={run} busy={busy} />}
             {tab === "rates" && (
               <>
                 <p style={{ ...mMuted, margin: 0 }}>Yeh rates har us brand par lagte hain jis ka khaas rate nahi. Pehle ginay gaye orders ki fee nahi badalti.</p>
