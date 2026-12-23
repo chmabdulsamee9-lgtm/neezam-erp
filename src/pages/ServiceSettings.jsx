@@ -117,6 +117,7 @@ export default function ServiceSettings({ service, storeId, onOpenSection, onAcc
       {(used || (on && !free)) && (
         <SettingsCard style={{ display: "grid", gap: 16 }}>
           <h3 style={head}>{service === "ads" ? "Advertising ka hisab" : "CS Support ka hisab"}</h3>
+          {s.since && <p style={{ ...mMuted, margin: "0 0 10px" }}>Hisab {day(s.since)} se aane wale orders ka hai.</p>}
           <Tiles items={balanceTiles(service, s.balance)} />
           {Number(s.balance?.waiting) > 0 && <p style={{ ...mMuted, margin: 0 }}>{money(s.balance.waiting)} ki transfer check ho rahi hai.</p>}
           {on && app.pay_mode === "direct" && <DirectPay storeId={storeId} service={service} bank={data.bank} onDone={load} />}

@@ -5,6 +5,7 @@ import Icon from "../components/Icon";
 import Toggle from "../components/Toggle";
 import { mCard, mMuted, mBtn, mInput } from "../components/master/masterUi";
 import { MasterTabs } from "../components/master/MasterParts";
+import StartPicker from "../components/services/StartPicker";
 import { Table, Tiles, Charges, Payments, PayStatus } from "../components/services/svcParts";
 import { SERVICE, svcApi, balanceTiles, payWay, money, day, today, slabLabel } from "../lib/svcApi";
 
@@ -31,6 +32,9 @@ function SlabEditor({ slabs, onChange }) {
     </div>
   );
 }
+const noStart = { by: "date", value: "", ready: false };
+const startBody = (s) => (s.value.trim() ? { start: { by: s.by, value: s.value.trim() } } : {});
+const startWaits = (s) => s.value.trim() !== "" && !s.ready;
 const typed = (slabs) => slabs.map((s) => ({ upto: s.upto === null ? null : s.upto === "" ? "" : Number(s.upto), fee: s.fee }));
 
 function BrandCard({ row, defaults, payments, run, busy }) {
@@ -40,10 +44,14 @@ function BrandCard({ row, defaults, payments, run, busy }) {
   const [mode, setMode] = useState(row.pay_mode);
   const [free, setFree] = useState(row.fee_free);
   const [note, setNote] = useState("");
-  const [pay, setPay] = useState({ amount: "", ref: "", paid_on: today() });
+  const [pay, setPay] = useState({ amount: "", ref: "", paid_on: today(), method: "direct" });
+  const [start, setStart] = useState(noStart);
+  const [recount, setRecount] = useState(false);
   const [orders, setOrders] = useState(false);
   const id = { store_id: row.store_id, service: row.service };
-  const terms = { slabs: own ? typed(slabs) : null, pay_mode: mode, fee_free: free };
+  const terms = { slabs: own ? typed(slabs) : null, pay_mode: mode, fee_free: free, ...(free ? {} : startBody(start)), ...(!free && recount ? { recount: true } : {}) };
+  const since = row.periods?.[0]?.from;
+  const blocked = busy || (!free && startWaits(start));
   const wait = row.status === "submitted";
   const [label, color] = STATUS[row.status];
   const name = row.kyc?.brand_name || row.stores?.store_name || "-";
@@ -82,16 +90,25 @@ function BrandCard({ row, defaults, payments, run, busy }) {
             </div>
           </div>
 
+          {!free && (row.status !== "stopped") && (
+            <div style={{ display: "grid", gap: 8, borderTop: "1px solid var(--ne-border)", paddingTop: 12 }}>
+              <b style={{ fontSize: 13 }}>Hisab kahan se shuru ho</b>
+              <span style={mMuted}>{since ? <>Abhi: <b>{day(since)}</b> se aane wale orders. </> : wait ? "Khali chhorein to approve hone ke baad ke orders. " : "Khali chhorein to Save ke baad ke orders. "}Brand ne service pehle se li hui hai to us ki tareekh ya pehla order number likhein.</span>
+              <StartPicker storeId={row.store_id} service={row.service} slabs={own ? typed(slabs) : null} recount={recount} value={start} onChange={setStart} />
+              {since && <span style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 12.5 }}><Toggle on={recount} onChange={setRecount} label="Pehle ke orders par bhi yehi rate" /> Pehle ginay gaye orders par bhi yehi rate lagayein</span>}
+            </div>
+          )}
+
           {wait && <label style={lab}>Wajah (sirf reject ke liye, brand ko dikhegi)<input style={mInput} maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} /></label>}
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             {wait ? (
               <>
-                <button style={mBtn(true)} disabled={busy} onClick={() => run("review", { ...id, action: "approve", ...terms }, `${name}: approve ho gayi.`)}>Approve</button>
+                <button style={mBtn(true)} disabled={blocked} onClick={() => run("review", { ...id, action: "approve", ...terms }, `${name}: approve ho gayi.`)}>Approve</button>
                 <button style={mBtn(false, true)} disabled={busy || !note.trim()} onClick={() => run("review", { ...id, action: "reject", note }, "Wajah ke sath wapas bhej di.")}>Reject</button>
               </>
             ) : (
               <>
-                <button style={mBtn(true)} disabled={busy} onClick={() => run("save", { ...id, ...terms }, "Save ho gaya. Naya rate agle orders par lagega.")}>Save</button>
+                <button style={mBtn(true)} disabled={blocked} onClick={() => run("save", { ...id, ...terms }, terms.start || terms.recount ? "Save ho gaya. Hisab dobara lag gaya." : "Save ho gaya. Naya rate agle orders par lagega.")}>Save</button>
                 {row.status === "approved"
                   ? <button style={mBtn(false, true)} disabled={busy} onClick={() => window.confirm(`${name} ki ${SERVICE[row.service].name} band karein? Pehle ke orders ka hisab rahega.`) && run("save", { ...id, status: "stopped" }, "Service band kar di.")}>Service band karein</button>
                   : <button style={mBtn(false)} disabled={busy} onClick={() => run("save", { ...id, ...terms, status: "approved" }, "Service on kar di.")}>Dobara on karein</button>}
@@ -102,12 +119,13 @@ function BrandCard({ row, defaults, payments, run, busy }) {
           {orders && <Charges storeId={row.store_id} service={row.service} path="admin/charges" />}
           {!wait && !row.fee_free && (
             <>
-              <b style={{ fontSize: 13 }}>Direct transfer mila? Yahan likhein</b>
+              <b style={{ fontSize: 13 }}>Payment mili? Yahan likhein (pehle ki bhi)</b>
               <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "end" }}>
                 <label style={lab}>Raqam<input style={{ ...small, width: 120 }} type="number" min={1} value={pay.amount} onChange={(e) => setPay({ ...pay, amount: e.target.value })} /></label>
                 <label style={lab}>Tareekh<input style={small} type="date" value={pay.paid_on} onChange={(e) => setPay({ ...pay, paid_on: e.target.value })} /></label>
-                <label style={{ ...lab, flex: "1 1 160px" }}>Transaction ID<input style={small} maxLength={120} value={pay.ref} onChange={(e) => setPay({ ...pay, ref: e.target.value })} /></label>
-                <button style={mBtn(false)} disabled={busy || !pay.amount || !pay.ref.trim()} onClick={() => run("payment-add", { ...id, ...pay, amount: Number(pay.amount) }, "Payment likh li.")}>Payment likhein</button>
+                <label style={lab}>Kaise mili<select style={small} value={pay.method} onChange={(e) => setPay({ ...pay, method: e.target.value })}><option value="direct">Direct transfer</option><option value="nex">NeX payment se pehle kati</option></select></label>
+                <label style={{ ...lab, flex: "1 1 160px" }}>Transaction ID (marzi ho to)<input style={small} maxLength={120} value={pay.ref} onChange={(e) => setPay({ ...pay, ref: e.target.value })} /></label>
+                <button style={mBtn(false)} disabled={busy || !(Number(pay.amount) > 0)} onClick={() => run("payment-add", { ...id, ...pay, amount: Number(pay.amount), old: true }, `${money(pay.amount)} likh li.`).then((ok) => ok && setPay({ ...pay, amount: "", ref: "" }))}>Payment likhein</button>
               </div>
             </>
           )}
@@ -132,15 +150,26 @@ function Defaults({ s, run, busy }) {
 }
 
 function AddBrand({ data, run, busy }) {
-  const [f, setF] = useState({ store_id: "", service: "ads" });
+  const [f, setF] = useState({ store_id: "", service: "ads", free: false });
+  const [start, setStart] = useState(noStart);
   const has = new Set(data.stores.map((s) => `${s.store_id}|${s.service}`));
   return (
-    <div style={{ ...mCard, display: "flex", gap: 8, flexWrap: "wrap", alignItems: "end" }}>
-      <label style={{ ...lab, flex: "1 1 200px" }}>Brand ke liye khud on karein (bina fee)
-        <select style={small} value={f.store_id} onChange={(e) => setF({ ...f, store_id: e.target.value })}><option value="">Brand chunein</option>{data.stores_list.filter((s) => !has.has(`${s.id}|${f.service}`)).map((s) => <option key={s.id} value={s.id}>{s.store_name}</option>)}</select>
+    <div style={{ ...mCard, display: "grid", gap: 10 }}>
+      <b style={{ fontSize: 13 }}>Brand khud add karein</b>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "end" }}>
+      <label style={{ ...lab, flex: "1 1 200px" }}>Brand
+        <select style={small} value={f.store_id} onChange={(e) => { setF({ ...f, store_id: e.target.value }); setStart(noStart); }}><option value="">Brand chunein</option>{data.stores_list.filter((s) => !has.has(`${s.id}|${f.service}`)).map((s) => <option key={s.id} value={s.id}>{s.store_name}</option>)}</select>
       </label>
-      <label style={lab}>Service<select style={small} value={f.service} onChange={(e) => setF({ store_id: "", service: e.target.value })}>{Object.entries(SERVICE).map(([k, v]) => <option key={k} value={k}>{v.name}</option>)}</select></label>
-      <button style={mBtn(false)} disabled={busy || !f.store_id} onClick={() => run("save", { ...f, status: "approved", fee_free: true }, "On kar di, bina fee. Rate lagana ho to brand kholein.").then((ok) => ok && setF({ ...f, store_id: "" }))}>On karein</button>
+      <label style={lab}>Service<select style={small} value={f.service} onChange={(e) => setF({ ...f, store_id: "", service: e.target.value })}>{Object.entries(SERVICE).map(([k, v]) => <option key={k} value={k}>{v.name}</option>)}</select></label>
+      <label style={lab}>Fee<select style={small} value={f.free ? "free" : "fee"} onChange={(e) => setF({ ...f, free: e.target.value === "free" })}><option value="fee">Default rate</option><option value="free">Bina fee</option></select></label>
+      </div>
+      {!f.free && f.store_id && (
+        <>
+          <span style={mMuted}>Kahan se shuru hua? Khali chhorein to aaj ke baad ke orders.</span>
+          <StartPicker key={`${f.store_id}-${f.service}`} storeId={f.store_id} service={f.service} slabs={null} recount={false} value={start} onChange={setStart} />
+        </>
+      )}
+      <div><button style={mBtn(true)} disabled={busy || !f.store_id || (!f.free && startWaits(start))} onClick={() => run("save", { store_id: f.store_id, service: f.service, status: "approved", fee_free: f.free, ...(f.free ? {} : startBody(start)) }, "On kar di. Khaas rate ya purani payment likhni ho to brand kholein.").then((ok) => { if (ok) { setF({ ...f, store_id: "" }); setStart(noStart); } })}>On karein</button></div>
     </div>
   );
 }
@@ -166,7 +195,7 @@ export default function ServicesAdmin({ onExit }) {
   };
   const rows = (service) => (data?.stores || []).filter((s) => s.service === service).sort((a, b) => (b.status === "submitted") - (a.status === "submitted") || (Number(b.balance?.balance) || 0) - (Number(a.balance?.balance) || 0));
   const open = (service) => rows(service).filter((s) => s.status === "submitted").length;
-  const direct = (data?.payments || []).filter((p) => p.method === "direct");
+  const direct = (data?.payments || []).filter((p) => p.method === "direct" || !p.statement_id);
   const toCheck = direct.filter((p) => p.status === "submitted").length;
   const sum = (service) => {
     const t = { orders: 0, charged: 0, paid_nex: 0, paid_direct: 0, balance: 0 };
@@ -187,7 +216,7 @@ export default function ServicesAdmin({ onExit }) {
           <>
             <MasterTabs active={tab} onChange={setTab} tabs={[
               ...["ads", "cs"].map((k) => ({ key: k, label: SERVICE[k].name, icon: SERVICE[k].icon, count: open(k) || rows(k).length, alert: open(k) > 0 })),
-              { key: "direct", label: "Direct transfers", icon: "cash", count: toCheck || direct.length, alert: toCheck > 0 },
+              { key: "direct", label: "Payments", icon: "cash", count: toCheck || direct.length, alert: toCheck > 0 },
               { key: "rates", label: "Default rates", icon: "tag" },
             ]} />
             {(tab === "ads" || tab === "cs") && (
@@ -200,8 +229,8 @@ export default function ServicesAdmin({ onExit }) {
             )}
             {tab === "direct" && (
               <div style={mCard}>
-                <Table head={["Brand", "Service", "Tareekh", "Raqam", "Transaction ID", "Halat", ""]} empty="Abhi koi direct transfer nahi."
-                  rows={direct.map((p) => ({ key: p.id, cells: [<b key="b">{brandOf(p)}</b>, SERVICE[p.service].name, <span key="d" title={payWay(p)}>{day(p.paid_on || p.created_at)}</span>, money(p.amount), p.ref || "-", <PayStatus key="s" status={p.status} />,
+                <Table head={["Brand", "Service", "Tareekh", "Raqam", "Kaise", "Transaction ID", "Halat", ""]} empty="Abhi koi payment nahi."
+                  rows={direct.map((p) => ({ key: p.id, cells: [<b key="b">{brandOf(p)}</b>, SERVICE[p.service].name, day(p.paid_on || p.created_at), money(p.amount), payWay(p), p.ref || "-", <PayStatus key="s" status={p.status} />,
                     <span key="x" style={{ display: "flex", gap: 6 }}>
                       {p.status === "submitted" && <button style={mBtn(true)} disabled={busy} onClick={() => window.confirm(`${money(p.amount)} aap ke bank mein aa gaye?`) && run("payment-review", { id: p.id, action: "confirm" }, "Payment confirm.")}>Mil gayi</button>}
                       {p.status !== "rejected" && <button style={mBtn(false, true)} disabled={busy} onClick={() => window.confirm("Yeh payment hisab se nikal dein?") && run("payment-review", { id: p.id, action: "reject" }, "Payment hisab se nikal di.")}>Nahi mili</button>}
