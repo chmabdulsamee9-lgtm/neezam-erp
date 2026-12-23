@@ -207,6 +207,7 @@ const GeminiUsageMonitor = lazyPage(() => import('./pages/GeminiUsageMonitor'), 
 const UiEditor = lazyPage(() => import('./pages/UiEditor'), 'master-dashboard/ui-editor', { skeleton: false })
 import NeeziJobPill from './components/NeeziJobPill'
 import { nexApi } from './lib/nexApi'
+import { svcApi } from './lib/svcApi'
 import { MasterTabs, StatTile, ToolsGrid, AccountsTab } from './components/master/MasterParts'
 import { useMasterAccounts, useIsNarrow, mCard, mMuted, mBtn, mInput } from './components/master/masterUi'
 const AgnesMonitor = lazyPage(() => import('./pages/AgnesMonitor'), 'master-dashboard/agnes-monitor')
@@ -215,6 +216,7 @@ const BillingAdmin = lazyPage(() => import('./pages/BillingAdmin'), 'master-dash
 const PartnersAdmin = lazyPage(() => import('./pages/PartnersAdmin'), 'master-dashboard/partners', { skeleton: false })
 const SeoAgent = lazyPage(() => import('./pages/SeoAgent'), 'master-dashboard/seo', { skeleton: false })
 const NexAdmin = lazyPage(() => import('./pages/NexAdmin'), 'master-dashboard/nex', { skeleton: false })
+const ServicesAdmin = lazyPage(() => import('./pages/ServicesAdmin'), 'master-dashboard/services', { skeleton: false })
 const MarketAdmin = lazyPage(() => import('./pages/MarketAdmin'), 'master-dashboard/marketplace', { skeleton: false })
 const SupplierPortal = lazyPage(() => import('./pages/SupplierPortal'), null, { skeleton: false })
 const ResellerMarket = lazyPage(() => import('./pages/ResellerMarket'), 'wholesale', { skeleton: false })
@@ -1475,6 +1477,12 @@ function App() {
   const [userStoresList, setUserStoresList] = useState([])
   // which couriers the selected store has connected: a courier's statement page shows only when it is connected
   const [courierConn, setCourierConn] = useState(null) // { storeId, dex, nex }
+  // Meta Ads opens once the store's Neezi Ads service is on (Settings > Neezi Ads, approved in Master Dashboard > Services)
+  const [adsService, setAdsService] = useState(null) // { storeId, on }
+  const onAdsService = useCallback((storeId, on) => {
+    setAdsService((x) => (x?.storeId === storeId && x.on === on ? x : { storeId, on }))
+    try { localStorage.setItem(`ne_svc_ads_${storeId}`, on ? '1' : '0') } catch { /* private mode */ }
+  }, [])
   const [allStores, setAllStores] = useState([])
   const [allPlansList, setAllPlansList] = useState([])
   const [allAddonsList, setAllAddonsList] = useState([])
@@ -1563,6 +1571,13 @@ function App() {
     }
   }, [activeMenu])
   useEffect(() => { selectedStoreIdRef.current = selectedStoreId }, [selectedStoreId])
+
+  useEffect(() => {
+    if (!selectedStoreId || !session) return undefined
+    let alive = true
+    svcApi('access', { store_id: selectedStoreId }).then((d) => { if (alive && typeof d.ads === 'boolean') onAdsService(selectedStoreId, d.ads) })
+    return () => { alive = false }
+  }, [selectedStoreId, session, onAdsService])
 
   // the selected store's couriers (worker /nex/state, store owner and eNeezam only); on any error both pages stay visible
   useEffect(() => {
@@ -1797,7 +1812,7 @@ function App() {
           persistStoreId(fallbackStoreId)
         }
         const isProductionDomain = window.location.hostname.includes('portal.eneezam.com')
-        if (['/accounts', '/billing', '/master-dashboard/billing', '/master-dashboard/partners', '/master-dashboard/nex', '/master-dashboard/seo', '/master-dashboard/marketplace', '/wholesale'].includes(location.pathname)) {
+        if (['/accounts', '/billing', '/master-dashboard/billing', '/master-dashboard/partners', '/master-dashboard/nex', '/master-dashboard/services', '/master-dashboard/seo', '/master-dashboard/marketplace', '/wholesale'].includes(location.pathname)) {
           // store-independent page — don't bounce a direct load of it
         } else if (isProductionDomain) {
           if (location.pathname !== '/home') {
@@ -2355,6 +2370,7 @@ function App() {
   if (activeMenu === 'master-dashboard/billing' && profile.role === 'creator') return <BillingAdmin onExit={() => navigate('/master-dashboard')} />
   if (activeMenu === 'master-dashboard/partners' && profile.role === 'creator') return <PartnersAdmin onExit={() => navigate('/master-dashboard')} />
   if (activeMenu === 'master-dashboard/nex' && profile.role === 'creator') return <NexAdmin onExit={() => navigate('/master-dashboard')} />
+  if (activeMenu === 'master-dashboard/services' && profile.role === 'creator') return <ServicesAdmin onExit={() => navigate('/master-dashboard')} />
   if (activeMenu === 'master-dashboard/marketplace' && profile.role === 'creator') return <MarketAdmin onExit={() => navigate('/master-dashboard')} />
   if (activeMenu === 'master-dashboard/seo' && profile.role === 'creator') return <SeoAgent onExit={() => navigate('/master-dashboard')} />
 
@@ -2464,7 +2480,10 @@ function App() {
   const currentUserStoreEntry = userStoresList.find(us => us.store_id === selectedStoreId)
   const isStaff = profile.role === 'staff'
   const staffPermissions = currentUserStoreEntry?.permissions || []
-  const hasAccess = (moduleId) => (!isStaff || staffPermissions.includes(moduleId)) && !disabledModuleKeys.has(moduleId)
+  const mayOpen = (moduleId) => (!isStaff || staffPermissions.includes(moduleId)) && !disabledModuleKeys.has(moduleId)
+  // the last known answer until the worker's comes, so the menu does not jump
+  const adsOn = adsService?.storeId === selectedStoreId ? adsService.on : (() => { try { return localStorage.getItem(`ne_svc_ads_${selectedStoreId}`) === '1' } catch { return false } })()
+  const hasAccess = (moduleId) => mayOpen(moduleId) && (moduleId !== 'ads' || adsOn)
 
   // Admin UI overhaul (Part A2): reorganized into a flat/nested structure instead of the
   // old flat-with-group-label scheme. Items with a `parent` id render as an indented child
@@ -2831,6 +2850,8 @@ function App() {
               { id: 'courier-connect', label: t('nav.courier-connect'), menu: 'settings?section=courier-connect' },
               { id: 'meta-connect', label: t('nav.meta-connect'), menu: 'settings?section=meta-connect' },
               { id: 'general', label: t('settings.general'), menu: 'settings?section=general' },
+              { id: 'neezi-ads', label: 'Neezi Ads', menu: 'settings?section=neezi-ads' },
+              { id: 'cs-support', label: 'CS Support', menu: 'settings?section=cs-support' },
               { id: 'payment-settings', label: t('settings.payments'), menu: 'settings?section=payment-settings' },
               { id: 'tax-settings', label: t('settings.taxes'), menu: 'settings?section=tax-settings' },
               { id: 'checkout-settings', label: t('settings.checkout'), menu: 'settings?section=checkout-settings' },
@@ -2933,6 +2954,14 @@ function App() {
             {activeMenu === 'ads' && hasAccess('ads') && !ordersPending && (
               <AdsAnalytics ordersData={ordersData} storeId={selectedStoreId} ordersStore={ordersStore} cfUrl={CF_URL} />
             )}
+            {activeMenu === 'ads' && mayOpen('ads') && !adsOn && adsService?.storeId === selectedStoreId && (
+              <div style={{ padding: '3rem 1rem', textAlign: 'center', display: 'grid', gap: 12, justifyItems: 'center', color: 'var(--ne-text)' }}>
+                <Icon name="megaphone" size={30} />
+                <b style={{ fontSize: 16 }}>Meta Ads abhi off hai</b>
+                <span style={{ color: 'var(--ne-muted)', fontSize: 13, maxWidth: 420 }}>Yeh page Neezi Ads service ke sath khulta hai.{isStaff ? ' Store owner Settings se apply kar sakta hai.' : ''}</span>
+                {!isStaff && <button onClick={() => navigate('/settings?section=neezi-ads')} style={mBtn(true)}>Neezi Ads dekhein</button>}
+              </div>
+            )}
             {activeMenu === 'courier' && hasAccess('courier') && !storePending && (
               <BookedOrders storeId={selectedStoreId} ordersStore={ordersStore} fetcher={monitoredFetch} liveVersion={liveVersion} />
             )}
@@ -2958,6 +2987,8 @@ function App() {
                 eneezamId={currentStoreInfo?.eneezam_id || ordersStore?.eneezam_id}
                 cfUrl={CF_URL}
                 onOpenOnlineStore={() => setActiveMenu('online-store')}
+                onOpenAds={() => setActiveMenu('ads')}
+                onAdsService={onAdsService}
                 onStoreNameChanged={(name) => setUserStoresList((list) => list.map((us) => (us.store_id === selectedStoreId ? { ...us, stores: { ...us.stores, store_name: name } } : us)))}
               />
             )}

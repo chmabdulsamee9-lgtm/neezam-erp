@@ -35,6 +35,7 @@ const TOOLS = [
   { group: "Paise", items: [
     { to: "/master-dashboard/billing", icon: "card", title: "Payments", sub: "Plans, checkout, promo codes, bank transfers" },
     { to: "/master-dashboard/nex", icon: "truck", title: "NeX", sub: "DEX account, KYC, rate card, statements" },
+    { to: "/master-dashboard/services", icon: "megaphone", title: "Services", sub: "Neezi Ads, CS Support: requests, rates, hisab" },
     { to: "/master-dashboard/partners", icon: "team", title: "Partners program", sub: "Partners, team, payouts, agreements" },
     { to: "/master-dashboard/marketplace", icon: "shop", title: "Marketplace", sub: "Suppliers, products, wholesale orders" },
   ] },

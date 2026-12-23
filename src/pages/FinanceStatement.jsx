@@ -89,6 +89,7 @@ function NexStatementBadge({ s }) {
     <div style={{ marginBottom: 8, padding: "7px 12px", borderRadius: 9, background: "var(--ne-success-soft)", color: "var(--ne-success)", fontSize: 11, display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center" }}>
       <b>Paid</b>
       <span>{fmtMoney(s.paid_amount)} · {s.paid_on}{s.payment_ref ? ` · Ref: ${s.payment_ref}` : ""}</span>
+      {Number(s.service_fee) > 0 && <span style={{ color: "var(--ne-text)" }}>Neezi Ads / CS Support fee kati: {fmtMoney(s.service_fee)} (tafseel Settings mein)</span>}
       {s.note && <span style={{ color: "var(--ne-text)" }}>{s.note}</span>}
     </div>
   );
