@@ -149,27 +149,26 @@ function Defaults({ s, run, busy }) {
   );
 }
 
-function AddBrand({ data, run, busy }) {
-  const [f, setF] = useState({ store_id: "", service: "ads", free: false });
+function AddBrand({ data, service, run, busy }) {
+  const [f, setF] = useState({ store_id: "", free: false });
   const [start, setStart] = useState(noStart);
   const has = new Set(data.stores.map((s) => `${s.store_id}|${s.service}`));
   return (
     <div style={{ ...mCard, display: "grid", gap: 10 }}>
-      <b style={{ fontSize: 13 }}>Brand khud add karein</b>
+      <b style={{ fontSize: 13 }}>{SERVICE[service].name}: brand khud add karein</b>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "end" }}>
       <label style={{ ...lab, flex: "1 1 200px" }}>Brand
-        <select style={small} value={f.store_id} onChange={(e) => { setF({ ...f, store_id: e.target.value }); setStart(noStart); }}><option value="">Brand chunein</option>{data.stores_list.filter((s) => !has.has(`${s.id}|${f.service}`)).map((s) => <option key={s.id} value={s.id}>{s.store_name}</option>)}</select>
+        <select style={small} value={f.store_id} onChange={(e) => { setF({ ...f, store_id: e.target.value }); setStart(noStart); }}><option value="">Brand chunein</option>{data.stores_list.filter((s) => !has.has(`${s.id}|${service}`)).map((s) => <option key={s.id} value={s.id}>{s.store_name}</option>)}</select>
       </label>
-      <label style={lab}>Service<select style={small} value={f.service} onChange={(e) => setF({ ...f, store_id: "", service: e.target.value })}>{Object.entries(SERVICE).map(([k, v]) => <option key={k} value={k}>{v.name}</option>)}</select></label>
       <label style={lab}>Fee<select style={small} value={f.free ? "free" : "fee"} onChange={(e) => setF({ ...f, free: e.target.value === "free" })}><option value="fee">Default rate</option><option value="free">Bina fee</option></select></label>
       </div>
       {!f.free && f.store_id && (
         <>
           <span style={mMuted}>Kahan se shuru hua? Khali chhorein to aaj ke baad ke orders.</span>
-          <StartPicker key={`${f.store_id}-${f.service}`} storeId={f.store_id} service={f.service} slabs={null} recount={false} value={start} onChange={setStart} />
+          <StartPicker key={f.store_id} storeId={f.store_id} service={service} slabs={null} recount={false} value={start} onChange={setStart} />
         </>
       )}
-      <div><button style={mBtn(true)} disabled={busy || !f.store_id || (!f.free && startWaits(start))} onClick={() => run("save", { store_id: f.store_id, service: f.service, status: "approved", fee_free: f.free, ...(f.free ? {} : startBody(start)) }, "On kar di. Khaas rate ya purani payment likhni ho to brand kholein.").then((ok) => { if (ok) { setF({ ...f, store_id: "" }); setStart(noStart); } })}>On karein</button></div>
+      <div><button style={mBtn(true)} disabled={busy || !f.store_id || (!f.free && startWaits(start))} onClick={() => run("save", { store_id: f.store_id, service, status: "approved", fee_free: f.free, ...(f.free ? {} : startBody(start)) }, "On kar di. Khaas rate ya purani payment likhni ho to brand kholein.").then((ok) => { if (ok) { setF({ ...f, store_id: "" }); setStart(noStart); } })}>On karein</button></div>
     </div>
   );
 }
@@ -224,7 +223,7 @@ export default function ServicesAdmin({ onExit }) {
                 <Tiles items={balanceTiles(tab, sum(tab))} />
                 {rows(tab).length === 0 && <p style={{ ...mMuted, margin: 0 }}>Abhi kisi brand ne apply nahi kiya.</p>}
                 {rows(tab).map((r) => <BrandCard key={`${r.store_id}-${r.service}-${r.updated_at}`} row={r} defaults={data.settings.find((s) => s.service === tab).slabs} payments={data.payments.filter((p) => p.store_id === r.store_id && p.service === tab)} run={run} busy={busy} />)}
-                <AddBrand data={data} run={run} busy={busy} />
+                <AddBrand key={tab} data={data} service={tab} run={run} busy={busy} />
               </>
             )}
             {tab === "direct" && (
