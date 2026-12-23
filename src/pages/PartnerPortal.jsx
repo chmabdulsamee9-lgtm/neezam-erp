@@ -285,5 +285,5 @@ export default function PartnerPortal() {
   }, []);
   if (session === undefined) return <Shell><div style={card}><p style={muted}>Load ho raha hai...</p></div></Shell>;
   if (!session) return <SignIn />;
-  return <Dashboard key={session.user.id} onSignOut={() => supabase.auth.signOut()} />;
+  return <Dashboard key={session.user.id} onSignOut={() => supabase.auth.signOut({ scope: 'local' })} />;
 }

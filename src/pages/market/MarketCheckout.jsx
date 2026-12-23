@@ -25,7 +25,7 @@ export function SignInBox({ onDone, note }) {
     return err ? null : data.session;
   };
   const fail = async (msg, nextMode) => {
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: 'local' });
     setError(msg);
     if (nextMode) setMode(nextMode);
   };

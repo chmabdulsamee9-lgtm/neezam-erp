@@ -537,6 +537,7 @@ function PeriodCard({ cycle, current }) {
                   <div title="Is cycle ki NeX payments se kati (ya katne wali) fee. Direct transfer wale brands ki fee is mein nahi.">
                     <Line label={`Ads margin${view.running ? " (ab tak)" : ""}`} value={svc.ads} />
                     <Line label={`CS margin${view.running ? " (ab tak)" : ""}`} value={svc.cs} />
+                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, marginBottom: 5, fontWeight: 700 }}><span>Service margin (Ads + CS)</span><span style={{ color: "var(--ne-success)" }}>{money(svc.ads + svc.cs)}</span></div>
                     <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, fontWeight: 700 }}><span>Total margin</span><span style={{ color: t.margin + svc.ads + svc.cs >= 0 ? "var(--ne-success)" : "var(--ne-danger)" }}>{money(t.margin + svc.ads + svc.cs)}</span></div>
                   </div>
                 )}
@@ -710,7 +711,8 @@ function SummaryBlock() {
         {tile("Margin (farq)", t.margin, t.margin >= 0 ? "var(--ne-success)" : "var(--ne-danger)")}
         {tile("Ads margin", t.ads_margin || 0, "var(--ne-success)", "NeX se kati + baqi")}
         {tile("CS margin", t.cs_margin || 0, "var(--ne-success)", "NeX se kati + baqi")}
-        {tile("Total margin", allMargin, allMargin >= 0 ? "var(--ne-success)" : "var(--ne-danger)", "farq + Ads + CS")}
+        {tile("Service margin", (t.ads_margin || 0) + (t.cs_margin || 0), "var(--ne-success)", "Ads + CS")}
+        {tile("Total margin", allMargin, allMargin >= 0 ? "var(--ne-success)" : "var(--ne-danger)", "farq + service margin")}
       </div>
       {withAdj.length > 0 && (
         <div style={{ display: "grid", gap: 3 }}>

@@ -1694,6 +1694,26 @@ function App() {
     }
   }, [])
 
+  // a login ended elsewhere still looks signed in here (its token is kept on the device), and every page then says
+  // "Unauthorized": ask on opening and on coming back to the tab, and show the login page when it is gone.
+  // Only the auth server's own "no such session" counts, never a network problem.
+  const signedInId = session?.user?.id || null
+  useEffect(() => {
+    if (!signedInId) return undefined
+    let last = 0
+    const check = async () => {
+      if (document.visibilityState === 'hidden' || Date.now() - last < 60000) return
+      last = Date.now()
+      try {
+        const { error } = await supabase.auth.getUser()
+        if (error && (error.name === 'AuthSessionMissingError' || error.status === 401 || error.status === 403)) await supabase.auth.signOut({ scope: 'local' })
+      } catch { /* offline: ask again next time */ }
+    }
+    check()
+    document.addEventListener('visibilitychange', check)
+    return () => document.removeEventListener('visibilitychange', check)
+  }, [signedInId])
+
   useEffect(() => {
     if (session && !profileLoaded) {
       loadProfileAndStores()
@@ -2367,13 +2387,13 @@ function App() {
     return <Login />
   }
   if (!profileLoaded) return <SplashScreen />
-  if (!profile) return <PendingApprovalScreen onSignOut={() => supabase.auth.signOut()} t={t} />
+  if (!profile) return <PendingApprovalScreen onSignOut={() => supabase.auth.signOut({ scope: 'local' })} t={t} />
   if (profile.role !== 'creator' && !profile.approved) {
-    if (profile.role !== 'admin') return <PendingApprovalScreen onSignOut={() => supabase.auth.signOut()} t={t} />
-    return <PlanCheckout onSignOut={() => supabase.auth.signOut()} onActivated={planActivated} />
+    if (profile.role !== 'admin') return <PendingApprovalScreen onSignOut={() => supabase.auth.signOut({ scope: 'local' })} t={t} />
+    return <PlanCheckout onSignOut={() => supabase.auth.signOut({ scope: 'local' })} onActivated={planActivated} />
   }
   if (activeMenu === 'billing' || (profile.role !== 'creator' && billingAccess.state === 'locked')) {
-    return <PlanCheckout key={selectedStoreId} storeId={selectedStoreId} locked={billingAccess.state === 'locked'} onExit={() => navigate('/home')} onSignOut={() => supabase.auth.signOut()} onActivated={planActivated} />
+    return <PlanCheckout key={selectedStoreId} storeId={selectedStoreId} locked={billingAccess.state === 'locked'} onExit={() => navigate('/home')} onSignOut={() => supabase.auth.signOut({ scope: 'local' })} onActivated={planActivated} />
   }
   if (activeMenu === 'master-dashboard/billing' && profile.role === 'creator') return <BillingAdmin onExit={() => navigate('/master-dashboard')} />
   if (activeMenu === 'master-dashboard/partners' && profile.role === 'creator') return <PartnersAdmin onExit={() => navigate('/master-dashboard')} />
@@ -2406,7 +2426,7 @@ function App() {
         pendingProfiles={pendingProfiles}
         onApprove={handleApprove}
         onEnterStore={handleEnterStore}
-        onSignOut={() => supabase.auth.signOut()}
+        onSignOut={() => supabase.auth.signOut({ scope: 'local' })}
         userEmail={session.user.email}
         cfUrl={CF_URL}
         onDataChanged={loadProfileAndStores}
@@ -2431,7 +2451,7 @@ function App() {
               style={{ padding: '6px 14px', borderRadius: 8, border: '1px solid var(--ne-border)', background: 'transparent', color: 'var(--ne-muted)', fontSize: 12, cursor: 'pointer' }}>
               {t('master.wapas')}
             </button>
-            <button onClick={() => supabase.auth.signOut()}
+            <button onClick={() => supabase.auth.signOut({ scope: 'local' })}
               style={{ padding: '6px 14px', borderRadius: 8, border: '1px solid var(--ne-border)', background: 'transparent', color: '#F26D6D', fontSize: 12, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
               <Icon name="logout" size={13} /> {t('action.logout')}
             </button>
@@ -2754,7 +2774,7 @@ function App() {
                   profile={profile}
                   userEmail={session.user.email}
                   onOpenMasterDashboard={() => { navigate('/master-dashboard'); setSelectedStoreId(null); setOrdersLoaded(false); hasStartedLoadRef.current = false; hasStartedBookedLoadRef.current = false; closeDrawer(); setBrandPopupOpen(false) }}
-                  onSignOut={() => supabase.auth.signOut()}
+                  onSignOut={() => supabase.auth.signOut({ scope: 'local' })}
                   onClose={() => setBrandPopupOpen(false)}
                   anchorRef={brandBtnRef}
                   t={t}
@@ -2887,7 +2907,7 @@ function App() {
               profile={profile}
               userEmail={session.user.email}
               onOpenMasterDashboard={() => { navigate('/master-dashboard'); setSelectedStoreId(null); setOrdersLoaded(false); hasStartedLoadRef.current = false; hasStartedBookedLoadRef.current = false; setBrandPopupOpen(false) }}
-              onSignOut={() => supabase.auth.signOut()}
+              onSignOut={() => supabase.auth.signOut({ scope: 'local' })}
               onClose={() => setBrandPopupOpen(false)}
               anchorRef={mobileBrandRef}
               t={t}

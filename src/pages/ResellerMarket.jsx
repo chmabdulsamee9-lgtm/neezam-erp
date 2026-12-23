@@ -170,7 +170,7 @@ export default function ResellerMarket({ embedded = false, storeId = null }) {
       const r = await mkApi("reseller/me");
       if (!live || gate.busy) return;
       if (r.reseller) setSession(s);
-      else if (r.not_reseller) { await supabase.auth.signOut(); setSession(null); }
+      else if (r.not_reseller) { await supabase.auth.signOut({ scope: 'local' }); setSession(null); }
       else setSession(s); // a network hiccup: keep the login, the order routes check again
     };
     supabase.auth.getSession().then(({ data }) => apply(data.session));
@@ -220,7 +220,7 @@ export default function ResellerMarket({ embedded = false, storeId = null }) {
   const bottom = !embedded && m !== "product";
   const content = (
     <div className={`mk${embedded ? " mk-embedded" : ""}`}>
-      <Header route={route} count={count} session={session} embedded={embedded} onSignOut={() => supabase.auth.signOut()} />
+      <Header route={route} count={count} session={session} embedded={embedded} onSignOut={() => supabase.auth.signOut({ scope: 'local' })} />
       <div className={`mk-wrap${bottom ? " mk-has-bottom" : ""}`}>{page}</div>
       {bottom && (
         <nav className="mk-bottom" aria-label="Market">

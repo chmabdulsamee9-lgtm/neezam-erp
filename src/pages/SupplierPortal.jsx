@@ -41,7 +41,7 @@ function Welcome({ setPending, onReady, notice }) {
   const submit = async (e) => {
     e.preventDefault();
     setBusy(true); setError(""); setPending(true);
-    const fail = async (msg, signOut) => { if (signOut) await supabase.auth.signOut(); setPending(false); setBusy(false); setError(msg); };
+    const fail = async (msg, signOut) => { if (signOut) await supabase.auth.signOut({ scope: 'local' }); setPending(false); setBusy(false); setError(msg); };
     if (mode === "login") {
       const { error: err } = await signIn();
       if (err) return fail("Account nahi mila: email ya password galat hai");
@@ -497,11 +497,11 @@ export default function SupplierPortal() {
   const load = useCallback(async () => {
     const r = await mkApi("supplier/me");
     // an account that is not a supplier is never let in: signed out again, "Account nahi mila"
-    if (r.not_supplier) { await supabase.auth.signOut(); setNotice("Account nahi mila. Supplier banne ke liye 'Naya supplier account' chunein."); setMe(null); return; }
+    if (r.not_supplier) { await supabase.auth.signOut({ scope: 'local' }); setNotice("Account nahi mila. Supplier banne ke liye 'Naya supplier account' chunein."); setMe(null); return; }
     setMe(r);
   }, []);
   useEffect(() => { if (session && !pending) load(); }, [session, pending, load]);
-  const signOut = async () => { await supabase.auth.signOut(); setMe(null); };
+  const signOut = async () => { await supabase.auth.signOut({ scope: 'local' }); setMe(null); };
 
   if (session === undefined) return <Shell><div style={card}>Load ho raha hai...</div></Shell>;
   if (!session || pending) return <Welcome key={notice} notice={notice} setPending={setPending} onReady={load} />;
