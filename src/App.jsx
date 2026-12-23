@@ -445,6 +445,13 @@ function MasterDashboard({ allStores, pendingProfiles, onApprove, onEnterStore, 
     return next
   })
   const accounts = useMasterAccounts(cfUrl)
+  // Neezi Ads / CS Support requests and direct transfers that wait for eNeezam (Master Dashboard > Services)
+  const [svcWaiting, setSvcWaiting] = useState(null)
+  useEffect(() => {
+    let alive = true
+    svcApi('admin/waiting').then((d) => { if (alive && !d.error) setSvcWaiting(d.requests + d.payments) })
+    return () => { alive = false }
+  }, [])
   const mNarrow = useIsNarrow()
   const [editingAdmin, setEditingAdmin] = useState(null)
   const [editingStore, setEditingStore] = useState(null)
@@ -819,6 +826,7 @@ function MasterDashboard({ allStores, pendingProfiles, onApprove, onEnterStore, 
           <StatTile icon="package" label="Suppliers" value={Array.isArray(accounts.supplier) ? accounts.supplier.length : null} color="#A855F7" onClick={() => setMTab('supplier')} />
           <StatTile icon="shop" label="Resellers" value={Array.isArray(accounts.reseller) ? accounts.reseller.length : null} color="#0EA5E9" onClick={() => setMTab('reseller')} />
           <StatTile icon="pending" label="Approval baaqi" value={pendingProfiles.length} color={pendingProfiles.length ? 'var(--ne-warning)' : 'var(--ne-muted)'} onClick={() => setMTab('approvals')} />
+          <StatTile icon="megaphone" label="Service requests" value={svcWaiting} color={svcWaiting ? 'var(--ne-warning)' : 'var(--ne-muted)'} onClick={() => navigate('/master-dashboard/services')} />
         </div>
 
         <MasterTabs tabs={TABS} active={mTab} onChange={setMTab} />

@@ -62,10 +62,10 @@ export function Charges({ storeId, service, path }) {
 }
 
 const PAY = { submitted: ["Check ho rahi hai", "var(--ne-warning)"], confirmed: ["Mil gayi", "var(--ne-success)"], rejected: ["Nahi mili", "var(--ne-danger)"] };
-export function PayStatus({ status }) {
-  return <b style={{ color: PAY[status][1] }}>{PAY[status][0]}</b>;
+export function PayStatus({ status, method }) {
+  return <b style={{ color: PAY[status][1] }}>{method === "nex" ? "Kat gayi" : PAY[status][0]}</b>;
 }
 export function Payments({ list }) {
   return <Table head={["Tareekh", "Zariya", "Raqam", "Reference", "Halat"]} empty="Abhi koi payment nahi."
-    rows={list.map((p) => ({ key: p.id, cells: [day(p.paid_on || p.created_at), payWay(p), <b key="a">{money(p.amount)}</b>, p.ref || "-", <PayStatus key="s" status={p.status} />] }))} />;
+    rows={list.map((p) => ({ key: p.id, cells: [day(p.paid_on || p.created_at), payWay(p), <b key="a">{money(p.amount)}</b>, p.ref || "-", <PayStatus key="s" status={p.status} method={p.method} />] }))} />;
 }

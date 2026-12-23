@@ -61,7 +61,7 @@ function BrandCard({ row, defaults, payments, run, busy }) {
         <>
           <div style={mMuted}>
             {row.kyc ? <>{row.kyc.contact_name} · {row.kyc.mobile} · NeX KYC: <b>{row.kyc.status}</b></> : "NeX KYC nahi hui"}
-            {" · "}{row.terms_accepted_at ? `Terms ${row.terms_version} qubool: ${day(row.terms_accepted_at)}` : "Terms qubool nahi ki (service pehle se on thi)"}
+            {" · "}{row.terms_accepted_at ? `Terms ${row.terms_version} qubool: ${day(row.terms_accepted_at)}` : "Terms qubool nahi ki (eNeezam ne khud on ki)"}
             {row.note && <div style={{ marginTop: 6, color: "var(--ne-text)" }}>"{row.note}"</div>}
             {row.review_note && <div style={{ marginTop: 6 }}>Note: {row.review_note}</div>}
           </div>
