@@ -189,6 +189,22 @@ function CopyDetails({ b, amount }) {
 }
 
 // ---------- one brand's statement controls ----------
+/** one brand's Neezi Ads / CS charges on a cycle: { ads, cs, net, rest }; rest = more than this payment, left for the next */
+function brandFees(b, payable, running) {
+  const n = (v) => Number(v) || 0, due = b.fees_due || {}, left = Math.max(0, payable);
+  let ads, cs;
+  if (b.statement?.status === "released") {
+    ads = n(b.fees_paid?.ads); cs = n(b.fees_paid?.cs);
+    return { ads, cs, rest: 0, net: Math.round((payable - n(b.statement.service_fee)) * 100) / 100 };
+  }
+  if (running) {
+    const soFar = (k) => n(b.fees_running?.[k]) + (b.fees_elsewhere ? 0 : n(due[k]));
+    ads = soFar("ads"); cs = soFar("cs");
+  } else { ads = Math.min(n(due.ads), left); cs = Math.min(n(due.cs), left - ads); }
+  const held = Math.min(ads + cs, left);
+  return { ads, cs, rest: ads + cs - held, net: Math.round((payable - held) * 100) / 100 };
+}
+
 function BrandRow({ b, period, running, reload, setMsg, unsaved = 0 }) {
   const st = b.statement;
   const [open, setOpen] = useState(null); // "release" | "fuel"
@@ -213,13 +229,8 @@ function BrandRow({ b, period, running, reload, setMsg, unsaved = 0 }) {
   const feeTooBig = typedFees > 0 && (typedFees > t.payable + 0.001 || ["ads", "cs"].some((k) => (Number(form.fees?.[k]) || 0) > (Number(due[k]) || 0) + 0.001));
   const startPay = Math.round((t.payable - startFees.ads - startFees.cs) * 100) / 100;
   // the Ads and CS columns: taken (paid), so far (cycle still running), else what this payment will be cut by
-  const released = st?.status === "released";
-  const soFar = (k) => (Number(b.fees_running?.[k]) || 0) + (b.fees_elsewhere ? 0 : Number(due[k]) || 0);
-  const shown = released ? { ads: Number(b.fees_paid?.ads) || 0, cs: Number(b.fees_paid?.cs) || 0 } : running ? { ads: soFar("ads"), cs: soFar("cs") } : startFees;
-  const feeShown = released ? Number(st.service_fee) || 0 : shown.ads + shown.cs;
-  const feeHeld = released ? feeShown : Math.min(feeShown, feeLeft);
-  const feeRest = feeShown - feeHeld;
-  const netPay = Math.round((t.payable - feeHeld) * 100) / 100;
+  const shown = brandFees(b, t.payable, running);
+  const { net: netPay, rest: feeRest } = shown;
   const setFee = (k, v) => {
     const fees = { ...form.fees, [k]: v };
     setForm({ ...form, fees, paid_amount: Math.round((t.payable - (Number(fees.ads) || 0) - (Number(fees.cs) || 0)) * 100) / 100 });
@@ -445,6 +456,12 @@ function PeriodCard({ cycle, current }) {
 
   const fuel = view ? dexFuelPct(view.lines, view.dex_payment) : { pct: DEFAULT_DEX_FUEL, amount: null, from: "default" };
   const t = view ? totalsOf(view.lines, fuel.pct) : null;
+  const linesOf = (b) => view.lines.filter((l) => (b.statement ? l.statement_id === b.statement.id : !l.id && l.store_id === b.store_id));
+  // the brands' Neezi Ads / CS charges together
+  const svc = (view?.brands || []).reduce((a, b) => {
+    const f = brandFees(b, totalsOf(linesOf(b), fuel.pct).payable, view.running);
+    return { ads: a.ads + f.ads, cs: a.cs + f.cs, rest: a.rest + f.rest, net: a.net + f.net };
+  }, { ads: 0, cs: 0, rest: 0, net: 0 });
   const saved = (view?.brands || []).filter((b) => b.statement);
   const released = saved.filter((b) => b.statement.status === "released").length;
   const days = Math.round((Date.parse(`${cycle.to}T00:00:00Z`) - Date.parse(`${cycle.from}T00:00:00Z`)) / 86400000) + 1;
@@ -500,7 +517,15 @@ function PeriodCard({ cycle, current }) {
                 <Line label="Fuel" value={t.fuel} minus />
                 <Line label="VAT" value={t.vat} minus />
                 <Line label="Income + sales tax" value={t.income_tax + t.sales_tax} minus />
-                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, fontWeight: 700 }}><span>Merchants ko dena</span><span>{money(t.payable)}</span></div>
+                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, fontWeight: 700 }}><span>{svc.ads + svc.cs > 0 ? "Courier payable" : "Merchants ko dena"}</span><span>{money(t.payable)}</span></div>
+                {svc.ads + svc.cs > 0 && (
+                  <div style={{ marginTop: 5 }}>
+                    <Line label={`Ads charges${view.running ? " (ab tak)" : ""}`} value={svc.ads} minus />
+                    <Line label={`CS charges${view.running ? " (ab tak)" : ""}`} value={svc.cs} minus />
+                    {svc.rest > 0.004 && <Line label="Agli payment se katenge" value={svc.rest} />}
+                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, fontWeight: 700 }}><span>Net payable</span><span style={{ color: "var(--ne-success)" }}>{money(svc.net)}</span></div>
+                  </div>
+                )}
               </div>
               <div style={block}>
                 <div style={blockTitle}>eNeezam ka hisaab</div>
@@ -528,7 +553,7 @@ function PeriodCard({ cycle, current }) {
               <div style={{ overflowX: "auto" }}>
                 <table style={{ borderCollapse: "collapse", width: "100%" }}>
                   <thead><tr>{["Brand", "Parcels", "COD", "Shipping", "Fuel", "VAT + tax", "Courier payable", "Ads", "CS", "Net payable", "Courier check", "Status", ""].map((h) => <th key={h} style={th}>{h}</th>)}</tr></thead>
-                  <tbody>{view.brands.map((b) => <BrandRow key={b.store_id} b={{ ...b, totals: totalsOf(view.lines.filter((l) => (b.statement ? l.statement_id === b.statement.id : !l.id && l.store_id === b.store_id)), fuel.pct) }} period={period} running={view.running} reload={load} setMsg={setMsg} unsaved={b.statement ? view.lines.filter((l) => l.statement_id === b.statement.id && drafts[l.id]).length : 0} />)}</tbody>
+                  <tbody>{view.brands.map((b) => <BrandRow key={b.store_id} b={{ ...b, totals: totalsOf(linesOf(b), fuel.pct) }} period={period} running={view.running} reload={load} setMsg={setMsg} unsaved={b.statement ? view.lines.filter((l) => l.statement_id === b.statement.id && drafts[l.id]).length : 0} />)}</tbody>
                 </table>
               </div>
             </>
