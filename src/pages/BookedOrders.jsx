@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useId, useRef } from "react";
+import PhoneTabs from "../components/PhoneTabs";
 import { supabase } from "../supabase";
 import { nexApi } from "../lib/nexApi";
 import { bucketFinalStatus } from "../bookedOrdersData";
@@ -412,6 +413,22 @@ function Timeline({ order }) {
         );
       })}
     </div>
+  );
+}
+
+// Phones: the parcel's way as one line of dots with the stage it is at; a tap opens every stage with its time, from top to bottom
+function PhoneTimeline({ order }) {
+  const [open, setOpen] = useState(false);
+  const tl = buildTimeline(order);
+  const colorOf = (s) => (tl.isReached || tl.special ? tl.color : s.pending ? "#F2A83E" : s.done ? IN_PROGRESS_COLOR : "var(--ne-border)");
+  const at = tl.isReached ? tl.stages.length - 1 : Math.max(0, tl.currentIdx), now = tl.stages[at], next = tl.stages[at + 1];
+  return (
+    <button type="button" className="ne-way" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <span className="ne-way-line">{tl.stages.map((s, i) => <i key={s.label} className={i === at ? "now" : ""} style={{ background: colorOf(s), color: colorOf(s) }} />)}</span>
+      {open
+        ? <span className="ne-way-all">{tl.stages.map((s) => <span key={s.label} className={s.done ? "done" : ""}><i style={{ background: colorOf(s) }} /><b>{s.label}</b><em>{[fmtDateTime(s.at), s.duration].filter(Boolean).join(" · ") || "—"}</em></span>)}</span>
+        : <span className="ne-way-now"><b>{now?.label}</b><em>{fmtDateTime(now?.at)}</em>{next && <small>{next.label} ›</small>}</span>}
+    </button>
   );
 }
 
@@ -1806,6 +1823,13 @@ export default function BookedOrders({ storeId, ordersStore, fetcher, liveVersio
 
   const cardStyle = { background: "var(--ne-surface-2)", border: "1px solid var(--ne-border)", borderRadius: 14, padding: "18px 20px", marginBottom: 16 };
 
+  const perPageSelect = (
+    <select className="ne-filter" value={perPage} onChange={(e) => { setPerPage(Number(e.target.value)); setPage(1); }}
+      style={{ padding: "5px 8px", borderRadius: 8, border: "1px solid var(--ne-border)", background: "var(--ne-surface-2)", color: "var(--ne-text)", fontSize: 11 }}>
+      {PER_PAGE_OPTIONS.map((n) => <option key={n} value={n}>{n} / page</option>)}
+    </select>
+  );
+
   if (error) return <div style={{ padding: "2rem", color: "var(--ne-danger)", display: "flex", alignItems: "center", gap: 8 }}><Icon name="error" size={16} /> {error}</div>;
 
   return (
@@ -1816,10 +1840,7 @@ export default function BookedOrders({ storeId, ordersStore, fetcher, liveVersio
           <h1 style={{ margin: 0, fontSize: 18, fontWeight: 700, display: "flex", alignItems: "center", gap: 8 }}><Icon name="truck" size={17} /> {t("booked.title")}</h1>
           <p style={{ margin: "2px 0 0", fontSize: 11.5, color: "var(--ne-muted)" }}>{ordersStore?.store_name} — {serverTotal} {t("booked.shipments")}</p>
         </div>
-        <select className="ne-filter" value={perPage} onChange={(e) => { setPerPage(Number(e.target.value)); setPage(1); }}
-          style={{ padding: "5px 8px", borderRadius: 8, border: "1px solid var(--ne-border)", background: "var(--ne-surface-2)", color: "var(--ne-text)", fontSize: 11 }}>
-          {PER_PAGE_OPTIONS.map((n) => <option key={n} value={n}>{n} / page</option>)}
-        </select>
+        {!isMobile && perPageSelect}
       </div>
 
       {/* One "Search and filter" bar (same as Orders): courier and date range live in the Filters panel */}
@@ -1871,7 +1892,8 @@ export default function BookedOrders({ storeId, ordersStore, fetcher, liveVersio
           {pickedCouriers.map((c) => <span key={c} className="ne-filterchip">{c}<button type="button" onClick={() => { toggleCourier(c); setPage(1); }}><Icon name="close" size={9} /></button></span>)}
         </div>
       )}
-      <div style={{ display: "flex", gap: 6, marginBottom: "0.6rem", flexWrap: "wrap", justifyContent: "flex-end" }}>
+      <div className="ne-even2" style={{ display: "flex", gap: 6, marginBottom: "0.6rem", flexWrap: "wrap", justifyContent: "flex-end" }}>
+        {isMobile && perPageSelect}
         <button onClick={exportBookedOrders} disabled={bookingExporting}
           style={{
             display: "inline-flex", alignItems: "center", gap: 6, padding: "7px 14px", borderRadius: 9,
@@ -1885,7 +1907,7 @@ export default function BookedOrders({ storeId, ordersStore, fetcher, liveVersio
 
       {/* Top-level Tabs — "To Ship"/"Shipped" ke apne nested sub-buckets hain, baaki
           (Delivered/Pending Return/Returned/Lost & Damage/Cancel) standalone hain */}
-      <div className="ne-scrollrow" style={{ display: "flex", gap: 7, marginBottom: activeTabDef?.subs ? 6 : "0.75rem", flexWrap: "wrap" }}>
+      {isMobile ? <PhoneTabs first={2} tabs={TAB_STRUCTURE.map((x) => ({ id: x.key, label: x.label, count: tabCounts[x.key] || 0 }))} value={activeTab} onChange={(id) => { setActiveTab(id); setActiveSubTab(null); setPage(1); }} /> : <div style={{ display: "flex", gap: 7, marginBottom: activeTabDef?.subs ? 6 : "0.75rem", flexWrap: "wrap" }}>
         {TAB_STRUCTURE.map((tab) => (
           <button key={tab.key} onClick={() => { setActiveTab(tab.key); setActiveSubTab(null); setPage(1); }}
             style={{ padding: "7px 14px", borderRadius: 20, fontSize: 11.5, cursor: "pointer", fontWeight: 700, border: "1px solid",
@@ -1900,7 +1922,7 @@ export default function BookedOrders({ storeId, ordersStore, fetcher, liveVersio
             </span>
           </button>
         ))}
-      </div>
+      </div>}
 
       {/* Nested sub-tabs — sirf jab active top-level tab ("To Ship"/"Shipped") ke subs hon */}
       {activeTabDef?.subs && (
@@ -2082,21 +2104,25 @@ export default function BookedOrders({ storeId, ordersStore, fetcher, liveVersio
             const allSel = matchingTab ? allMatchingSelected : pageAllSelected;
             const toggleAll = matchingTab ? toggleSelectAllToShip : togglePageSelect;
             const none = selectedIds.size === 0;
+            const idle = isMobile && none; // phones: the buttons come up once something is ticked
             const btn = (primary, busy = false) => ({ display: "inline-flex", alignItems: "center", gap: 6, padding: "7px 14px", borderRadius: 8, border: primary ? "none" : "1px solid var(--ne-border)", background: primary ? "var(--ne-grad)" : "transparent", color: primary ? "#fff" : "var(--ne-text)", fontSize: 12, fontWeight: 700, cursor: none || busy ? "not-allowed" : "pointer", opacity: none || busy ? 0.5 : 1 });
             return (
-              <div className="ne-bulkbar" style={{ position: "relative", display: "flex", gap: 8, marginBottom: 12, padding: "10px 14px", background: "var(--ne-accent-soft)", borderRadius: 10, alignItems: "center", flexWrap: "wrap" }}>
-                <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 600, color: "var(--ne-text)", cursor: "pointer", marginRight: 4 }}>
+              <div className="ne-bulkbar ne-even2" style={{ position: "relative", display: "flex", gap: 8, marginBottom: 12, padding: "10px 14px", boxSizing: "border-box", background: "var(--ne-accent-soft)", borderRadius: 10, alignItems: "center", flexWrap: "wrap" }}>
+                <label className="all" style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 600, color: "var(--ne-text)", cursor: "pointer", marginRight: 4 }}>
                   <input type="checkbox" checked={allSel} onChange={toggleAll} style={{ cursor: "pointer" }} />
                   {none ? t("booked.selectAll") : `${selectedIds.size} ${t("booked.selected")}`}
                 </label>
+                {!idle && <>
                 <button onClick={handleBulkPrintAwb} disabled={none || printingAwb} style={btn(true, printingAwb)}>
                   <Icon name="printer" size={13} /> {printingAwb ? t("booked.printing") : t("booked.printAwb")}
                 </button>
                 <button onClick={handleBulkPrintEneezamLabel} disabled={none || printingLabel} style={btn(false, printingLabel)}>
                   <Icon name="printer" size={13} /> {printingLabel ? t("booked.printing") : t("booked.printEneezamLabel")}
                 </button>
+                </>}
                 {activeTab === "Shipper Remarks" && (
                   <>
+                    {!idle && <>
                     <button onClick={() => exportShipperRemarksExcel(getSelectedOrders())} disabled={none} style={btn(false)}>
                       <Icon name="download" size={13} /> {t("booked.exportShipperRemarks")}
                     </button>
@@ -2110,12 +2136,13 @@ export default function BookedOrders({ storeId, ordersStore, fetcher, liveVersio
                         <Icon name="comment" size={13} /> {t("booked.copyForWhatsapp")}
                       </button>
                     </span>
+                    </>}
                     <button onClick={() => setImportModalOpen(true)} style={{ ...btn(false), cursor: "pointer", opacity: 1 }}>
                       <Icon name="upload" size={13} /> {t("booked.importCourierFeedback")}
                     </button>
                   </>
                 )}
-                {activeTab === "To Ship" && (
+                {!idle && activeTab === "To Ship" && (
                   <button onClick={handleBulkCancelBooking} disabled={none || bulkCancelling}
                     style={{ ...btn(false, bulkCancelling), border: "1px solid var(--ne-danger)", color: "var(--ne-danger)" }}>
                     <Icon name="close" size={13} /> {bulkCancelling ? t("booked.cancelling") : t("booked.cancelSelected")}
@@ -2146,7 +2173,7 @@ export default function BookedOrders({ storeId, ordersStore, fetcher, liveVersio
             const aging = agingDay ? agingMeta(agingDay) : null;
             const cls = classifyTab(o);
             return (
-              <div key={o.id} style={{ ...cardStyle, display: "flex", gap: 10 }}>
+              <div key={o.id} style={{ ...cardStyle, display: "flex", alignItems: "flex-start", gap: 10 }}>
                 <input type="checkbox" checked={selectedIds.has(o.id)} onChange={() => toggleSelect(o.id)} style={{ accentColor: "#5C7CFA", marginTop: 4 }} />
                 {/* minWidth 0: without it the wide timeline pushed the whole card past the right edge on phones */}
                 <div style={{ flex: 1, minWidth: 0 }}>
@@ -2232,9 +2259,9 @@ export default function BookedOrders({ storeId, ordersStore, fetcher, liveVersio
                     "visible" — warna overflowX:auto (koi overflowY specify na hone par) browsers
                     isay bhi auto compute kar dete hain, jo retry-curve stack (negative top
                     offsets, node ke apne box se upar) ko clip kar deta. */}
-                <div style={{ marginBottom: 16, overflowX: "auto", overflowY: "visible" }}>
+                {isMobile ? <PhoneTimeline order={o} /> : <div style={{ marginBottom: 16, overflowX: "auto", overflowY: "visible" }}>
                   <Timeline order={o} />
-                </div>
+                </div>}
 
                 {ad.latest_fail_reason && (
                   <div style={{ marginBottom: 14 }}>

@@ -158,6 +158,9 @@ export const translations = {
 
     'pending.title': 'Approval ka wait hai',
     'appPush.title': 'Order ki notification on karein',
+    'tabs.more': 'Aur',
+    'tabs.choose': 'Chunein',
+    'tabs.close': 'Band karein',
     'instant.new': 'Naya data aa gaya hai: dekhne ke liye dabayein',
     'instant.offline': 'Internet nahi mil raha. Ye {time} ka data hai.',
     'appPush.body': 'Naya order aane par aur order deliver hone par phone foran batayega.',
@@ -2884,6 +2887,9 @@ export const translations = {
 
     'pending.title': 'Waiting for approval',
     'appPush.title': 'Turn on order notifications',
+    'tabs.more': 'More',
+    'tabs.choose': 'Choose',
+    'tabs.close': 'Close',
     'instant.new': 'New data is here: tap to see it',
     'instant.offline': 'No connection. This is the data from {time}.',
     'appPush.body': 'Your phone tells you at once about a new order and a delivered order.',

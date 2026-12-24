@@ -460,7 +460,7 @@ export default function EneezamProducts({ storeId, ordersStore, cfUrl, storeUrl 
             ))}
           </div>
         </div> : <span style={{ fontSize: 12.5, color: "var(--ne-muted)" }}>Products you add here sell on your store{storeUrl ? ` (${storeUrl.replace("https://", "")})` : ""}. Set them to Active to show them.</span>}
-        <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+        <div className="ne-even2 ne-odd1" style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
           {pendingTotal > 0 && (
             <button type="button" onClick={runPageMirror} disabled={mirrorState?.running} style={btn(false)}>
               <Icon name="upload" size={12} /> {mirrorState?.running ? fmt(t, "products.eneezam.savingImages", { done: mirrorState.done || 0, total: mirrorState.total || 0 }) : t("products.eneezam.saveImages")}

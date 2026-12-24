@@ -222,11 +222,13 @@
   .pf-card{padding:14px}
   .pf-bar-top>.pf-seg{width:100%}
   .pf-seg:not(.small) button{flex:1;padding:9px 4px}
-  .pf-seg.small{max-width:100%;overflow-x:auto}
+  .pf-seg.small{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));width:100%}
+  .pf-seg.small button{padding:9px 6px;white-space:normal;line-height:1.25}
   .pf-step{width:100%}
   .pf-step select{flex:1;max-width:none;text-align:center}
   .pf-step button{width:44px;height:44px}
-  .pf-acts{margin-left:0;width:100%;overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}
+  .pf-acts{margin-left:0;width:100%;display:grid;grid-template-columns:1.6fr 1fr 1fr}
+  .pf-acts .pf-btn{padding:9px 6px}
   .pf-hero .v{font-size:36px}
   .pf-hero .minis{grid-template-columns:1fr 1fr}
   .pf-tiles,.pf-counts{grid-template-columns:1fr 1fr}
@@ -248,7 +250,8 @@
   .pf-hbars .track{grid-column:1/-1;grid-row:2}
   .pf-form label{flex:1 1 100%}
   .pf-form input{width:100%}
-  .pf-tools input,.pf-tools select{flex:1 1 100%}
+  .pf-tools input{flex:1 1 100%}
+  .pf-tools select{flex:1 1 40%}
   .pf-tools>.pf-small{margin-left:0}
 }
 

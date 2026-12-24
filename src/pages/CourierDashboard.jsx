@@ -520,7 +520,7 @@ export default function CourierDashboard({ storeId, ordersStore }) {
     <div style={{ padding: "1rem", color: "var(--ne-text)" }}>
       {/* Header + Date Filter + Detailed View button */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1rem", flexWrap: "wrap", gap: 8 }}>
-        <div style={{ display: "flex", gap: 7, flexWrap: "wrap", alignItems: "center" }}>
+        <div className="ne-even3" style={{ display: "flex", gap: 7, flexWrap: "wrap", alignItems: "center" }}>
           {DATE_FILTERS.map((f) => (
             <button key={f.value} onClick={() => setDateFilter(f.value)}
               style={{ padding: "6px 14px", borderRadius: 20, border: "1px solid", borderColor: dateFilter === f.value ? "transparent" : "var(--ne-border)", fontSize: 11, cursor: "pointer", fontWeight: 700, background: dateFilter === f.value ? "var(--ne-grad)" : "var(--ne-surface-2)", color: dateFilter === f.value ? "#fff" : "var(--ne-muted)" }}>
@@ -536,7 +536,7 @@ export default function CourierDashboard({ storeId, ordersStore }) {
             </>
           )}
         </div>
-        <button onClick={() => navigate("/courier-dashboard/detailed")}
+        <button className="ne-wide-s" onClick={() => navigate("/courier-dashboard/detailed")}
           style={{ padding: "8px 16px", borderRadius: 9, border: "none", background: "var(--ne-grad)", color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap", display: "inline-flex", alignItems: "center", gap: 6 }}>
           <Icon name="chart" size={13} /> {t("courierDash.detailedView")}
         </button>

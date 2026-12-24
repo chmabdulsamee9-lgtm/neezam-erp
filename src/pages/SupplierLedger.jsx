@@ -420,8 +420,8 @@ export default function SupplierLedger({ storeId, cfUrl = CF_URL }) {
             <h1 style={{ margin: 0, fontSize: 18, fontWeight: 700 }}>{viewingSupplier.name}</h1>
             <p style={{ margin: "2px 0 0", fontSize: 11.5, color: "var(--ne-muted)" }}>{viewingSupplier.contact_phone || t("common.noPhone")}</p>
           </div>
-          <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-            <div style={{ textAlign: "right" }}>
+          <div className="ne-even2" style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+            <div style={{ textAlign: isMobile ? "left" : "right" }}>
               <div style={{ fontSize: 18, fontWeight: 800, color: balance > 0 ? "var(--ne-danger)" : "var(--ne-success)" }}>{rupees(Math.abs(balance))}</div>
               <div style={{ fontSize: 10, color: "var(--ne-muted)" }}>{balance > 0 ? t("ledger.payable") : balance < 0 ? t("ledger.advance") : t("ledger.clear")}</div>
             </div>
@@ -446,7 +446,7 @@ export default function SupplierLedger({ storeId, cfUrl = CF_URL }) {
         {/* ---------- Dashboard: date filter + total amount + Top SKUs ---------- */}
         <div style={{ background: "var(--ne-surface-2)", border: "1px solid var(--ne-border)", borderRadius: 14, padding: "1rem", marginBottom: "0.85rem" }}>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", marginBottom: topSkus.length > 0 ? 14 : 0 }}>
-            <div style={{ display: "flex", gap: 7, flexWrap: "wrap", alignItems: "center" }}>
+            <div className="ne-even3 ne-chips5" style={{ display: "flex", gap: 7, flexWrap: "wrap", alignItems: "center" }}>
               {DATE_FILTERS.map(f => (
                 <button key={f} style={dateBtnStyle(f)} onClick={() => setDateFilter(f)}>{t(DATE_FILTER_LABEL_KEYS[f])}</button>
               ))}
@@ -459,7 +459,7 @@ export default function SupplierLedger({ storeId, cfUrl = CF_URL }) {
                 </>
               )}
             </div>
-            <div style={{ background: "var(--ne-accent-soft)", borderRadius: 10, padding: "8px 14px", textAlign: "right" }}>
+            <div style={{ background: "var(--ne-accent-soft)", borderRadius: 10, padding: "8px 14px", textAlign: isMobile ? "left" : "right", ...(isMobile && { width: "100%", boxSizing: "border-box" }) }}>
               <div style={{ fontSize: 9.5, color: "var(--ne-accent)", fontWeight: 700, textTransform: "uppercase", letterSpacing: ".3px" }}>{t("ledger.totalAmountLabel")}</div>
               <div style={{ fontSize: 16, fontWeight: 800, color: "var(--ne-accent)" }}>{rupees(filteredTotalAmount)}</div>
             </div>

@@ -1118,7 +1118,7 @@ function ShopifyProductsPanel({ storeId, ordersStore, cfUrl = CF_URL }) {
           <h1 style={{ margin: 0, fontSize: 18, fontWeight: 700, display: "flex", alignItems: "center", gap: 8 }}><Icon name="products" size={17} /> {t("products.title")}</h1>
           <p style={{ margin: "2px 0 0", fontSize: 11.5, color: "var(--ne-muted)" }}>{ordersStore?.store_name} — {filtered.length}</p>
         </div>
-        <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+        <div className="ne-even2" style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
           <button onClick={openGenerateMissingSkusModal}
             style={{ padding: "7px 14px", borderRadius: 8, border: "1px solid var(--ne-border)", background: "transparent", color: "var(--ne-text)", fontSize: 11.5, fontWeight: 700, cursor: "pointer" }}>
             {t("products.generateMissingSkus")}
@@ -1136,8 +1136,8 @@ function ShopifyProductsPanel({ storeId, ordersStore, cfUrl = CF_URL }) {
         </div>
       )}
 
-      <div style={{ display: "flex", gap: 6, marginBottom: "0.75rem", flexWrap: "wrap", alignItems: "center" }}>
-        <div style={{ position: "relative", flex: 1, minWidth: 180 }}>
+      <div className="ne-even2" style={{ display: "flex", gap: 6, marginBottom: "0.75rem", flexWrap: "wrap", alignItems: "center" }}>
+        <div className="all" style={{ position: "relative", flex: 1, minWidth: 180 }}>
           <Icon name="search" size={12} style={{ position: "absolute", left: 9, top: "50%", transform: "translateY(-50%)", color: "var(--ne-muted-2)" }} />
           <input className="ne-filter ne-filter-input" type="text" placeholder={t("products.searchPlaceholder")} value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }}
             style={{ width: "100%", boxSizing: "border-box", padding: "7px 10px 7px 27px", borderRadius: 9, border: "1px solid var(--ne-border)", background: "var(--ne-surface-2)", color: "var(--ne-text)", fontSize: 11.5 }} />
@@ -1154,7 +1154,7 @@ function ShopifyProductsPanel({ storeId, ordersStore, cfUrl = CF_URL }) {
           {PER_PAGE_OPTIONS.map((n) => <option key={n} value={n}>{n} / page</option>)}
         </select>
         {selectedIds.size > 0 && (
-          <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+          <div className="all" style={{ display: "flex", gap: 6, alignItems: "center" }}>
             <span style={{ fontSize: 11.5, color: "var(--ne-muted)", fontWeight: 600 }}>{selectedIds.size} {t("products.selectedSuffix")}</span>
             <button onClick={() => setShowBulkEditModal(true)}
               style={{ padding: "7px 14px", borderRadius: 8, border: "none", background: "var(--ne-grad)", color: "#fff", fontSize: 11.5, fontWeight: 700, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 6 }}>

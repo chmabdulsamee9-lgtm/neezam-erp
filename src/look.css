@@ -277,17 +277,37 @@
   .ne-content h1{font-size:17px !important;}
   .ne-searchfilter{gap:6px;}
   .ne-searchfilter-field, .ne-searchfilter-btn{height:40px;}
-  .ne-filterchips{overflow-x:auto; flex-wrap:nowrap; scrollbar-width:none;}
+  .ne-filterchips{flex-wrap:wrap;}
   .ne-page-actions{width:100%; flex-wrap:nowrap;}
   .ne-page-actions > :is(button, select, a){height:36px; flex:1 1 auto;}
   .ne-hide-mobile{display:none !important;}
   /* Shopify mobile: the whole page scrolls (the list used to get zero height under the header) */
   .ne-orders-root{height:auto !important; min-height:100%; padding:10px 10px 90px !important;}
   .ne-orders-mlist{flex:none !important; overflow:visible !important;}
-  /* tabs and date chips: one line that scrolls sideways */
-  .ne-scrollrow{flex-wrap:nowrap !important; overflow-x:auto; scrollbar-width:none; -webkit-overflow-scrolling:touch; padding-bottom:2px;}
-  .ne-scrollrow::-webkit-scrollbar{display:none;}
-  .ne-scrollrow > *{flex-shrink:0;}
+  /* date chips share the width: nothing slides sideways on a phone */
+  .ne-scrollrow > *{flex:1 1 auto; justify-content:center; text-align:center;}
+  /* rows of buttons and fields in even columns instead of a ragged wrap; .all takes the whole row */
+  .ne-even2, .ne-even3{display:grid !important; grid-template-columns:repeat(6,minmax(0,1fr)); grid-auto-flow:dense; gap:7px !important; width:100%; align-items:center;}
+  .ne-even3 > *{grid-column:span 2;}
+  .ne-even2 > *, .ne-even3 > input{grid-column:span 3;}
+  .ne-even2 > .all, .ne-even3 > .all{grid-column:1/-1;}
+  :is(.ne-even2,.ne-even3) > :is(button,input,select,span){width:100% !important; min-width:0; box-sizing:border-box; justify-content:center; text-align:center; padding-left:6px !important; padding-right:6px !important;}
+  :is(.ne-even2,.ne-even3) > :is(input,select){text-align:left; padding-left:10px !important;}
+  /* store numbers: two columns under the date, no sideways strip */
+  .ne-sms{flex-direction:column;}
+  .ne-sms > div:first-child select{flex:1;}
+  .ne-sms-row{display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)); flex:none !important; overflow:visible !important;}
+  .ne-sms-row > div{min-width:0 !important; padding:12px 14px !important; border-left:0 !important; border-top:1px solid var(--ne-border);}
+  .ne-sms-row > div:nth-child(even){border-left:1px solid var(--ne-border) !important;}
+  .ne-sms-row > div:last-child:nth-child(odd){grid-column:1/-1;}
+  .ne-sms-go{display:none !important;}
+  .ne-odd1 > :last-child:nth-child(odd), .ne-bulkbar > button:last-child:nth-child(even){grid-column:1/-1;} /* a button left alone in its row */
+  .ne-dates-s > label{grid-column:span 3; order:1;} .ne-dates-s > input[type=date]{order:2;} /* two labels over their two dates */
+  .ne-chips5 > button:nth-child(n+4){grid-column:span 3;} /* five chips: three, then two */
+  .ne-fill-s{flex:1 1 100% !important;}
+  .ne-content button[style*="inline-flex"]{justify-content:center;} /* a full-width button has its text in the middle */
+  .ne-pad-s{padding:1rem !important;}
+  .ne-wide-s{width:100%; justify-content:center;}
 }
 
 /* ==========================================================================================
@@ -621,7 +641,7 @@
 }
 
 /* Android app: "new data" button / "no connection" line over a page that is shown from the phone */
-.ne-instant{position:sticky; top:8px; z-index:40; display:flex; justify-content:center; height:0; overflow:visible; pointer-events:none;}
+.ne-instant{position:fixed; inset-inline:0; bottom:calc(76px + env(safe-area-inset-bottom)); z-index:40; display:flex; justify-content:center; pointer-events:none;} /* above the bottom menu, where it hides no button of the page */
 .ne-instant > *{pointer-events:auto; height:36px; display:inline-flex; align-items:center; padding:0 16px; border-radius:999px; font-size:12.5px; font-weight:600; white-space:nowrap; box-shadow:0 6px 20px rgba(0,0,0,.18);}
 .ne-instant > button{border:none; background:var(--ne-accent); color:#fff;}
 .ne-instant > span{background:var(--ne-surface-2); color:var(--ne-text); border:1px solid var(--ne-border);}
@@ -632,3 +652,52 @@ html.ne-app button, html.ne-app a, html.ne-app label, html.ne-app summary, html.
 html.ne-app img{-webkit-user-drag:none; -webkit-touch-callout:none;}
 html.ne-app button:active:not(:disabled), html.ne-app a:active, html.ne-app [role="button"]:active{opacity:.65; transition:none;}
 html.ne-app *::-webkit-scrollbar{width:0; height:0;}
+
+/* phones: tabs (components/PhoneTabs.jsx) share the width, the rest open as a list; nothing slides sideways */
+.ne-ptabs{display:flex; gap:3px; padding:3px; margin-bottom:10px; border-radius:12px; background:var(--ne-border);}
+.ne-ptabs button{flex:1 1 auto; min-width:0; min-height:38px; display:flex; align-items:center; justify-content:center; gap:5px; padding:0 6px; border:0; border-radius:9px; background:none; color:var(--ne-muted); font-size:12.5px; font-weight:600; cursor:pointer;}
+.ne-ptabs button span{overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.ne-ptabs button b{font-size:11.5px; font-weight:700; opacity:.75; flex-shrink:0;}
+.ne-ptabs button svg{flex-shrink:0; opacity:.7;}
+.ne-ptabs button[aria-selected=true]{background:var(--ne-surface-2); color:var(--ne-text); box-shadow:0 1px 3px rgba(0,0,0,.14);}
+.ne-ptabs-list{display:flex; flex-direction:column;}
+.ne-ptabs-list button{display:flex; align-items:center; gap:10px; min-height:50px; padding:0 6px; border:0; border-bottom:1px solid var(--ne-border); background:none; color:var(--ne-text); font-size:15px; font-weight:500; text-align:left; cursor:pointer;}
+.ne-ptabs-list button:last-child{border-bottom:0;}
+.ne-ptabs-list button span{flex:1; min-width:0;}
+.ne-ptabs-list button b{min-width:26px; text-align:center; padding:3px 8px; border-radius:999px; background:var(--ne-bg); color:var(--ne-muted); font-size:12px;}
+.ne-ptabs-list button[aria-pressed=true]{font-weight:700; color:var(--ne-accent);}
+.ne-ptabs-list button svg{color:var(--ne-accent);}
+
+/* phones: the way of a parcel (BookedOrders.jsx, PhoneTimeline) */
+.ne-way{display:block; width:100%; margin:0 0 12px; padding:10px; border:0; border-radius:10px; background:var(--ne-surface); color:var(--ne-text); text-align:left; cursor:pointer;}
+.ne-way-line{display:flex; align-items:center; gap:4px;}
+.ne-way-line i{flex:1; height:5px; border-radius:3px;}
+.ne-way-line i.now{box-shadow:0 0 0 2px var(--ne-surface), 0 0 0 3px currentColor;}
+.ne-way-now{display:flex; align-items:baseline; gap:8px; margin-top:9px; font-size:12.5px;}
+.ne-way em{font-style:normal; color:var(--ne-muted); font-size:12px;}
+.ne-way-now small{margin-left:auto; color:var(--ne-muted); font-size:12px; white-space:nowrap;}
+.ne-way-all{display:flex; flex-direction:column; gap:9px; margin-top:11px;}
+.ne-way-all > span{display:flex; align-items:center; gap:9px; font-size:12.5px; color:var(--ne-muted);}
+.ne-way-all > span.done{color:var(--ne-text);}
+.ne-way-all i{width:9px; height:9px; border-radius:50%; flex-shrink:0;}
+.ne-way-all b{font-weight:600;}
+.ne-way-all em{margin-left:auto; text-align:right;}
+
+/* phones: a table that does not fit is shown as cards, the column names become labels (lib/phoneLayout.js) */
+@media (max-width:760px){
+  table[data-cards]{display:block !important; width:100% !important; min-width:0 !important; max-width:100% !important; overflow:visible !important;}
+  table[data-cards] > thead{display:none !important;}
+  table[data-cards] > :is(tbody,tfoot){display:flex; flex-direction:column; gap:8px; width:100%;}
+  table[data-cards] > tfoot{margin-top:8px;}
+  table[data-cards] > * > tr{display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); grid-auto-flow:dense; gap:7px 14px; padding:11px 12px; border:1px solid var(--ne-border) !important; border-radius:12px;}
+  table[data-cards] > * > tr > td{display:flex !important; align-items:baseline; justify-content:space-between; gap:8px; min-width:0 !important; max-width:none !important; padding:0 !important; border:0 !important; background:none; text-align:right !important; white-space:normal !important; overflow-wrap:anywhere; font-size:13px !important;}
+  table[data-cards] > * > tr > td::before{content:attr(data-l); color:var(--ne-muted); font-size:11.5px; font-weight:500; text-align:left; white-space:normal; text-transform:none; letter-spacing:0; flex-shrink:0; max-width:58%; overflow-wrap:normal;}
+  table[data-cards] > * > tr > td:is([data-head],[data-whole]){grid-column:1/-1; justify-content:flex-start; text-align:left !important; font-weight:700; font-size:14px !important;}
+  table[data-cards] > * > tr > td[data-head]{order:-1;}
+  table[data-cards] > * > tr > td[data-wide]{grid-column:1/-1;}
+  table[data-cards] > * > tr > td:not([data-wide],[data-whole],[data-head]){white-space:nowrap;}
+  table[data-cards] > * > tr > td[data-whole]{display:block !important; font-weight:400;}
+  table[data-cards] > * > tr > td[data-l=""]::before{content:none;}
+  table[data-cards] > * > tr > td.hide-s, table[data-cards] > * > tr > td[data-none]{display:none !important;}
+  table[data-cards] td > :is(input:not([type=checkbox]),select){width:100%; min-width:0; max-width:140px;}
+}

@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from "react";
+import PhoneTabs from "../components/PhoneTabs";
 import { supabase } from "../supabase";
 import CourierMark from "../components/CourierMark";
 import { bucketFinalStatus } from "../bookedOrdersData";
@@ -2383,7 +2384,7 @@ export default function Orders({ ordersStore, setOrdersStore, cfUrl, fetcher, li
       )}
 
       {/* Tab Navigation — har tab apni alag pill hai (theme reference jaisa), shared box nahi */}
-      <div className="ne-scrollrow" style={{ display: "flex", gap: 7, flexWrap: "wrap", marginBottom: "0.6rem" }}>
+      {isMobile ? <PhoneTabs tabs={TABS.map((id) => ({ id, label: t(TAB_KEYS[id]), count: tabCounts[id] }))} value={activeTab} onChange={(id) => { setActiveTab(id); setPage(1); }} /> : <div style={{ display: "flex", gap: 7, flexWrap: "wrap", marginBottom: "0.6rem" }}>
         {TABS.map(tab => (
           <button key={tab} onClick={() => { setActiveTab(tab); setPage(1); }}
             style={{ padding: "7px 14px", borderRadius: 20, fontSize: 11.5, cursor: "pointer", fontWeight: 700, border: "1px solid",
@@ -2398,7 +2399,7 @@ export default function Orders({ ordersStore, setOrdersStore, cfUrl, fetcher, li
             </span>
           </button>
         ))}
-      </div>
+      </div>}
       </div>
       </div>
 

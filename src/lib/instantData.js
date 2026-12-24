@@ -40,13 +40,20 @@ export function clearInstant() {
 }
 
 export function openPage(page) {
-  if (visit.page !== page) visit = { page, seen: new Map(), touched: false, wrote: 0, waiting: 0, changed: false, failed: false, oldest: 0 };
+  if (visit.page !== page) visit = { page, seen: new Map(), touched: false, wrote: 0, waiting: 0, changed: false, failed: false, used: false, oldest: 0 };
 }
 /** the user started to use the page: it is not drawn again under their finger, they get a small button instead */
 export const touchPage = () => { visit.touched = true; };
 /** the page is drawn again with the new answers */
 export function redraw() {
-  visit = { ...visit, seen: new Map(), touched: false, waiting: 0, changed: false, failed: false, oldest: 0 };
+  visit = { ...visit, seen: new Map(), touched: false, waiting: 0, changed: false, failed: false, used: false, oldest: 0 };
+}
+/** a page broke on a saved answer (an older version of the portal wrote it): forget this page's answers. true = worth drawing it again */
+export function forgetPage() {
+  if (!visit.used) return false;
+  drop([...visit.seen.keys()]);
+  redraw();
+  return true;
 }
 export const onInstant = (fn) => { listener = fn; return () => { if (listener === fn) listener = () => {}; }; };
 
@@ -90,6 +97,7 @@ export function installInstantData() {
     await ready;
     const old = saved.get(key);
     if (!old) return (await ask(init)).res;
+    mine.used = true;
     if (at - old.got < FRESH_MS || first !== undefined) return answer(old);
 
     mine.waiting++;

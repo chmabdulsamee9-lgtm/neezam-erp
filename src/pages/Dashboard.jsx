@@ -490,7 +490,7 @@ export default function Dashboard({ storeId, apiBase, fetcher, liveVersion }) {
     <div style={{ padding: "1rem", color: "var(--ne-text)", opacity: fetching ? 0.8 : 1, transition: "opacity .15s" }}>
 
       {/* Date Filter */}
-      <div style={{ display: "flex", gap: 7, marginBottom: "1rem", flexWrap: "wrap", alignItems: "center" }}>
+      <div className="ne-even3" style={{ display: "flex", gap: 7, marginBottom: "1rem", flexWrap: "wrap", alignItems: "center" }}>
         {DATE_FILTERS.map(f => (
           <button key={f.value} onClick={() => setDateFilter(f.value)}
             style={{ padding: "6px 14px", borderRadius: 20, border: "1px solid", borderColor: dateFilter === f.value ? "transparent" : "var(--ne-border)", fontSize: 11, cursor: "pointer", fontWeight: 700, background: dateFilter === f.value ? "var(--ne-grad)" : "var(--ne-surface-2)", color: dateFilter === f.value ? "#fff" : "var(--ne-muted)" }}>

@@ -1,4 +1,6 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import PhoneTabs from "./PhoneTabs";
+import { MOBILE_MAX_PX } from "../lib/mobile";
 import { supabase } from "../supabase";
 import { workerFetch } from "../lib/storeApi";
 import { prepare, summarize, periodsOf, shift } from "../lib/profitCalc";
@@ -32,6 +34,7 @@ export default function ProfitReport({ storeId, storeName, cfUrl }) {
   const [tab, setTab] = useState("overview");
   const [missingFirst, setMissingFirst] = useState(0);
   const [form, setForm] = useState(null); // the open expense form: { rule } to change one, {} for a new one
+  const phone = window.innerWidth <= MOBILE_MAX_PX;
   const turn = useRef(0);
   const whole = useRef(false);
 
@@ -157,7 +160,7 @@ export default function ProfitReport({ storeId, storeName, cfUrl }) {
       {s && form && <ExpenseForm p={p} s={s} name={name} rule={form.rule} onSave={saveExpense} onClose={() => setForm(null)} L={L} />}
       {s && (
         <div className={`pf-body${loading ? " wait" : ""}`} aria-busy={loading}>
-          <div className="pf-tabs" role="tablist">{tabs.map(([k, n]) => <button key={k} type="button" role="tab" aria-selected={on === k} onClick={() => { setTab(k); setMissingFirst(0); }}>{n}</button>)}</div>
+          {phone ? <PhoneTabs first={2} tabs={tabs.map(([id, label]) => ({ id, label }))} value={on} onChange={(k) => { setTab(k); setMissingFirst(0); }} /> : <div className="pf-tabs" role="tablist">{tabs.map(([k, n]) => <button key={k} type="button" role="tab" aria-selected={on === k} onClick={() => { setTab(k); setMissingFirst(0); }}>{n}</button>)}</div>}
           {on === "overview" && <Overview p={p} s={s} prev={prev} kind={kind} name={name} trend={trend} onPick={pick} onTab={setTab} onCosts={() => { setMissingFirst(missingFirst + 1); setTab("products"); }} L={L} />}
           {on === "statement" && <Statement key={`${s.from}${s.to}${basis}`} s={s} p={p} L={L} />}
           {on === "periods" && <Periods kind={kind} rows={rows} all={all} onPick={pick} L={L} />}

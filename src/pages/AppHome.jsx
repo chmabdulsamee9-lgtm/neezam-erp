@@ -192,7 +192,7 @@ export default function AppHome({ storeId, storeName, apiBase, fetcher, onNaviga
             {storeName ? `${storeName} · ` : ""}{t("home.subtitle")}
           </div>
         </div>
-        <div style={{ display: "flex", gap: 7, flexWrap: "wrap", alignItems: "center" }}>
+        <div className="ne-even3 ne-chips5" style={{ display: "flex", gap: 7, flexWrap: "wrap", alignItems: "center" }}>
           {DATE_FILTERS.filter((f) => f.value !== "lifetime").map((f) => (
             <button key={f.value} onClick={() => setPreset(f.value)} style={pill(preset === f.value)}>
               {t(DATE_FILTER_LABEL_KEYS[f.value])}

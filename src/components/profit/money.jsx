@@ -59,7 +59,7 @@ export function AllCols({ cols, oc, L }) {
   const can = cols.filter((g) => g[3].length > 1);
   if (!can.length) return null;
   const all = can.every((g) => oc.open[g[0]]);
-  return <button type="button" className="pf-btn" aria-pressed={all} onClick={() => oc.setAll(!all)}>{all ? L("Kharche band karein", "Hide the details") : L("Har kharcha alag dikhayein", "Show every charge")}</button>;
+  return <button type="button" className="pf-btn hide-s" aria-pressed={all} onClick={() => oc.setAll(!all)}>{all ? L("Kharche band karein", "Hide the details") : L("Har kharcha alag dikhayein", "Show every charge")}</button>;
 }
 
 /** the header: lead and tail are [key, label, className]; open groups get a second row with their parts */

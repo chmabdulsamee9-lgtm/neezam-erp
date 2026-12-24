@@ -1,6 +1,7 @@
 import useIsMobile from './hooks/useIsMobile'
 import { MobileBottomNav, MobileTopBar, MobileMenuSheet } from './components/MobileNav'
 import { pickBottomTabs, activeTabFor } from './lib/mobile'
+import { watchTables } from './lib/phoneLayout'
 import WhatsNew from './components/WhatsNew'
 import { hasSeenWhatsNew } from './lib/whatsNew'
 import { readSidebarOpen, writeSidebarOpen, clearSidebarOpen, createIdleCollapse } from './lib/sidebarState'
@@ -26,7 +27,7 @@ import { COMPARE_ORDER } from './pages/public/landing/compare'
 import { fetchStoreRow, fetchStoreRows } from './lib/storeColumns'
 import { getCachedOrders, saveOrdersBulk, upsertOrder, getMeta, setMeta, clearCache, getCachedPeriod, setCachedPeriod, clearStoreOrders } from './ordersCache'
 import { clearViewCache } from './viewCache'
-import { clearInstant, onInstant, openPage, redraw, touchPage } from './lib/instantData'
+import { clearInstant, forgetPage, onInstant, openPage, redraw, touchPage } from './lib/instantData'
 import InstantNote from './components/InstantNote'
 // import { syncBookedOrdersCache } from './bookedOrdersData' // DISABLED with the Fix 1F block below
 import { Monogram, Wordmark } from './components/Logo'
@@ -104,6 +105,8 @@ if (typeof window !== 'undefined') window.addEventListener('load', () => setTime
 class PageLoadBoundary extends Component {
   constructor(props) { super(props); this.state = { failed: false } }
   static getDerivedStateFromError() { return { failed: true } }
+  // in the app: the page may have broken on an old saved answer, so it is drawn once more from the server
+  componentDidCatch() { this.tries = (this.tries || 0) + 1; if (this.tries < 4 && forgetPage()) this.setState({ failed: false }) }
   render() {
     if (!this.state.failed) return this.props.children
     return <PageLoadFailed />
@@ -1330,6 +1333,7 @@ function App() {
   const [sidebarOpen, setSidebarOpen] = useState(() => readSidebarOpen())
   // phones (below the one breakpoint in lib/mobile.js): bottom tab bar + Menu sheet instead of the sidebar
   const isMobile = useIsMobile()
+  useEffect(() => (isMobile ? watchTables(document.body) : undefined), [isMobile]) // wide tables become cards
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   useEffect(() => { writeSidebarOpen(sidebarOpen) }, [sidebarOpen])
   // a page change (also one made in code, e.g. after login) is something the user waits for: the loading bar may show
@@ -3037,7 +3041,7 @@ function App() {
             {activeMenu === 'courier-connect' && hasAccess('courier-connect') && (
               <CourierConnect storeId={selectedStoreId} />
             )}
-            {activeMenu === 'whatsapp' && hasAccess('whatsapp') && <WhatsApp storeId={selectedStoreId} role={profile?.role} />}
+            {activeMenu === 'whatsapp' && hasAccess('whatsapp') && <div style={isMobile ? { padding: 12 } : undefined}><WhatsApp storeId={selectedStoreId} role={profile?.role} /></div>}
             {activeMenu === 'team' && (profile.role === 'admin' || profile.role === 'creator') && (
               <Team storeId={selectedStoreId} storeName={currentStoreInfo?.store_name || ordersStore?.store_name} eneezamId={currentStoreInfo?.eneezam_id || ordersStore?.eneezam_id} cfUrl={CF_URL} />
             )}
