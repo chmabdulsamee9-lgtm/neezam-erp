@@ -152,7 +152,7 @@ export function Ads({ s, p, L }) {
           <tbody>{s.ads.slice(0, 150).map((a) => <tr key={a.ad}><td>{a.ad === "0" ? L("Delete ho chuke ads", "Deleted ads") : a.name}{a.from && <div className="pf-small">{L(`${a.from} ke ad account se`, `from the ad account of ${a.from}`)}</div>}</td><td className="left">{a.campaign}</td><td className={`left ${a.product ? "" : "neg"}`}>{a.product ? p.names[a.product] || a.product : L("nahi mila", "not found")}</td><td>{num(a.spend)}</td><td>{total ? pct(a.spend / total) : "—"}</td></tr>)}
             {!s.ads.length && <tr><td colSpan={5}>{L("In dino mein Meta ads ka koi kharcha nahi.", "No Meta ad spend on these days.")}</td></tr>}</tbody>
         </table></div>
-        <p className="pf-sub">{L("Product ad ke andar ke link se khud lagta hai. Jis ka product nahi mila, Ads page pe ad, ad set ya campaign ke saath product chun lein.", "The product is found by the link in the ad. If it is missing, pick the product next to the ad, ad set or campaign on the Ads page.")}</p>
+        <p className="pf-sub">{s.by === "statement" && L("Yahan wo kharcha hai jo Meta pe inhi dino mein hua. Upar campaign wali table mein is statement ke orders ka hissa hai, chahe ad pehle chala ho. ", "This is what was spent on Meta on these days. The campaign table above has the part of this statement's orders, also when the ad ran earlier. ")}{L("Product ad ke andar ke link se khud lagta hai. Jis ka product nahi mila, Ads page pe ad, ad set ya campaign ke saath product chun lein.", "The product is found by the link in the ad. If it is missing, pick the product next to the ad, ad set or campaign on the Ads page.")}</p>
       </div>
     </>
   );

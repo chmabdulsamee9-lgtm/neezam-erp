@@ -122,7 +122,7 @@ export default function Statement({ s, p, L }) {
                       <td><button type="button" className="pf-link" aria-expanded={open === o.id} onClick={() => setOpen(open === o.id ? null : o.id)}>{o.no}</button> <span className="pf-small">{sort === "new" ? o.tr || "" : `${dayName(o.d)}${o.tr ? `, ${o.tr}` : ""}`}</span><div className="only-s pf-small">{status}</div></td>
                       <td className="hide-s">{status}</td>
                       <td className="hide-s" title={o.city}><div className="city">{o.city || "—"}</div></td>
-                      <MoneyCells v={f} cols={cols} oc={oc} wait={s.live && !o.counted} sale={o.stage === "delivered" ? num(f.sale) : <span className="pf-small">({num(o.cod)})</span>} />
+                      <MoneyCells v={f} cols={cols} oc={oc} one wait={s.live && !o.counted} sale={o.stage === "delivered" ? num(f.sale) : <span className="pf-small">({num(o.cod)})</span>} />
                       <ResultCells o={o} live={s.live} L={L} />
                     </tr>
                     {open === o.id && (

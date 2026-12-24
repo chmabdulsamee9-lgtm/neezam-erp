@@ -84,16 +84,16 @@ export function MoneyHead({ lead, tail, cols, oc, L, hide = "hide-s" }) {
 }
 
 const minus = (n) => (n == null ? "—" : Math.round(n) ? num(-n) : "—");
-/** shipping of delivered + of returned parcels when a row has both */
-const shipping = (v) => (Math.round(v.c_del) && Math.round(v.c_ret) ? `${num(v.c_del)} + ${num(v.c_ret)}` : minus(v.c_ship));
+/** shipping of delivered + of returned parcels; one order has only one of them */
+const shipping = (v, one) => (!one && Math.round(v.c_ship) ? `${num(v.c_del)} + ${num(v.c_ret)}` : minus(v.c_ship));
 /** the money cells of a row; sale can be drawn by the caller */
 // wait = not in the real profit yet: its costs in brackets, like a COD that was not received
-export function MoneyCells({ v, cols, oc, sale, wait, hide = "hide-s" }) {
+export function MoneyCells({ v, cols, oc, sale, wait, one, hide = "hide-s" }) {
   const cell = (n) => (wait && Math.round(n || 0) ? <span className="pf-small">({num(n)})</span> : minus(n));
   return cols.map((g) => {
     const [id, , , parts] = g;
     if (id === "sale") return <td key={id}>{sale ?? num(v.sale)}</td>;
-    if (wide(g, oc.open)) return parts.map(([k]) => <td key={k} className={`${hide} pf-part`} title={k === "c_ship" && v.c_ret ? `Delivered ${num(v.c_del)} + return ${num(v.c_ret)} = ${num(v.c_ship)}` : undefined}>{v[k] == null ? "—" : k === "c_ship" && !wait ? shipping(v) : cell(v[k])}</td>);
+    if (wide(g, oc.open)) return parts.map(([k]) => <td key={k} className={`${hide} pf-part`} title={k === "c_ship" && v.c_ret ? `Delivered ${num(v.c_del)} + return ${num(v.c_ret)} = ${num(v.c_ship)}` : undefined}>{v[k] == null ? "—" : k === "c_ship" && !wait ? shipping(v, one) : cell(v[k])}</td>);
     const n = parts.some(([k]) => v[k] == null) ? null : groupSum(v, g);
     return <td key={id} className={hide}>{cell(n)}</td>;
   });
