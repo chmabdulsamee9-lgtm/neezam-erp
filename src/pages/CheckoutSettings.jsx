@@ -250,12 +250,13 @@ export default function CheckoutSettings({ storeId, cfUrl }) {
   const shown = (n) => (n === "location" ? F.location_picker?.enabled !== false : LOCKED.includes(n) || F[n]?.visible);
   const sel = selected && shown(selected) ? selected : null;
   const PHONE_RATIO = 9 / 19.5;
-  const phoneH = cardH || 720;
+  const onPhone = narrow && window.innerWidth <= 760; // no room side by side: the preview goes under the fields
+  const phoneH = onPhone ? 720 : cardH || 720;
   const phoneW = Math.max(260, Math.min(420, Math.round(phoneH * PHONE_RATIO)));
   const RAIL_W = 190;
   // wide: details | controls | preview. narrow: controls above, details | preview (desktop mode stacks)
   const COLS = narrow
-    ? (desktop ? "minmax(0,1fr)" : `minmax(0,1fr) ${phoneW}px`)
+    ? (desktop || onPhone ? "minmax(0,1fr)" : `minmax(0,1fr) ${phoneW}px`)
     : (desktop ? `260px ${RAIL_W}px minmax(0,1fr)` : `minmax(0,1fr) ${RAIL_W}px ${phoneW}px`);
   const ROW = desktop ? "minmax(0,1fr) 34px 34px" : "minmax(0,1fr) minmax(0,1fr) 34px 34px";
   const sliderRow = (label, min, max, step, value, unit, onChange) => (

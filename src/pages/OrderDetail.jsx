@@ -380,9 +380,9 @@ function ItemsCard({ order, items, editMode, busy, t, storeId, cfUrl, onSave, on
               <button type="button" aria-label={t("orderDetail.removeItem")} title={t("orderDetail.removeItem")} style={{ ...btn(false, true), padding: "5px 8px" }} disabled={draft.length <= 1} onClick={() => setDraft((d) => d.filter((x) => x.key !== l.key))}><Icon name="trash" size={12} /></button>
             </div>
           ) : (
-            <div style={{ fontSize: 12.5, color: "var(--ne-text)", display: "flex", gap: 14, alignItems: "baseline" }}>
+            <div style={{ flex: "0 1 auto", fontSize: 12.5, color: "var(--ne-text)", display: "flex", gap: 14, alignItems: "baseline" }} className="ne-fill-s">
               <span style={{ color: "var(--ne-muted)" }}>{money(l.price, order.currency)} × {l.quantity}</span>
-              <b style={{ minWidth: 80, textAlign: "right" }}>{money(Number(l.price) * l.quantity, order.currency)}</b>
+              <b style={{ minWidth: 80, marginLeft: "auto", textAlign: "right" }}>{money(Number(l.price) * l.quantity, order.currency)}</b>
             </div>
           )}
         </div>

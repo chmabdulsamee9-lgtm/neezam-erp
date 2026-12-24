@@ -343,7 +343,7 @@ export default function CourierDetailedView({ storeId, ordersStore }) {
               <h2 style={{ margin: "0 0 0.75rem", fontSize: 13, color: "var(--ne-muted)", fontWeight: 600, display: "flex", alignItems: "center", gap: 6 }}><Icon name="check" size={13} /> {t("courierDetail.deliveryRateByProvinceTitle")}</h2>
               <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                 {provinceRows.map((p) => {
-                  const rate = p.total ? Math.round((p.Delivered / p.total) * 100) : 0;
+                  const rate = p.Delivered + p.Returned ? Math.round((p.Delivered / (p.Delivered + p.Returned)) * 100) : 0;
                   return (
                     <div key={p.province} style={{ display: "flex", alignItems: "center", gap: 8 }}>
                       <span style={{ fontSize: 11, color: "var(--ne-text)", minWidth: 90, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontWeight: 600 }}>{p.province}</span>

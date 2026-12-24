@@ -107,7 +107,7 @@ export default function StoreMetricsStrip({ range, onRange, stats, loading, erro
 
   return (
     <div style={{ marginBottom: 8 }}>
-      <div style={{ display: "flex", alignItems: "stretch", background: "var(--ne-surface-2)", border: "1px solid var(--ne-border)", borderRadius: 14, overflow: "hidden" }}>
+      <div className="ne-sms" style={{ display: "flex", alignItems: "stretch", background: "var(--ne-surface-2)", border: "1px solid var(--ne-border)", borderRadius: 14, overflow: "hidden" }}>
         <div style={{ flex: "0 0 auto", padding: "14px 16px", display: "flex", alignItems: "center", gap: 8 }}>
           <Icon name="calendar" size={16} />
           <select aria-label={t("onlineStore.rangeLabel")} value={range} onChange={(e) => onRange(Number(e.target.value))}
@@ -115,7 +115,7 @@ export default function StoreMetricsStrip({ range, onRange, stats, loading, erro
             {RANGES.map((d) => <option key={d} value={d}>{t(`onlineStore.range${d}`)}</option>)}
           </select>
         </div>
-        <div ref={rowRef} onScroll={measure} tabIndex={0} aria-label={t("onlineStore.metricsLabel")}
+        <div ref={rowRef} className="ne-sms-row" onScroll={measure} tabIndex={0} aria-label={t("onlineStore.metricsLabel")}
           style={{ flex: "1 1 0", minWidth: 0, display: "flex", overflowX: "auto", scrollSnapType: "x proximity", scrollbarWidth: "none", WebkitOverflowScrolling: "touch" }}>
           {metricCell("lcp", t("onlineStore.mLcp"), cur?.lcp_p75 != null ? Math.round(cur.lcp_p75) : null, t("onlineStore.unitMs"), "lcp", prev.lcp)}
           {metricCell("inp", t("onlineStore.mInp"), cur?.inp_p75 != null ? Math.round(cur.inp_p75) : null, t("onlineStore.unitMs"), "inp", prev.inp)}
@@ -164,7 +164,7 @@ export default function StoreMetricsStrip({ range, onRange, stats, loading, erro
             )}
           </div>
         </div>
-        <div style={{ flex: "0 0 auto", display: "flex", alignItems: "center", gap: 4, padding: "0 10px", borderLeft: "1px solid var(--ne-border)" }}>
+        <div className="ne-sms-go" style={{ flex: "0 0 auto", display: "flex", alignItems: "center", gap: 4, padding: "0 10px", borderLeft: "1px solid var(--ne-border)" }}>
           <button type="button" onClick={() => scrollBy(-1)} disabled={!canLeft} aria-label={t("onlineStore.scrollLeft")} title={t("onlineStore.scrollLeft")}
             style={{ background: "none", border: "none", padding: 6, borderRadius: 8, color: "var(--ne-text)", cursor: canLeft ? "pointer" : "default", opacity: canLeft ? 1 : 0.3 }}><Icon name="chevronLeft" size={16} /></button>
           <button type="button" onClick={() => scrollBy(1)} disabled={!canRight} aria-label={t("onlineStore.scrollRight")} title={t("onlineStore.scrollRight")}

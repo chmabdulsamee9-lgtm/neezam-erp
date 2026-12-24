@@ -73,13 +73,13 @@ export default function ActivityLog({ storeId, allStoresList }) {
   };
 
   return (
-    <div style={{ padding: "1.5rem", maxWidth: 1000, margin: "0 auto" }}>
+    <div className="ne-pad-s" style={{ padding: "1.5rem", maxWidth: 1000, margin: "0 auto" }}>
       <div style={{ marginBottom: "1.5rem" }}>
         <h1 style={{ margin: 0, fontSize: 20, fontWeight: 700, color: "var(--ne-text)", display: "flex", alignItems: "center", gap: 8 }}><Icon name="activity-log" size={18} /> {t("activityLog.title")}</h1>
         <p style={{ margin: "4px 0 0", fontSize: 13, color: "var(--ne-muted)" }}>{filteredLogs.length} {t("activityLog.entries")}</p>
       </div>
 
-      <div style={{ display: "flex", gap: 8, marginBottom: "1rem", flexWrap: "wrap", alignItems: "center" }}>
+      <div className="ne-even2" style={{ display: "flex", gap: 8, marginBottom: "1rem", flexWrap: "wrap", alignItems: "center" }}>
         <input type="date" value={dateFrom} onChange={e => { setDateFrom(e.target.value); setPage(1); }} style={inputStyle} />
         <input type="date" value={dateTo} onChange={e => { setDateTo(e.target.value); setPage(1); }} style={inputStyle} />
         <select value={userFilter} onChange={e => { setUserFilter(e.target.value); setPage(1); }} style={inputStyle}>

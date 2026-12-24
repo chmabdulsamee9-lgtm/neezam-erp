@@ -15,7 +15,7 @@ const LABEL_KEYS = {
   Cancelled: "courierDash.cancelled", Lost: "courierDash.lost",
 };
 const SPEED_LABEL_KEYS = { "1-2 Days": "courierDash.speed.1_2", "3-5 Days": "courierDash.speed.3_5", "6+ Days": "courierDash.speed.6plus" };
-const DATE_FILTER_LABEL_KEYS = { today: "dashboard.dateFilter.today", yesterday: "dashboard.dateFilter.yesterday", "7days": "dashboard.dateFilter.7days", "30days": "dashboard.dateFilter.30days", custom: "dashboard.dateFilter.custom" };
+const DATE_FILTER_LABEL_KEYS = { today: "dashboard.dateFilter.today", yesterday: "dashboard.dateFilter.yesterday", "7days": "dashboard.dateFilter.7days", "30days": "dashboard.dateFilter.30days", lifetime: "dashboard.dateFilter.lifetime", custom: "dashboard.dateFilter.custom" };
 
 // Status Funnel donut ke 6-category palette — Aurora Ledger vars se
 const GRANULAR_COLORS = {
@@ -37,15 +37,11 @@ const COURIER_COLORS = {
 };
 const courierColor = (name) => COURIER_COLORS[name] || "#8C93C4";
 
-// BookedOrders.jsx ke bucketCourierStatus() jaisa hi — dono pages ki counting consistent rehni
-// chahiye (agar BookedOrders "5 Failed Delivery" dikhaye to Dashboard bhi wahi 5 dikhaye)
+// KPI cards: the granular bucket, with a failed delivery attempt shown on its own. Lost, cancelled and pickup-failed
+// parcels are none of the four cards (they were counted as In Transit / Failed until 2026-12-19); the donut shows them.
 function bucketCourierStatus(raw) {
-  const s = (raw || "").toLowerCase();
-  if (!s) return "In Transit";
-  if (s.includes("return")) return "Returned";
-  if (s.includes("fail")) return "Failed Delivery";
-  if (s.includes("deliver")) return "Delivered";
-  return "In Transit";
+  const b = bucketCourierStatusGranular(raw);
+  return b === "In Transit" && /fail/i.test(raw || "") ? "Failed Delivery" : b;
 }
 
 const fmtHours = (h) => {
@@ -415,7 +411,7 @@ export default function CourierDashboard({ storeId, ordersStore }) {
     const { from, to } = getDateRange(dateFilter, customFrom, customTo);
     return orders.filter((o) => {
       const ts = o.agent_data.logistics_status_at;
-      if (!ts) return false;
+      if (!ts) return dateFilter === "lifetime";
       const d = new Date(ts);
       return d >= from && d < to;
     });
@@ -428,7 +424,8 @@ export default function CourierDashboard({ storeId, ordersStore }) {
     const returned = buckets.filter((b) => b === "Returned").length;
     const failed = buckets.filter((b) => b === "Failed Delivery").length;
     const inTransit = buckets.filter((b) => b === "In Transit").length;
-    const successRate = total ? Math.round((delivered / total) * 100) : 0;
+    // of the parcels that are decided; the ones still with the courier would only pull it down
+    const successRate = delivered + returned ? Math.round((delivered / (delivered + returned)) * 100) : 0;
 
     const attemptCounts = dateFilteredOrders.map((o) => Number(o.agent_data.delivery_attempt_count) || 0);
     const avgAttempts = attemptCounts.length ? attemptCounts.reduce((a, b) => a + b, 0) / attemptCounts.length : 0;
@@ -473,14 +470,16 @@ export default function CourierDashboard({ storeId, ordersStore }) {
     const cityMap = {};
     dateFilteredOrders.forEach((o) => {
       const city = o.agent_data.city || o.shipping_address?.city || "Unknown";
-      if (!cityMap[city]) cityMap[city] = { total: 0, delivered: 0 };
+      if (!cityMap[city]) cityMap[city] = { total: 0, delivered: 0, returned: 0 };
       cityMap[city].total++;
-      if (o.agent_data.delivered_at) cityMap[city].delivered++;
+      const b = bucketCourierStatusGranular(o.agent_data.courier_order_status);
+      if (b === "Delivered") cityMap[city].delivered++;
+      if (b === "Returned") cityMap[city].returned++;
     });
     const topCities = Object.entries(cityMap)
       .sort((a, b) => b[1].total - a[1].total)
       .slice(0, 8)
-      .map(([city, v]) => ({ city, ...v, rate: v.total ? Math.round((v.delivered / v.total) * 100) : 0 }));
+      .map(([city, v]) => ({ city, ...v, rate: v.delivered + v.returned ? Math.round((v.delivered / (v.delivered + v.returned)) * 100) : 0 }));
 
     return { total, delivered, returned, failed, inTransit, successRate, avgAttempts, donutSegments, speedBuckets, speedCounted, courierSplit, topReasons, topCities };
   }, [dateFilteredOrders]);
@@ -521,7 +520,7 @@ export default function CourierDashboard({ storeId, ordersStore }) {
     <div style={{ padding: "1rem", color: "var(--ne-text)" }}>
       {/* Header + Date Filter + Detailed View button */}
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "1rem", flexWrap: "wrap", gap: 8 }}>
-        <div style={{ display: "flex", gap: 7, flexWrap: "wrap", alignItems: "center" }}>
+        <div className="ne-even3" style={{ display: "flex", gap: 7, flexWrap: "wrap", alignItems: "center" }}>
           {DATE_FILTERS.map((f) => (
             <button key={f.value} onClick={() => setDateFilter(f.value)}
               style={{ padding: "6px 14px", borderRadius: 20, border: "1px solid", borderColor: dateFilter === f.value ? "transparent" : "var(--ne-border)", fontSize: 11, cursor: "pointer", fontWeight: 700, background: dateFilter === f.value ? "var(--ne-grad)" : "var(--ne-surface-2)", color: dateFilter === f.value ? "#fff" : "var(--ne-muted)" }}>
@@ -537,7 +536,7 @@ export default function CourierDashboard({ storeId, ordersStore }) {
             </>
           )}
         </div>
-        <button onClick={() => navigate("/courier-dashboard/detailed")}
+        <button className="ne-wide-s" onClick={() => navigate("/courier-dashboard/detailed")}
           style={{ padding: "8px 16px", borderRadius: 9, border: "none", background: "var(--ne-grad)", color: "#fff", fontSize: 12, fontWeight: 700, cursor: "pointer", whiteSpace: "nowrap", display: "inline-flex", alignItems: "center", gap: 6 }}>
           <Icon name="chart" size={13} /> {t("courierDash.detailedView")}
         </button>

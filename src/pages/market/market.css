@@ -108,6 +108,8 @@
 @media (min-width: 1150px) { .mk-with-side .mk-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .mk-row { display: grid; grid-auto-flow: column; grid-auto-columns: 46%; gap: 8px; overflow-x: auto; scrollbar-width: none; }
 .mk-row::-webkit-scrollbar { display: none; }
+/* phones: two rows of two instead of a strip that slides sideways */
+@media (max-width: 599px) { .mk-row { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-columns: auto; overflow: visible; } .mk-row > :nth-child(n+5) { display: none; } }
 @media (min-width: 600px) { .mk-row { grid-auto-columns: 30%; } }
 @media (min-width: 900px) { .mk-row { grid-auto-columns: calc(20% - 8px); gap: 10px; } }
 .mk-card { display: grid; grid-template-rows: auto 1fr; background: var(--ne-surface); border: 1px solid var(--ne-border); border-radius: 12px; overflow: hidden; transition: box-shadow .15s, transform .15s; min-width: 0; }

@@ -10,7 +10,7 @@ import { thumbUrl } from "../lib/shopifyImage";
 const CF_URL = "https://neezam-erp.chmabdulsamee9.workers.dev";
 const PER_PAGE_OPTIONS = [10, 20, 50];
 const DEFAULT_COMPONENT_KEYS = ["component_1", "component_2", "component_3"];
-const DEFAULT_LABELS = { component_1: "Raw Material", component_2: "Packaging", component_3: "Other" };
+const DEFAULT_LABELS = { component_1: "Product cost", component_2: "Packing", component_3: "Other" };
 
 // Har variant apni khud ki row hai — variant.id hi is component ke andar row ki asal
 // stable identity hai (selection/draft/saving-state ke liye), SKU nahi (khaali ho sakta

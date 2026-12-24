@@ -89,7 +89,7 @@ export default function AdsAnalytics({ storeId, ordersStore }) {
         )}
       </div>
 
-      <AdsTree storeId={storeId} ordersStore={ordersStore} reloadKey={reloadKey} datePreset={DATE_FILTERS.find((f) => f.value === dateFilter)?.metaPreset || "today"} timeRange={dateFilter === "custom" ? custom : null} />
+      <AdsTree storeId={storeId} reloadKey={reloadKey} datePreset={DATE_FILTERS.find((f) => f.value === dateFilter)?.metaPreset || "today"} timeRange={dateFilter === "custom" ? custom : null} />
 
       {wizard && <AdsManagerEditor storeId={storeId} create={{}} onClose={() => setWizard(false)} onChanged={() => setReloadKey((k) => k + 1)} />}
     </div>

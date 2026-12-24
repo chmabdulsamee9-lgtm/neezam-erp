@@ -7,6 +7,8 @@
  *     stale): served from the saved copy, downloaded (with retries) only the first time;
  *   - opening a page (navigation): the latest index.html from the network, with a short time limit; if the network
  *     fails, the saved index.html, so the portal still opens.
+ *   - inside the Android app (it says so with a message, see lib/appShell.js): the saved index.html at once, and the new one
+ *     behind it. A new version is saved only together with its own files, and is used the next time the app opens.
  * Data (api.eneezam.com, Supabase, other hosts) and anything that is not a GET is never touched.
  * Kill switch: serving a sw.js that only unregisters itself removes this worker from every browser.
  */
@@ -54,6 +56,51 @@ async function fromNetworkThenShell(req) {
     if (saved) return saved;
     return fetchRetry(req, 2); // nothing saved yet: one more honest try
   }
+}
+
+// ---------------------------------------------------------------- Android app: open from the phone, update behind it
+const APP_MARK = "/__app";
+const isApp = async () => !!(await (await caches.open(SHELL)).match(APP_MARK));
+
+/** the newest index.html, saved only when every file it starts with is saved too. true = this is a new version */
+async function updateShell() {
+  const shell = await caches.open(SHELL), assets = await caches.open(ASSETS);
+  const res = await fetchRetry(new Request("/index.html", { cache: "no-cache" }), 2);
+  if (!res.ok || !(res.headers.get("content-type") || "").includes("text/html")) return false;
+  const html = await res.clone().text();
+  const old = await shell.match("/index.html");
+  if (old && (await old.text()) === html) return false;
+  for (const path of new Set(html.match(/\/assets\/[\w.-]+\.(?:js|css)/g) || [])) {
+    const req = new Request(path);
+    if (await assets.match(req)) continue;
+    const file = await fetchRetry(req, 3);
+    if (!file.ok || !rightType(req, file)) return false; // a deploy in progress: next time
+    await assets.put(req, file);
+  }
+  await shell.put("/index.html", res);
+  return true;
+}
+let lastUpdate = 0;
+async function updateNow() {
+  if (Date.now() - lastUpdate < 60000) return;
+  lastUpdate = Date.now();
+  try {
+    if (await updateShell()) for (const c of await self.clients.matchAll()) c.postMessage({ neNewVersion: true });
+  } catch { lastUpdate = 0; }
+}
+self.addEventListener("message", (event) => {
+  if (event.data !== "ne-app") return;
+  event.waitUntil((async () => {
+    await (await caches.open(SHELL)).put(APP_MARK, new Response("1"));
+    await updateNow();
+  })());
+});
+async function openPage(event, req) {
+  if (await isApp()) {
+    const saved = await (await caches.open(SHELL)).match("/index.html");
+    if (saved) { event.waitUntil(updateNow()); return saved; }
+  }
+  return fromNetworkThenShell(req);
 }
 
 async function trim(cache) {
@@ -105,7 +152,7 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/cdn-cgi/") || url.pathname === "/sw.js") return;
-  if (req.mode === "navigate") { event.respondWith(fromNetworkThenShell(req)); return; }
+  if (req.mode === "navigate") { event.respondWith(openPage(event, req)); return; }
   if (url.pathname.startsWith("/assets/")) { event.respondWith(cacheFirst(req)); return; }
   if (url.pathname.startsWith("/brand/") || /\.(woff2?|png|svg|webp|jpe?g|ico)$/.test(url.pathname)) event.respondWith(staleWhileRevalidate(event, req));
 });

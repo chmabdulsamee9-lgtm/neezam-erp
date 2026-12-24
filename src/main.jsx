@@ -8,14 +8,18 @@ import App from './App.jsx'
 import { SyncProvider } from './context/SyncContext.jsx'
 import AppCrashBoundary from './components/AppCrashBoundary.jsx'
 import { installFetchRetry } from './lib/fetchResilience'
+import { installInstantData } from './lib/instantData'
+import { IN_APP, keepAppFresh } from './lib/appShell'
 import { consumeEnterLink } from './supabase'
 
 // before anything fetches: a read request dropped by a flaky HTTP/3 connection is tried again
 installFetchRetry()
+// the Android app shows pages from the phone first and asks the server behind them
+if (IN_APP) installInstantData()
 
 // keep the portal's own files in the browser (public/sw.js), so a dropped connection never stops the portal or a page from opening
 if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && !['localhost', '127.0.0.1'].includes(location.hostname)) {
-  window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => {}) })
+  window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').then(() => { if (IN_APP) keepAppFresh() }).catch(() => {}) })
 }
 
 // Master Dashboard › Enter (a partner / supplier / reseller account): sign in with its one-time token before the app starts

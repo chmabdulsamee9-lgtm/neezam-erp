@@ -235,7 +235,7 @@ function StatementRow({ period, t, cfUrl, storeId, ordersStore, courier }) {
             </div>
           )}
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: 14 }}>
             <div style={{ background: "var(--ne-surface)", borderRadius: 10, padding: "12px 14px" }}>
               <div style={{ fontSize: 10.5, color: "var(--ne-muted)", textTransform: "uppercase", letterSpacing: ".3px", marginBottom: 8, fontWeight: 700 }}>{t("finance.codBlockTitle")}</div>
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, marginBottom: 6 }}>
@@ -432,15 +432,15 @@ function PackageOverviewTab({ storeId, cfUrl, ordersStore, t, courier }) {
   return (
     <div>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginBottom: "0.75rem", justifyContent: "space-between" }}>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-          <input type="text" placeholder={t("finance.pkgSearchPlaceholder")} value={search} onChange={(e) => setSearch(e.target.value)}
+        <div className="ne-even2 ne-dates-s" style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <input className="all" type="text" placeholder={t("finance.pkgSearchPlaceholder")} value={search} onChange={(e) => setSearch(e.target.value)}
             style={{ ...inputStyle, width: 200 }} />
           <label style={{ fontSize: 10.5, color: "var(--ne-muted)" }}>{t("finance.pkgStartDate")}</label>
           <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} style={inputStyle} />
           <label style={{ fontSize: 10.5, color: "var(--ne-muted)" }}>{t("finance.pkgEndDate")}</label>
           <input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} style={inputStyle} />
         </div>
-        <button onClick={exportCsv} disabled={exporting || loading || orders.length === 0} style={toolbarBtnStyle}>
+        <button className="ne-wide-s" onClick={exportCsv} disabled={exporting || loading || orders.length === 0} style={toolbarBtnStyle}>
           <Icon name="download" size={12} /> {dateFilterApplied ? t("finance.exportFiltered") : t("finance.exportAll")}
         </button>
       </div>
@@ -470,7 +470,7 @@ function PackageOverviewTab({ storeId, cfUrl, ordersStore, t, courier }) {
                   <tr key={`${o.order_id}-${idx}`} style={{ borderBottom: "1px solid var(--ne-border)" }}>
                     <td style={{ padding: "6px 10px", color: "var(--ne-muted)", whiteSpace: "nowrap" }}>{o.statement_period}</td>
                     <td style={{ padding: "6px 10px", color: "var(--ne-text)", whiteSpace: "nowrap" }}>{o.order_id}</td>
-                    <td style={{ padding: "6px 10px", color: "var(--ne-text)", fontWeight: 600, whiteSpace: "nowrap" }}>
+                    <td data-title="" style={{ padding: "6px 10px", color: "var(--ne-text)", fontWeight: 600, whiteSpace: "nowrap" }}>
                       {o.order_id ? (
                         <a href={`https://${ordersStore?.shopify_url}/admin/orders/${o.order_id}`} target="_blank" rel="noreferrer" style={{ color: "var(--ne-accent)", textDecoration: "none" }}>
                           {o.external_order_no || o.order_id}
@@ -570,18 +570,18 @@ export default function FinanceStatement({ storeId, ordersStore, cfUrl = CF_URL,
 
   return (
     <div style={{ padding: isMobile ? "1rem" : "1.5rem", color: "var(--ne-text)" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.75rem", flexWrap: "wrap", gap: 8 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "0.75rem", flexWrap: isMobile ? "nowrap" : "wrap", gap: 8 }}>
         <div>
           <h1 style={{ margin: 0, fontSize: 18, fontWeight: 700, display: "flex", alignItems: "center", gap: 8 }}><Icon name="calculator" size={17} /> {courier === "nex" ? "NeX Statement" : t("finance.title")}</h1>
           <p style={{ margin: "2px 0 0", fontSize: 11.5, color: "var(--ne-muted)" }}>{ordersStore?.store_name} — {t("finance.subtitle")}</p>
         </div>
-        <button onClick={() => setShowRateCard(true)} style={toolbarBtnStyle}>
+        <button onClick={() => setShowRateCard(true)} style={{ ...toolbarBtnStyle, flexShrink: 0 }}>
           <Icon name="card" size={12} /> {t("finance.rateCardButton")}
         </button>
       </div>
 
       {/* Tabs — same pill-button style as BookedOrders.jsx's TAB_STRUCTURE */}
-      <div style={{ display: "flex", gap: 7, marginBottom: "0.75rem", flexWrap: "wrap" }}>
+      <div className="ne-even2" style={{ display: "flex", gap: 7, marginBottom: "0.75rem", flexWrap: "wrap" }}>
         {[{ key: "overview", label: t("finance.tabOverview") }, { key: "packages", label: t("finance.tabPackages") }].map((tab) => (
           <button key={tab.key} onClick={() => setActiveTab(tab.key)}
             style={{ padding: "7px 14px", borderRadius: 20, fontSize: 11.5, cursor: "pointer", fontWeight: 700, border: "1px solid",

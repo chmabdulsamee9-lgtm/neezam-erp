@@ -111,6 +111,9 @@ export function bucketCourierStatusGranular(raw) {
   if (s.includes("cancel")) return "Cancelled";
   if (s.includes("lost")) return "Lost";
   if (s.includes("pickup") && s.includes("fail")) return "Pickup Failed";
+  // "Deliver Failed" / "Delivery Attempt Failed" counted as Delivered and "Return pending" as Returned until 2026-12-19:
+  // these parcels are still with the courier
+  if (s.includes("fail") || s.includes("pending")) return "In Transit";
   if (s.includes("return")) return "Returned";
   if (s.includes("deliver")) return "Delivered";
   return "In Transit";
@@ -123,6 +126,7 @@ export const DATE_FILTERS = [
   { label: "Yesterday", value: "yesterday" },
   { label: "Last 7 Days", value: "7days" },
   { label: "Last 30 Days", value: "30days" },
+  { label: "Lifetime", value: "lifetime" },
   { label: "Custom", value: "custom" },
 ];
 
@@ -136,6 +140,7 @@ export function getDateRange(dateFilter, customFrom, customTo) {
   }
   if (dateFilter === "7days") return { from: new Date(today.getTime() - 7 * 86400000), to: new Date(today.getTime() + 86400000) };
   if (dateFilter === "30days") return { from: new Date(today.getTime() - 30 * 86400000), to: new Date(today.getTime() + 86400000) };
+  if (dateFilter === "lifetime") return { from: new Date(0), to: new Date(today.getTime() + 86400000) };
   if (dateFilter === "custom" && customFrom && customTo) {
     return { from: new Date(customFrom), to: new Date(new Date(customTo).getTime() + 86400000) };
   }

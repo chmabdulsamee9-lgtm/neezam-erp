@@ -1,15 +1,18 @@
 import useIsMobile from './hooks/useIsMobile'
 import { MobileBottomNav, MobileTopBar, MobileMenuSheet } from './components/MobileNav'
 import { pickBottomTabs, activeTabFor } from './lib/mobile'
+import { watchTables } from './lib/phoneLayout'
 import WhatsNew from './components/WhatsNew'
 import { hasSeenWhatsNew } from './lib/whatsNew'
 import { readSidebarOpen, writeSidebarOpen, clearSidebarOpen, createIdleCollapse } from './lib/sidebarState'
 import { placeTip } from './lib/popoverPosition'
 import { useCallback, useState, useEffect, useMemo, useRef, lazy, Suspense, Component } from 'react'
-import { useNavigate, useLocation } from 'react-router-dom'
+import { Navigate, useNavigate, useLocation } from 'react-router-dom'
 import './theme.css'
 import './look.css'
 import { billingApi } from './lib/billingApi'
+import { IN_APP, stopPush } from './lib/appShell'
+import AppPushCard from './components/AppPushCard'
 import { isPartnerSite } from './lib/partnerApi'
 import { isSupplierSite, isResellerSite } from './lib/marketApi'
 import { supabase } from './supabase'
@@ -24,6 +27,8 @@ import { COMPARE_ORDER } from './pages/public/landing/compare'
 import { fetchStoreRow, fetchStoreRows } from './lib/storeColumns'
 import { getCachedOrders, saveOrdersBulk, upsertOrder, getMeta, setMeta, clearCache, getCachedPeriod, setCachedPeriod, clearStoreOrders } from './ordersCache'
 import { clearViewCache } from './viewCache'
+import { clearInstant, forgetPage, onInstant, openPage, redraw, touchPage } from './lib/instantData'
+import InstantNote from './components/InstantNote'
 // import { syncBookedOrdersCache } from './bookedOrdersData' // DISABLED with the Fix 1F block below
 import { Monogram, Wordmark } from './components/Logo'
 import { SunIcon, MoonIcon, GlobeIcon } from './components/Icons'
@@ -90,16 +95,18 @@ function startIdlePrefetch() {
     const f = queue.shift()
     if (!f) return
     if (!document.hidden) f()
-    setTimeout(next, 350)
+    setTimeout(next, IN_APP ? 120 : 350)
   }
-  setTimeout(next, 5000)
+  setTimeout(next, IN_APP ? 300 : 5000) // the app has the files on the phone: every page is ready before the first tap
 }
-if (typeof window !== 'undefined') window.addEventListener('load', () => setTimeout(startIdlePrefetch, 2000))
+if (typeof window !== 'undefined') window.addEventListener('load', () => setTimeout(startIdlePrefetch, IN_APP ? 500 : 2000))
 
 // Shown in place of ONE page when its code could not be downloaded (the connection dropped): the rest of the app keeps working.
 class PageLoadBoundary extends Component {
   constructor(props) { super(props); this.state = { failed: false } }
   static getDerivedStateFromError() { return { failed: true } }
+  // in the app: the page may have broken on an old saved answer, so it is drawn once more from the server
+  componentDidCatch() { this.tries = (this.tries || 0) + 1; if (this.tries < 4 && forgetPage()) this.setState({ failed: false }) }
   render() {
     if (!this.state.failed) return this.props.children
     return <PageLoadFailed />
@@ -403,14 +410,17 @@ function SplashScreen() {
 
 
 
-function PendingApprovalScreen({ onSignOut, t }) {
+// the phone stops getting this account's order notifications first (Android app only)
+const signOutHere = async () => { await stopPush().catch(() => {}); return supabase.auth.signOut({ scope: 'local' }) }
+
+function PendingApprovalScreen({ onSignOut, t, body }) {
   return (
     <div className="ne-app-shell" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
       <div style={{ background: 'var(--ne-surface)', border: '1px solid var(--ne-border)', borderRadius: 18, padding: '2.5rem', maxWidth: 380, textAlign: 'center' }}>
         <div style={{ marginBottom: 12, display: 'flex', justifyContent: 'center' }}><Icon name="pending" size={36} /></div>
-        <h2 style={{ color: '#fff', margin: '0 0 8px', fontSize: 18 }}>{t('pending.title')}</h2>
+        <h2 style={{ color: 'var(--ne-text)', margin: '0 0 8px', fontSize: 18 }}>{body ? 'eNeezam' : t('pending.title')}</h2>
         <p style={{ color: 'var(--ne-muted)', fontSize: 13, lineHeight: 1.6 }}>
-          {t('pending.body')}
+          {body || t('pending.body')}
         </p>
         <button onClick={onSignOut}
           style={{ marginTop: 16, padding: '9px 20px', borderRadius: 10, border: '1px solid var(--ne-border)', background: 'transparent', color: 'var(--ne-muted)', fontSize: 13, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
@@ -1323,10 +1333,23 @@ function App() {
   const [sidebarOpen, setSidebarOpen] = useState(() => readSidebarOpen())
   // phones (below the one breakpoint in lib/mobile.js): bottom tab bar + Menu sheet instead of the sidebar
   const isMobile = useIsMobile()
+  useEffect(() => (isMobile ? watchTables(document.body) : undefined), [isMobile]) // wide tables become cards
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   useEffect(() => { writeSidebarOpen(sidebarOpen) }, [sidebarOpen])
   // a page change (also one made in code, e.g. after login) is something the user waits for: the loading bar may show
   useEffect(() => { armLoading(2000) }, [location.pathname])
+
+  // Android app: pages come from the phone first (lib/instantData.js); when the server has something newer the page is drawn again
+  const [pageTurn, setPageTurn] = useState(0)
+  const [instantNote, setInstantNote] = useState(null)
+  const bootAgainRef = useRef(() => {})
+  const showNewData = () => { redraw(); setInstantNote(null); setPageTurn((n) => n + 1) }
+  useEffect(() => { openPage(location.pathname); setInstantNote(null) }, [location.pathname])
+  useEffect(() => onInstant((news) => {
+    if (news.boot) bootAgainRef.current()
+    else if (news.changed && !news.touched) { redraw(); setInstantNote(null); setPageTurn((n) => n + 1) }
+    else setInstantNote(news)
+  }), [])
   // Settings opens with no loading state: its code is fetched while the app is idle after start-up
   useEffect(() => {
     const ric = window.requestIdleCallback || ((fn) => setTimeout(fn, 1500))
@@ -1660,6 +1683,7 @@ function App() {
     hasStartedBookedLoadRef.current = false
     clearCache()
     clearViewCache()
+    clearInstant()
   }
 
   useEffect(() => {
@@ -2191,6 +2215,22 @@ function App() {
     setupRealtime(storeId, storeData.eneezam_id)
   }
 
+  // the account, stores or look saved on the phone were old: read them again (the new answers are saved by now), at most once per start
+  const bootDoneRef = useRef(false)
+  useEffect(() => {
+    bootAgainRef.current = () => {
+      if (bootDoneRef.current || !session) return
+      bootDoneRef.current = true
+      setTimeout(async () => {
+        await loadProfileAndStores()
+        const id = selectedStoreIdRef.current
+        if (!id) return
+        const { data } = await fetchStoreRow(supabase, id)
+        if (data && selectedStoreIdRef.current === id) setOrdersStore(data)
+      }, 2500) // the other start-up answers are here too by then
+    }
+  })
+
   const autoLoadOrders = async (storeId, period = "30d") => {
     const fromDate = periodToFromDate(period)
     setOrdersLoading(true)
@@ -2387,13 +2427,16 @@ function App() {
     return <Login />
   }
   if (!profileLoaded) return <SplashScreen />
-  if (!profile) return <PendingApprovalScreen onSignOut={() => supabase.auth.signOut({ scope: 'local' })} t={t} />
+  if (!profile) return <PendingApprovalScreen onSignOut={() => signOutHere()} t={t} />
   if (profile.role !== 'creator' && !profile.approved) {
-    if (profile.role !== 'admin') return <PendingApprovalScreen onSignOut={() => supabase.auth.signOut({ scope: 'local' })} t={t} />
-    return <PlanCheckout onSignOut={() => supabase.auth.signOut({ scope: 'local' })} onActivated={planActivated} />
+    if (profile.role !== 'admin') return <PendingApprovalScreen onSignOut={() => signOutHere()} t={t} />
+    if (IN_APP) return <PendingApprovalScreen body={t('appPlan.inactive')} onSignOut={() => signOutHere()} t={t} />
+    return <PlanCheckout onSignOut={() => signOutHere()} onActivated={planActivated} />
   }
   if (activeMenu === 'billing' || (profile.role !== 'creator' && billingAccess.state === 'locked')) {
-    return <PlanCheckout key={selectedStoreId} storeId={selectedStoreId} locked={billingAccess.state === 'locked'} onExit={() => navigate('/home')} onSignOut={() => supabase.auth.signOut({ scope: 'local' })} onActivated={planActivated} />
+    if (IN_APP && billingAccess.state !== 'locked') return <Navigate to="/home" replace />
+    if (IN_APP) return <PendingApprovalScreen body={t('appPlan.inactive')} onSignOut={() => signOutHere()} t={t} />
+    return <PlanCheckout key={selectedStoreId} storeId={selectedStoreId} locked={billingAccess.state === 'locked'} onExit={() => navigate('/home')} onSignOut={() => signOutHere()} onActivated={planActivated} />
   }
   if (activeMenu === 'master-dashboard/billing' && profile.role === 'creator') return <BillingAdmin onExit={() => navigate('/master-dashboard')} />
   if (activeMenu === 'master-dashboard/partners' && profile.role === 'creator') return <PartnersAdmin onExit={() => navigate('/master-dashboard')} />
@@ -2426,7 +2469,7 @@ function App() {
         pendingProfiles={pendingProfiles}
         onApprove={handleApprove}
         onEnterStore={handleEnterStore}
-        onSignOut={() => supabase.auth.signOut({ scope: 'local' })}
+        onSignOut={() => signOutHere()}
         userEmail={session.user.email}
         cfUrl={CF_URL}
         onDataChanged={loadProfileAndStores}
@@ -2451,7 +2494,7 @@ function App() {
               style={{ padding: '6px 14px', borderRadius: 8, border: '1px solid var(--ne-border)', background: 'transparent', color: 'var(--ne-muted)', fontSize: 12, cursor: 'pointer' }}>
               {t('master.wapas')}
             </button>
-            <button onClick={() => supabase.auth.signOut({ scope: 'local' })}
+            <button onClick={() => signOutHere()}
               style={{ padding: '6px 14px', borderRadius: 8, border: '1px solid var(--ne-border)', background: 'transparent', color: '#F26D6D', fontSize: 12, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
               <Icon name="logout" size={13} /> {t('action.logout')}
             </button>
@@ -2502,8 +2545,8 @@ function App() {
   const ordersPending = !ordersLoaded && !isAdminOnlyPage
   // Store-dependent pages sirf ordersStore (store row) chahte hain, jo orders se pehle set hota hai — orders load hone ka intezar nahi.
   const storePending = !ordersStore && !isAdminOnlyPage
-  const ORDERS_DEPENDENT_PAGES = ['ads', 'pnl', 'budget']
-  const STORE_DEPENDENT_PAGES = ['orders', 'products', 'finance-statement', 'nex-statement', 'courier', 'courier-dashboard', 'courier-dashboard/detailed', 'returns']
+  const ORDERS_DEPENDENT_PAGES = ['ads', 'budget']
+  const STORE_DEPENDENT_PAGES = ['orders', 'pnl', 'products', 'finance-statement', 'nex-statement', 'courier', 'courier-dashboard', 'courier-dashboard/detailed', 'returns']
 
   const currentUserStoreEntry = userStoresList.find(us => us.store_id === selectedStoreId)
   const isStaff = profile.role === 'staff'
@@ -2691,13 +2734,13 @@ function App() {
           </div>
         )}
 
-        {(billingAccess.state === 'ending' || billingAccess.state === 'grace') && profile?.role === 'admin' && (
+        {!IN_APP && (billingAccess.state === 'ending' || billingAccess.state === 'grace') && profile?.role === 'admin' && (
           <button onClick={() => navigate('/billing')} style={{ position: 'fixed', bottom: isMobile ? 76 : 16, left: '50%', transform: 'translateX(-50%)', zIndex: 2000000, maxWidth: '92vw', padding: '10px 16px', borderRadius: 10, background: 'var(--ne-warning-soft)', border: '1px solid var(--ne-warning)', color: 'var(--ne-warning)', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', boxShadow: '0 8px 24px rgba(0,0,0,.3)' }}>
             {billingAccess.state === 'grace' ? t('billing.ended') : t('billing.ending').replace('{days}', billingAccess.days)}
           </button>
         )}
 
-        {reminderPopupOpen && (
+        {reminderPopupOpen && !IN_APP && (
           <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 2000001 }}>
             <div style={{ background: 'var(--ne-surface-2)', border: '1px solid var(--ne-border)', borderRadius: 16, width: 380, maxWidth: '92vw', padding: '20px' }}>
               <p style={{ fontSize: 13.5, color: 'var(--ne-text)', margin: '0 0 16px', lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>
@@ -2774,7 +2817,7 @@ function App() {
                   profile={profile}
                   userEmail={session.user.email}
                   onOpenMasterDashboard={() => { navigate('/master-dashboard'); setSelectedStoreId(null); setOrdersLoaded(false); hasStartedLoadRef.current = false; hasStartedBookedLoadRef.current = false; closeDrawer(); setBrandPopupOpen(false) }}
-                  onSignOut={() => supabase.auth.signOut({ scope: 'local' })}
+                  onSignOut={() => signOutHere()}
                   onClose={() => setBrandPopupOpen(false)}
                   anchorRef={brandBtnRef}
                   t={t}
@@ -2873,7 +2916,7 @@ function App() {
             settingsSections={[
               { id: 'accounts-profile', label: t('settings.myProfile'), menu: 'accounts' },
               { id: 'accounts-password', label: t('settings.changePassword'), menu: 'accounts' },
-              { id: 'plan-billing', label: t('billing.title'), menu: 'billing' },
+              ...(IN_APP ? [] : [{ id: 'plan-billing', label: t('billing.title'), menu: 'billing' }]),
               { id: 'whatsapp', label: t('nav.whatsapp'), menu: 'settings?section=whatsapp' },
               { id: 'courier-connect', label: t('nav.courier-connect'), menu: 'settings?section=courier-connect' },
               { id: 'meta-connect', label: t('nav.meta-connect'), menu: 'settings?section=meta-connect' },
@@ -2907,7 +2950,7 @@ function App() {
               profile={profile}
               userEmail={session.user.email}
               onOpenMasterDashboard={() => { navigate('/master-dashboard'); setSelectedStoreId(null); setOrdersLoaded(false); hasStartedLoadRef.current = false; hasStartedBookedLoadRef.current = false; setBrandPopupOpen(false) }}
-              onSignOut={() => supabase.auth.signOut({ scope: 'local' })}
+              onSignOut={() => signOutHere()}
               onClose={() => setBrandPopupOpen(false)}
               anchorRef={mobileBrandRef}
               t={t}
@@ -2932,8 +2975,10 @@ function App() {
             <button className="ne-hamburger" onClick={() => setMobileDrawerOpen(true)} style={{ position: 'absolute', top: 10, left: 10, zIndex: 50 }}>☰</button>
           )}
 
-          <div data-ne-page={navMenu} className={`ne-content${activeMenu === 'settings' ? ' ne-content-settings' : noCardModules.includes(navMenu) ? ' ne-content-fullscreen' : fullScreenModules.includes(navMenu) ? ' ne-content-notopbar' : ''}`}>
-          <ErrorBoundary key={activeMenu}>
+          <div data-ne-page={navMenu} onClickCapture={IN_APP ? touchPage : undefined} onInputCapture={IN_APP ? touchPage : undefined} className={`ne-content${activeMenu === 'settings' ? ' ne-content-settings' : noCardModules.includes(navMenu) ? ' ne-content-fullscreen' : fullScreenModules.includes(navMenu) ? ' ne-content-notopbar' : ''}`}>
+          {IN_APP && activeMenu === 'home' && <AppPushCard storeId={selectedStoreId} t={t} />}
+          {IN_APP && <InstantNote note={instantNote} onUse={showNewData} t={t} />}
+          <ErrorBoundary key={`${activeMenu}:${pageTurn}`}>
             {((ordersPending && ORDERS_DEPENDENT_PAGES.includes(activeMenu)) || (storePending && STORE_DEPENDENT_PAGES.includes(activeMenu))) && hasAccess(activeMenu) && <PageSkeletonFor menu={activeMenu} />}
             {activeMenu === 'orders' && hasAccess('orders') && !storePending && (
               <Orders
@@ -2996,7 +3041,7 @@ function App() {
             {activeMenu === 'courier-connect' && hasAccess('courier-connect') && (
               <CourierConnect storeId={selectedStoreId} />
             )}
-            {activeMenu === 'whatsapp' && hasAccess('whatsapp') && <WhatsApp storeId={selectedStoreId} role={profile?.role} />}
+            {activeMenu === 'whatsapp' && hasAccess('whatsapp') && <div style={isMobile ? { padding: 12 } : undefined}><WhatsApp storeId={selectedStoreId} role={profile?.role} /></div>}
             {activeMenu === 'team' && (profile.role === 'admin' || profile.role === 'creator') && (
               <Team storeId={selectedStoreId} storeName={currentStoreInfo?.store_name || ordersStore?.store_name} eneezamId={currentStoreInfo?.eneezam_id || ordersStore?.eneezam_id} cfUrl={CF_URL} />
             )}
@@ -3020,8 +3065,8 @@ function App() {
                 onStoreNameChanged={(name) => setUserStoresList((list) => list.map((us) => (us.store_id === selectedStoreId ? { ...us, stores: { ...us.stores, store_name: name } } : us)))}
               />
             )}
-            {activeMenu === 'pnl' && hasAccess('pnl') && !ordersPending && (
-              <ProfitLoss ordersData={ordersData} storeId={selectedStoreId} ordersStore={ordersStore} cfUrl={CF_URL} activePeriod={activePeriod} onPeriodChange={handlePeriodChange} />
+            {activeMenu === 'pnl' && hasAccess('pnl') && !storePending && (
+              <ProfitLoss storeId={selectedStoreId} ordersStore={ordersStore} cfUrl={CF_URL} />
             )}
             {activeMenu === 'ledger' && hasAccess('ledger') && (
               <SupplierLedger storeId={selectedStoreId} cfUrl={CF_URL} />
