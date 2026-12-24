@@ -111,3 +111,24 @@ test("the courier's charges one by one add up to what the parcel pays", () => {
   near(n.t_inc + n.t_sales, n.tax);
   assert.deepEqual([n.c_fuel, n.c_vat, n.t_inc, n.t_sales], [24, 36, 65, 15], "no f: everything is shipping fee and income tax");
 });
+
+test("services: the Neezi Ads fee only on delivery, CS on every booked parcel, also one still on the way", () => {
+  const sv = { sv: [100, 35, 35] }, d = "2026-12-02";
+  const list = [order("delivered", d, sv), order("returned", d, sv), order("transit", d, sv), order("approved", d, { sv: [100, 35, 0] }), order("pending", d, { sv: [100, 35, 0] }), order("courier_cancelled", d, sv)];
+  const range = { from: "2026-12-01", to: "2026-12-31" };
+  const p = prepare(base(list)), plain = prepare(base(list.map((o) => ({ ...o, sv: undefined }))));
+  p.ratioFor = plain.ratioFor = () => 0.5;
+  const s = summarize(p, range), a = s.total, b = summarize(plain, range).total;
+  assert.deepEqual([a.now.svc_ads, a.now.svc_cs], [100, 140]);
+  near(b.profit.now - a.profit.now, 240);
+  near(b.profit.expected - a.profit.expected, 100 + 2 * 50 + 5 * 35);
+  near(b.profit.best - a.profit.best, 300 + 5 * 35);
+  near(b.profit.approved - a.profit.approved, 400 + 5 * 35);
+  near(s.orders.reduce((x, o) => x + o.profit, 0), a.profit.now, "the orders add up");
+  near(s.products.reduce((x, o) => x + o.profit.now, 0), a.profit.now, "the products add up");
+  const t = parcelStatement(p, s);
+  near(t.net, a.profit.now);
+  near(t.rows.find((o) => o.stage === "transit").profit, -35);
+  const sim = simulator(s, p);
+  near(sim.run({}), a.profit.expected);
+});

@@ -11,8 +11,8 @@ const GROUPS = [
   ["delivered", "Delivered parcel", "Delivered parcels", "var(--ne-success)"],
   ["returned", "Returned parcel", "Returned parcels", "var(--ne-danger)"],
   ["lost", "Gum / damage parcel", "Lost / damaged parcels", "var(--ne-danger)"],
-  ["cancelled", "Cancel orders (sirf ads lage)", "Cancelled orders (ads only)", "var(--ne-muted)"],
-  ["open", "Faisla baqi (abhi sirf ads)", "Not settled yet (ads only so far)", "var(--ne-accent)"],
+  ["cancelled", "Cancel orders (sale nahi hui)", "Cancelled orders (no sale)", "var(--ne-muted)"],
+  ["open", "Faisla baqi (sale abhi nahi gini)", "Not settled yet (sale not counted)", "var(--ne-accent)"],
 ];
 function Dashboard({ t, s, order, L }) {
   const g = t.groups, x = t.total, spend = x.ads + t.idle;
@@ -24,7 +24,7 @@ function Dashboard({ t, s, order, L }) {
         <div className="pf-card pf-hero">
           <span className="k">{result < 0 ? L("Kul nuqsan", "Total loss") : L("Kul profit", "Total profit")}</span>
           <span className={`v ${tone(result)}`}>{rs(result)}</span>
-          <span className="s">{L(`${x.n} orders ka hisab, har kharcha kaat ke.`, `${x.n} orders, after every cost.`)} {g.open.n > 0 && L(`${g.open.n} orders ka faisla baqi hai, un pe abhi sirf ads ka kharcha laga hai.`, `${g.open.n} are not settled yet and only carry their ads so far.`)}</span>
+          <span className="s">{L(`${x.n} orders ka hisab, har kharcha kaat ke.`, `${x.n} orders, after every cost.`)} {g.open.n > 0 && L(`${g.open.n} orders ka faisla baqi hai, un pe abhi sirf ads${x.svc_cs > 0 ? " aur CS" : ""} ka kharcha laga hai.`, `${g.open.n} are not settled yet and only carry their ads${x.svc_cs > 0 ? " and CS fee" : ""} so far.`)}</span>
           <div className="minis">
             {[[L("Har delivered pe", "Per delivered"), g.delivered], [L("Har return pe", "Per return"), g.returned], [L("Har cancel pe", "Per cancelled"), g.cancelled]].filter(([, y]) => y.n).map(([k, y]) => <div key={k}><span>{k}</span><b className={tone(y.profit / y.n)}>{rs(y.profit / y.n)}</b></div>)}
           </div>
@@ -43,6 +43,7 @@ function Dashboard({ t, s, order, L }) {
         {tile("Sale (COD)", rs(x.sale), L(`${g.delivered.n} delivered`, `${g.delivered.n} delivered`))}
         {tile("Product + packing", rs(x.cost + x.packing), L("delivered parcel ki", "of delivered parcels"))}
         {tile("Courier", rs(x.shipping + x.fuel + x.vat + x.tax), L("fee, fuel, VAT, tax", "fee, fuel, VAT, tax"))}
+        {Math.round(x.svc_ads + x.svc_cs) > 0 && tile("Services", rs(x.svc_ads + x.svc_cs), [x.svc_ads > 0 && `Neezi Ads ${rs(x.svc_ads)}`, x.svc_cs > 0 && `CS ${rs(x.svc_cs)}`].filter(Boolean).join(", "))}
         {tile("Ad spend", rs(spend), L(`${rs(x.n ? x.ads / x.n : 0)} har order pe`, `${rs(x.n ? x.ads / x.n : 0)} per order`))}
         {tile(L("Delivered, profit mein", "Delivered, in profit"), x.won, L("parcel", "parcels"), x.won ? "pos" : "")}
         {tile(L("Delivered, nuqsan mein", "Delivered, at a loss"), x.lost_n, L("parcel", "parcels"), x.lost_n ? "neg" : "")}

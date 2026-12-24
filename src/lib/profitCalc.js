@@ -30,26 +30,29 @@ export function periodsOf(kind, first, today) {
 }
 
 // c_ship + c_fuel + c_vat = courier + return_courier and t_inc + t_sales = tax: the courier's charges one by one, only to show them
-const FIELDS = ["sale", "cost", "packing", "courier", "tax", "return_loss", "return_courier", "lost_loss", "fee", "c_ship", "c_fuel", "c_vat", "t_inc", "t_sales"];
+const FIELDS = ["sale", "cost", "packing", "courier", "tax", "return_loss", "return_courier", "lost_loss", "fee", "svc_ads", "svc_cs", "c_ship", "c_fuel", "c_vat", "t_inc", "t_sales"];
 const money = () => Object.fromEntries(FIELDS.map((f) => [f, 0]));
 const addTo = (t, o, w = 1) => { for (const f of FIELDS) t[f] += o[f] * w; };
 /** money in, less everything that depends on the parcel (before ads and other expenses) */
-export const margin = (m) => m.sale - m.cost - m.packing - m.courier - m.tax - m.return_loss - m.return_courier - m.lost_loss - m.fee;
+export const margin = (m) => m.sale - m.cost - m.packing - m.courier - m.tax - m.return_loss - m.return_courier - m.lost_loss - m.fee - m.svc_ads - m.svc_cs;
 
 const share = (o) => {
   const w = o.lines.map(([, q, p]) => q * p), sum = w.reduce((a, b) => a + b, 0);
   return w.map((x) => (sum > 0 ? x / sum : 1 / o.lines.length));
 };
-/** what one line adds when its parcel is delivered, comes back or is lost */
+/** what one line adds when its parcel is delivered, comes back or is lost; open = what an order costs before that (or when it never
+ *  goes out). eNeezam's own fees, o.sv = [Neezi Ads, CS, CS charged so far]: ads only on delivery, CS as soon as it is booked. */
 function lineMoney(o, i, s, fee) {
   const [, qty, , unit, pack, loss] = o.lines[i];
   const full = (unit || 0) * qty, packing = (pack || 0) * qty;
+  const [sAds = 0, sCs = 0, csNow = 0] = o.sv || [], svc_cs = sCs * s;
   const [, fuel = 0, vat = 0, inc = o.tax] = o.f || [];
   const parts = { c_ship: (o.ship - fuel - vat) * s, c_fuel: fuel * s, c_vat: vat * s };
   return {
-    delivered: { ...money(), sale: o.cod * s, cost: full - packing, packing, courier: o.ship * s, tax: o.tax * s, fee: fee * s, ...parts, t_inc: inc * s, t_sales: (o.tax - inc) * s },
-    returned: { ...money(), return_loss: loss * qty, return_courier: o.ship * s, ...parts },
-    lost: { ...money(), lost_loss: full },
+    delivered: { ...money(), sale: o.cod * s, cost: full - packing, packing, courier: o.ship * s, tax: o.tax * s, fee: fee * s, svc_ads: sAds * s, svc_cs, ...parts, t_inc: inc * s, t_sales: (o.tax - inc) * s },
+    returned: { ...money(), return_loss: loss * qty, return_courier: o.ship * s, svc_cs, ...parts },
+    lost: { ...money(), lost_loss: full, svc_cs },
+    open: { ...money(), svc_cs: csNow * s },
   };
 }
 
@@ -94,6 +97,8 @@ function addLine(x, o, l, r) {
   if (CLOSED.has(o.stage)) for (const k of ["now", "expected", "best"]) addTo(x[k], l.m[o.stage]);
   else if (o.stage === "returning") { addTo(x.expected, l.m.returned); addTo(x.best, l.m.returned); }
   else if (o.stage === "transit" || o.stage === "approved") { addTo(x.expected, l.m.delivered, r); addTo(x.expected, l.m.returned, 1 - r); addTo(x.best, l.m.delivered); }
+  else for (const k of ["expected", "best", "approved_est"]) addTo(x[k], l.m.open);
+  if (!CLOSED.has(o.stage)) addTo(x.now, l.m.open);
   if (!["pending", "cancelled", "courier_cancelled"].includes(o.stage)) addTo(x.approved_est, l.m.delivered);
 }
 
@@ -153,7 +158,7 @@ export function summarize(p, { from, to, basis = "order" }) {
   const orders = list.map((o) => {
     const ads = (spread + [...new Set(o.lines.map((l) => l.product))].reduce((a, id) => a + (part.get(id) || 0), 0)) * (1 + tax);
     const m = money();
-    if (CLOSED.has(o.stage)) for (const l of o.lines) addTo(m, l.m[o.stage]);
+    for (const l of o.lines) addTo(m, l.m[CLOSED.has(o.stage) ? o.stage : "open"]);
     return { ...o, m, ads, before_ads: margin(m), profit: margin(m) - ads };
   });
   const foreign = Object.entries(p.ads.foreign || {}).reduce((a, [d, n]) => a + (inDays(d) ? n : 0), 0);
@@ -232,8 +237,9 @@ export function metrics(x, basis = "order") {
 export function simulator(s, p) {
   const x = s.total, n = x.now;
   if (s.basis !== "order" || !x.orders || !x.confirmed || !x.delivered || !x.returned) return null;
-  const del = (n.sale - n.cost - n.packing - n.courier - n.tax - n.fee) / x.delivered;
-  const ret = (n.return_courier + n.return_loss) / x.returned;
+  const cs = n.svc_cs / Math.max(1, x.dispatched); // CS is paid for every booked parcel, delivered or not
+  const del = (n.sale - n.cost - n.packing - n.courier - n.tax - n.fee - n.svc_ads) / x.delivered - cs;
+  const ret = (n.return_courier + n.return_loss) / x.returned + cs;
   const open = x.transit + x.approved, ended = x.delivered + x.returned + x.returning;
   const base = { confirm: x.confirmed / x.orders, delivery: ended + open ? (x.delivered + open * (p.ratio ?? x.delivered / (x.delivered + x.returned))) / (ended + open) : 0, cpa: (x.ads + x.ads_tax) / x.orders, aov: n.sale / x.delivered };
   const ships = 1 - (x.courier_cancelled + x.lost) / x.confirmed;

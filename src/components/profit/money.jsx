@@ -3,7 +3,7 @@ import { useState } from "react";
 import { rs, tone } from "./bits";
 
 // The money of an order, a product or a period in one fixed order, the same on every tab (user 2026-12-21):
-// sale -> product -> courier -> return / lost -> advertiser fee -> ads -> other -> profit or loss.
+// sale -> product -> courier -> return / lost -> advertiser fee -> services (eNeezam) -> ads -> other -> profit or loss.
 // A group with more than one part opens and closes; open ones stay open on every tab (localStorage).
 
 /** [id, Roman Urdu, English, parts: [id, Roman Urdu, English]] */
@@ -13,6 +13,7 @@ export const GROUPS = [
   ["courier", "Courier", "Courier", [["c_ship", "Shipping fee", "Shipping fee"], ["c_fuel", "Fuel", "Fuel"], ["c_vat", "VAT", "VAT"], ["t_inc", "Income tax", "Income tax"], ["t_sales", "Sales tax", "Sales tax"]]],
   ["loss", "Return / gum nuqsan", "Return / lost loss", [["return_loss", "Return pe samaan, packing", "Goods, packing lost on returns"], ["lost_loss", "Gum / damage parcel", "Lost / damaged parcel"]]],
   ["fee", "Advertiser fee", "Advertiser fee", [["fee", "Advertiser fee", "Advertiser fee"]]],
+  ["services", "Services", "Services", [["svc_ads", "Neezi Ads fee", "Neezi Ads fee"], ["svc_cs", "CS fee", "CS fee"]]],
   ["ads", "Ads", "Ads", [["ad_spend", "Ad spend", "Ad spend"], ["ad_tax", "Ads pe tax", "Tax on ads"]]],
   ["other", "Salary / baqi kharcha", "Salary / other", [["other", "Salary aur baqi kharcha", "Salary and other expenses"]]],
 ];
