@@ -8,8 +8,9 @@
 // Three answers for an order period: now (settled parcels only), expected (open orders as the store's record says, see RECORD), best
 // (all of them delivered). "approved" = every confirmed order counted as delivered, before any return.
 
-// "real" is the profit the page shows first. User 2026-12-24, every store: the parcels that are in a courier statement, paid or not, less what cancelled
-// orders cost (their ads are gone at once). What went into the other orders is not a loss but "invested": it is still going round. Ads
+// "real" is the profit the page shows first. User 2026-12-24, every store: every parcel whose outcome is known counts at once,
+// delivered as profit, on its way back or returned as loss, also before the courier pays (firm = paid; the statement's own amounts
+// replace the estimate then), less what cancelled orders cost after 7 days. What went into the other orders is "invested". Ads
 // there: a campaign's spend of the day over the orders of that campaign that day, nothing on an organic order. data.facts =
 // the worker sent each order's source and payment; without it "real" is the same as "now" (every closed parcel, all ads).
 export const SCENARIOS = ["now", "expected", "best", "approved", "real"];
@@ -116,8 +117,11 @@ function shareAds(p) {
   else for (const a of p.adRows) add(a.day, nameKey(p.ads.list[a.ad]?.campaign), a.spend);
   for (const o of p.orders) {
     o.ads_share = 0;
-    o.settled = o.stage === "lost" || (CLOSED.has(o.stage) && (o.stated ?? o.paid) === true);
-    o.group = o.settled ? o.stage : CLOSED.has(o.stage) ? "due" : groupOf(o.stage);
+    // the outcome is known: delivered, returned, lost, or on its way back (a return already). firm = the courier has paid it
+    o.end = o.stage === "returning" ? "returned" : CLOSED.has(o.stage) ? o.stage : null;
+    o.settled = !!o.end;
+    o.firm = CLOSED.has(o.stage) && o.paid === true;
+    o.group = o.end || groupOf(o.stage);
     o.hold = o.group === "cancelled" && o.d > shift(p.today, -CUT_AFTER);
     o.counted = o.settled || (o.group === "cancelled" && !o.hold); // is in the real profit
     day(o.d).orders.push(o);
@@ -136,9 +140,9 @@ function shareAds(p) {
     if (left > 0.005) for (const o of to) o.ads_share += left / to.length;
   }
   for (const o of p.orders) {
-    const out = ["transit", "returning", "delivered"].includes(o.stage);
+    const out = o.stage === "transit";
     o.inv = { ads: 0, goods: 0, cs: 0 };
-    for (const l of o.lines) l.inv = o.group === "due" || o.group === "open" ? { ads: o.ads_share * l.share, goods: out ? (l.unit || 0) * l.qty : o.stage === "returned" ? l.m.returned.return_loss : 0, cs: l.m.open.svc_cs } : { ads: 0, goods: 0, cs: 0 };
+    for (const l of o.lines) l.inv = o.group === "open" ? { ads: o.ads_share * l.share, goods: out ? (l.unit || 0) * l.qty : 0, cs: l.m.open.svc_cs } : { ads: 0, goods: 0, cs: 0 };
     for (const l of o.lines) for (const k of ["ads", "goods", "cs"]) o.inv[k] += l.inv[k];
     o.invested = o.inv.ads + o.inv.goods + o.inv.cs;
   }
@@ -147,8 +151,8 @@ function shareAds(p) {
 const owed = (o) => (o.stage === "delivered" || o.stage === "returned") && !o.paid;
 /** a line's part in what is settled (or lost with a cancelled order), invested, still to be paid by the courier, or gone on a cancelled order */
 function addDirect(x, o, l) {
-  const ads = o.ads_share * l.share, m = l.m[o.stage];
-  if (o.settled) { addTo(x.real, m); x.ads_real += ads; }
+  const ads = o.ads_share * l.share, m = l.m[o.end];
+  if (o.settled) { addTo(x.real, m); x.ads_real += ads; if (o.firm) x.firm += margin(m) - ads; }
   else if (o.hold) x.hold += ads + l.m.open.svc_cs;
   else if (o.group === "cancelled") { addTo(x.real, l.m.open); x.ads_real += ads; x.gone += ads + l.m.open.svc_cs; } // this money does not come back
   else for (const k of ["ads", "goods", "cs"]) x.inv[k] += l.inv[k];
@@ -163,7 +167,7 @@ function addDirect(x, o, l) {
 const typedAds = (p) => !p.ads.total && (!p.ads.connected || !!p.ads.error);
 
 const counts = () => ({ orders: 0, pending: 0, cancelled: 0, confirmed: 0, approved: 0, courier_cancelled: 0, dispatched: 0, transit: 0, returning: 0, delivered: 0, returned: 0, lost: 0, missing_cost: 0 });
-const row = () => ({ ...counts(), ads: 0, now: money(), expected: money(), best: money(), approved_est: money(), real: money(), ads_real: 0, inv: { ads: 0, goods: 0, cs: 0 }, gone: 0, hold: 0, due: 0, due_fees: 0, due_n: 0, due_stated: 0, due_stated_n: 0, got: 0, got_n: 0, unknown: 0, unknown_n: 0, real_n: 0, real_delivered: 0 });
+const row = () => ({ ...counts(), ads: 0, now: money(), expected: money(), best: money(), approved_est: money(), real: money(), ads_real: 0, inv: { ads: 0, goods: 0, cs: 0 }, firm: 0, gone: 0, hold: 0, due: 0, due_fees: 0, due_n: 0, due_stated: 0, due_stated_n: 0, got: 0, got_n: 0, unknown: 0, unknown_n: 0, real_n: 0, real_delivered: 0 });
 function count(x, o) {
   x.orders++;
   if (o.missing) x.missing_cost++;
@@ -250,7 +254,7 @@ export function summarize(p, { from, to, basis = "order" }) {
   const orders = list.map((o) => {
     const ads = p.facts ? o.ads_share : (spread + [...new Set(o.lines.map((l) => l.product))].reduce((a, id) => a + (part.get(id) || 0), 0)) * (1 + tax);
     const m = money();
-    for (const l of o.lines) addTo(m, l.m[CLOSED.has(o.stage) ? o.stage : "open"]);
+    for (const l of o.lines) addTo(m, l.m[(p.facts ? o.end : CLOSED.has(o.stage) && o.stage) || "open"]);
     return { ...o, m, ads, before_ads: margin(m), profit: margin(m) - ads };
   });
   const foreign = Object.entries(p.ads.foreign || {}).reduce((a, [d, n]) => a + (inDays(d) ? n : 0), 0);
@@ -286,7 +290,7 @@ export function parcelStatement(p, s) {
   const rows = s.orders.map((o) => {
     const d = day(o.d), group = groupOf(o.stage), ads = p.facts ? o.ads_share : d.per, profit = o.before_ads - ads;
     const r = { ...o, group: p.facts ? o.group : group, shipping: o.m.c_ship, fuel: o.m.c_fuel, vat: o.m.c_vat, loss: o.m.return_loss + o.m.lost_loss, ads, profit };
-    if (group === "open") { const m = money(); const back = o.stage === "returning"; for (const l of o.lines) addTo(m, back ? l.m.returned : l.m.delivered); r[back ? "if_returned" : "if_delivered"] = margin(m) - ads; }
+    if (group === "open") { const m = money(); if (!o.end) { for (const l of o.lines) addTo(m, l.m.delivered); r.if_delivered = margin(m) - ads; } }
     for (const f of FIELDS) total[f] += o.m[f];
     for (const f of ["shipping", "fuel", "vat", "loss", "ads", "profit"]) total[f] += r[f];
     total.n++;

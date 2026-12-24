@@ -114,22 +114,30 @@ export function Sequence({ v, L, result, extra }) {
   );
 }
 
-/** where an order's money stands, in the last two cells of a row: profit only when it is settled; before that what is invested in it */
+/** where an order's money stands, in the last two cells of a row. Delivered, coming back and returned count at once: pale until the
+ *  courier has paid, solid after that. An open order shows what is invested in it */
 export function ResultCells({ o, live, L }) {
   if (!live) return <td className={tone(o.profit)}>{rs(o.profit)}</td>;
-  const due = o.group === "due", wait = due || o.group === "open", then = due ? o.profit : o.if_delivered ?? o.if_returned;
-  const st = due && o.courier === "NeX" && o.closed ? periodName("statement", periodOf("statement", o.closed)) : "";
+  const open = o.group === "open", nex = o.courier === "NeX";
+  const st = o.settled && !o.firm && nex && o.closed ? periodName("statement", periodOf("statement", o.closed)) : "";
+  const note = !o.settled || o.firm ? "" : o.stage === "returning" ? L("wapas aa raha hai", "on its way back") : o.stage === "lost" ? "" : o.stated ? L(`${st} statement, payment baqi`, `statement ${st}, not paid`) : L(`${st} statement baqi`, `statement ${st} pending`);
   return (
     <>
-      <td className="hide-s">{wait ? rs(o.invested) : "—"}</td>
-      <td className={o.settled ? tone(o.profit) : ""}>
-        {o.settled ? rs(o.profit) : o.group === "cancelled" ? (!Math.round(o.profit) ? "—" : o.hold ? <span className="pf-small">{L(`${rs(o.profit)}, ${dayName(shift(o.d, CUT_AFTER))} ko katega`, `${rs(o.profit)}, taken off on ${dayName(shift(o.d, CUT_AFTER))}`)}</span> : <span className="neg">{rs(o.profit)}</span>) : <span className="pf-small">{due ? L("statement baqi", "statement pending") : L("baqi", "waiting")}</span>}
-        {st && <div className="pf-small">{L(`${st} wali`, st)}</div>}
-        {wait && then != null && <div className="pf-small">{o.group === "due" ? L(`statement mein ${rs(then)}`, `${rs(then)} in the statement`) : o.if_returned != null ? L(`wapas aaya to ${rs(then)}`, `${rs(then)} once returned`) : L(`deliver pe ${rs(then)}`, `${rs(then)} if delivered`)}</div>}
+      <td className="hide-s">{open ? rs(o.invested) : "—"}</td>
+      <td>
+        {o.settled ? <span className={`pf-res ${o.profit < 0 ? "loss" : "gain"}${o.firm ? " firm" : ""}`}>{rs(o.profit)}</span>
+          : open ? <span className="pf-small">{L("baqi", "waiting")}</span>
+          : !Math.round(o.profit) ? "—" : o.hold ? <span className="pf-small">{L(`${rs(o.profit)}, ${dayName(shift(o.d, CUT_AFTER))} ko katega`, `${rs(o.profit)}, taken off on ${dayName(shift(o.d, CUT_AFTER))}`)}</span> : <span className="neg">{rs(o.profit)}</span>}
+        {note && <div className="pf-small">{note}</div>}
+        {open && o.if_delivered != null && <div className="pf-small">{L(`deliver pe ${rs(o.if_delivered)}`, `${rs(o.if_delivered)} if delivered`)}</div>}
       </td>
     </>
   );
 }
+/** what the two shades mean */
+export const ResultKey = ({ L }) => (
+  <p className="pf-sub pf-key"><span className="pf-res gain">Rs</span><span className="pf-res loss">Rs</span> {L("payment baqi", "not paid yet")} <span className="pf-res gain firm">Rs</span><span className="pf-res loss firm">Rs</span> {L("courier ne pay kar diya, exact raqam", "paid by the courier, the exact amount")}</p>
+);
 export const resultHead = (live, L) => (live ? [["inv", L("Invested", "Invested"), "hide-s"], ["n", L("Asal profit", "Real profit")]] : [["n", "Profit / Loss"]]);
 
 /** the courier's money of a period: what is due for its closed parcels, what has come and what is still to come */

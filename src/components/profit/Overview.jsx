@@ -5,7 +5,7 @@ import { moneyLines, useOpenCols, MoneyNow, CourierMoney } from "./money";
 
 // The first tab of Profit / Loss: the result, how the orders moved, where the money went, what is wrong and what would help.
 
-const SCEN = [["real", "Settled", "Settled"], ["expected", "Expected", "Expected"], ["best", "Baqi sab deliver", "Rest all delivered"], ["approved", "Sab confirm order deliver", "All confirmed delivered"]];
+const SCEN = [["real", "Ab tak", "So far"], ["expected", "Expected", "Expected"], ["best", "Baqi sab deliver", "Rest all delivered"], ["approved", "Sab confirm order deliver", "All confirmed delivered"]];
 
 /** profit of the last periods: bars from a zero line, a click opens the period */
 function Trend({ kind, items, current, onPick, L }) {
@@ -229,7 +229,7 @@ export default function Overview({ p, s, prev, kind, name, trend, onPick, onTab,
           <span className="k">{p.facts ? L("Asal profit", "Real profit") : basis === "statement" ? L("Is statement ka net profit", "Net profit of this statement") : L("Net profit ab tak", "Net profit so far")}, {name}</span>
           <span className={`v ${tone(t.profit.real)}`}>{rs(t.profit.real)}</span>
           <span className="s">{p.facts
-            ? L(`${t.real_n} parcel courier ki statement mein aa chuke, 7 din purane cancel orders ke ads bhi kat chuke. Baqi orders pe laga paisa nuqsan nahi, invested hai.`, `${t.real_n} parcels are in a courier statement, and the ads of cancelled orders older than 7 days are taken off. Money in the other orders is not a loss, it is invested.`)
+            ? L(`${t.real_n} parcel deliver ya return hue (wapas aane wale bhi), 7 din purane cancel orders ke ads bhi kat chuke. ${t.got_n} ki payment courier se aa chuki. Raste wale orders ka paisa invested hai.`, `${t.real_n} parcels delivered or returned (also those coming back), less the ads of cancelled orders older than 7 days. The courier has paid ${t.got_n} of them. Money in orders still on the way is invested.`)
             : basis === "statement"
             ? L(`${t.delivered} parcel deliver aur ${t.returned} return hue. Ads inhi dino ke hain.`, `${t.delivered} parcels delivered and ${t.returned} returned. Ads are those of the same days.`)
             : open ? L(`Is mein ${t.delivered + t.returned + t.lost} parcel ka hisab band hai, magar ads poore kat chuke hain. ${open} parcel ka faisla baqi hai.`, `${t.delivered + t.returned + t.lost} parcels are settled, but all the ads are already taken off. ${open} parcels are still open.`)
@@ -245,7 +245,7 @@ export default function Overview({ p, s, prev, kind, name, trend, onPick, onTab,
               <>
                 <div><span>Expected</span><b className={tone(t.profit.expected)}>{rs(t.profit.expected)}</b></div>
                 <div><span>{L("Baqi sab deliver hon to", "If the rest deliver")}</span><b className={tone(t.profit.best)}>{rs(t.profit.best)}</b></div>
-                {p.facts ? <div><span>Invested</span><b>{rs(t.invested)}</b></div> : <div><span>{L("Pichla period", "Previous period")}</span><b className={prev ? tone(prev.total.profit.real) : ""}>{prev ? rs(prev.total.profit.real) : "—"}</b></div>}
+                {p.facts ? <><div><span>Invested</span><b>{rs(t.invested)}</b></div><div><span>{L("Paid parcels ka profit", "Profit of paid parcels")}</span><b className={tone(t.firm)}>{rs(t.firm)}</b></div></> : <div><span>{L("Pichla period", "Previous period")}</span><b className={prev ? tone(prev.total.profit.real) : ""}>{prev ? rs(prev.total.profit.real) : "—"}</b></div>}
               </>
             )}
           </div>

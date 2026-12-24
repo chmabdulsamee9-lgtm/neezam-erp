@@ -2,7 +2,7 @@ import { useMemo, useState, Fragment } from "react";
 import { parcelStatement, groupOf } from "../../lib/profitCalc";
 import { rs, tone, dayName, Money, STAGES } from "./bits";
 import { OrderItems, SORTS } from "./Tables";
-import { vals, shownCols, useOpenCols, colCount, AllCols, MoneyHead, MoneyCells, Sequence, ResultCells, resultHead, MoneyNow, CourierMoney } from "./money";
+import { vals, shownCols, useOpenCols, colCount, AllCols, MoneyHead, MoneyCells, Sequence, ResultCells, ResultKey, resultHead, MoneyNow, CourierMoney } from "./money";
 
 // Parcel by parcel, like the courier's statement (user 2026-12-19): every order with its own charges, the ads of the day it came in
 // split over that day's orders, and its profit or loss at the end. On top: what all of them made together.
@@ -16,7 +16,7 @@ const GROUPS = [
 ];
 /** the top of the page when every order's payment and source are known: settled parcels, and where the rest of the money is */
 function LiveTop({ s, L }) {
-  const t = s.total, x = t.real, of = (g) => s.orders.filter((o) => o.settled && o.stage === g), sum = (l) => l.reduce((a, o) => a + o.profit, 0);
+  const t = s.total, x = t.real, of = (g) => s.orders.filter((o) => o.end === g), sum = (l) => l.reduce((a, o) => a + o.profit, 0);
   const tile = (k, v, note) => <div key={k}><span>{k}</span><b>{v}</b><small>{note}</small></div>;
   const kinds = [["delivered", "Har delivered pe", "Per delivered"], ["returned", "Har return pe", "Per return"], ["lost", "Har gum parcel pe", "Per lost parcel"]].map(([g, ur, en]) => [L(ur, en), of(g)]).filter(([, l]) => l.length);
   return (
@@ -25,18 +25,18 @@ function LiveTop({ s, L }) {
         <div className="pf-card pf-hero">
           <span className="k">{L("Asal profit", "Real profit")}</span>
           <span className={`v ${tone(t.profit.real)}`}>{rs(t.profit.real)}</span>
-          <span className="s">{L(`${t.real_n} parcel courier ki statement mein aa chuke, har kharcha aur 7 din purane cancel orders ke ads kaat ke. Baqi orders pe laga paisa invested hai, nuqsan nahi.`, `${t.real_n} parcels are in a courier statement, after every cost and the ads of cancelled orders older than 7 days. Money in the other orders is invested, not lost.`)}{t.other > 0 && ` ${L(`Salary aur baqi kharcha ${rs(t.other)} kat chuka.`, `Salary and other expenses of ${rs(t.other)} are taken off.`)}`}</span>
-          <div className="minis">{kinds.map(([k, l]) => <div key={k}><span>{k}</span><b className={tone(sum(l))}>{rs(sum(l) / l.length)}</b></div>)}{Math.round(t.gone) > 0 && <div><span>{L("Cancel orders pe", "On cancelled orders")}</span><b className="neg">{rs(-t.gone)}</b></div>}</div>
+          <span className="s">{L(`${t.real_n} parcel deliver ya return hue (wapas aane wale bhi), har kharcha aur 7 din purane cancel orders ke ads kaat ke. Raste wale orders ka paisa invested hai, nuqsan nahi.`, `${t.real_n} parcels delivered or returned (also those coming back), after every cost and the ads of cancelled orders older than 7 days. Money in orders still on the way is invested, not lost.`)}{t.other > 0 && ` ${L(`Salary aur baqi kharcha ${rs(t.other)} kat chuka.`, `Salary and other expenses of ${rs(t.other)} are taken off.`)}`}</span>
+          <div className="minis">{kinds.map(([k, l]) => <div key={k}><span>{k}</span><b className={tone(sum(l))}>{rs(sum(l) / l.length)}</b></div>)}<div><span>{L("Paid parcels ka", "Of paid parcels")}</span><b className={tone(t.firm)}>{rs(t.firm)}</b></div>{Math.round(t.gone) > 0 && <div><span>{L("Cancel orders pe", "On cancelled orders")}</span><b className="neg">{rs(-t.gone)}</b></div>}</div>
         </div>
         <MoneyNow t={t} L={L} />
       </div>
       <CourierMoney t={t} L={L} />
       <div className="pf-tiles">
-        {tile("Sale (COD)", rs(x.sale), L(`${t.real_delivered} settled delivered`, `${t.real_delivered} settled deliveries`))}
-        {tile("Product + packing", rs(x.cost + x.packing), L("settled parcel ki", "of settled parcels"))}
+        {tile("Sale (COD)", rs(x.sale), L(`${t.real_delivered} delivered`, `${t.real_delivered} delivered`))}
+        {tile("Product + packing", rs(x.cost + x.packing), L("deliver aur return ki", "of delivered and returned"))}
         {tile("Courier", rs(x.courier + x.tax + x.return_courier), L("fee, fuel, VAT, tax", "fee, fuel, VAT, tax"))}
         {Math.round(x.svc_ads + x.svc_cs) > 0 && tile("Services", rs(x.svc_ads + x.svc_cs), [x.svc_ads > 0 && `Neezi Ads ${rs(x.svc_ads)}`, x.svc_cs > 0 && `CS ${rs(x.svc_cs)}`].filter(Boolean).join(", "))}
-        {tile("Ads", rs(t.ads_real), L(`settled + cancel ke, kul ${rs(t.ads + t.ads_tax)}`, `settled + cancelled, of ${rs(t.ads + t.ads_tax)}`))}
+        {tile("Ads", rs(t.ads_real), L(`delivered, return, cancel ke, kul ${rs(t.ads + t.ads_tax)}`, `all but open orders, of ${rs(t.ads + t.ads_tax)}`))}
       </div>
       {t.missing_cost > 0 && <div className="pf-note">{L(`${t.missing_cost} orders ke product ki cost nahi lagi, unka profit asal se zyada dikhega. Products tab mein cost add karein.`, `${t.missing_cost} orders have a product without a cost, so their profit looks too high. Add the cost on the Products tab.`)}</div>}
     </>
@@ -51,7 +51,7 @@ const dayAds = (d, live, L) => {
 
 /** the header of a day: the totals of its orders under every column */
 function DayRow({ d, x, live, cols, oc, L }) {
-  const parts = [["delivered", "delivered", "delivered"], ["returned", "return", "returned"], ["lost", "gum", "lost"], ["cancelled", "cancel", "cancelled"], ["open", "baqi", "open"]].filter(([k]) => x.stages[k]).map(([k, ur, en]) => `${x.stages[k]} ${L(ur, en)}`).join(", ");
+  const parts = [["delivered", "delivered", "delivered"], ["returned", "return", "returned"], ["returning", "wapas aa rahe", "coming back"], ["lost", "gum", "lost"], ["cancelled", "cancel", "cancelled"], ["open", "baqi", "open"]].filter(([k]) => x.stages[k]).map(([k, ur, en]) => `${x.stages[k]} ${L(ur, en)}`).join(", ");
   return (
     <tr className="day">
       <td><b>{dayName(d.day)}</b><div className="pf-small">{x.n} orders</div><div className="only-s pf-small">{parts}</div></td>
@@ -135,7 +135,7 @@ export default function Statement({ s, p, L }) {
     const m = new Map();
     for (const o of list) {
       if (!m.has(o.d)) m.set(o.d, { v: {}, n: 0, invested: 0, real: 0, counted: 0, stages: {} });
-      const x = m.get(o.d), g = groupOf(o.stage);
+      const x = m.get(o.d), g = o.stage === "returning" ? o.stage : groupOf(o.stage);
       for (const [k, n] of Object.entries(v.get(o.id))) x.v[k] = (x.v[k] || 0) + n;
       x.n++; x.invested += o.invested || 0; x.stages[g] = (x.stages[g] || 0) + 1;
       if (!s.live || o.counted) { x.real += o.profit; x.counted++; }
@@ -164,6 +164,7 @@ export default function Statement({ s, p, L }) {
             <select aria-label={L("Tarteeb", "Sort")} value={sort} onChange={(e) => set(setSort)(e.target.value)}>{SORTS.map(([k, ur, en]) => <option key={k} value={k}>{L(ur, en)}</option>)}</select>
             <AllCols cols={cols} oc={oc} L={L} />
           </div>
+          {s.live && <ResultKey L={L} />}
           <div className="pf-scroll"><table className="pf-orders pf-state">
             <MoneyHead lead={[["o", L("Parcel", "Parcel")], ["st", "Status", "hide-s"], ["c", L("Sheher", "City"), "hide-s"]]} tail={resultHead(s.live, L)} cols={cols} oc={oc} L={L} />
             <tbody>
@@ -185,7 +186,7 @@ export default function Statement({ s, p, L }) {
                       <tr className="sub"><td colSpan={span}><div className="pf-detail">
                         <OrderItems o={o} p={p} L={L} />
                         <div>
-                          <Sequence v={f} L={L} result={s.live && !o.settled ? L("Statement mein aane tak ye asal profit nahi", "Not real profit until it is in a statement") : undefined} extra={{ ads: s.live ? (o.src == null ? "" : `(${L(`${dayName(o.d)}, isi campaign ke orders pe`, `${dayName(o.d)}, over this campaign's orders`)})`) : `(${L(`${dayName(o.d)} ka ${rs(d.spend)} ÷ ${d.orders}`, `${rs(d.spend)} of ${dayName(o.d)} ÷ ${d.orders}`)})` }} />
+                          <Sequence v={f} L={L} result={s.live && !o.counted ? L("Abhi asal profit mein nahi gina", "Not in the real profit yet") : undefined} extra={{ ads: s.live ? (o.src == null ? "" : `(${L(`${dayName(o.d)}, isi campaign ke orders pe`, `${dayName(o.d)}, over this campaign's orders`)})`) : `(${L(`${dayName(o.d)} ka ${rs(d.spend)} ÷ ${d.orders}`, `${rs(d.spend)} of ${dayName(o.d)} ÷ ${d.orders}`)})` }} />
                           {o.if_delivered != null && <small className="pf-small">{L(`Deliver ho gaya to ${rs(o.if_delivered)} bachega.`, `If it is delivered: ${rs(o.if_delivered)}.`)}</small>}
                         </div>
                       </div></td></tr>
@@ -199,7 +200,7 @@ export default function Statement({ s, p, L }) {
           {pages > 1 && <div className="pf-pages"><button type="button" className="pf-btn" disabled={at === 0} onClick={() => setPage(at - 1)}>{L("Pichla", "Back")}</button><span className="pf-small">{at + 1} / {pages}</span><button type="button" className="pf-btn" disabled={at >= pages - 1} onClick={() => setPage(at + 1)}>{L("Agla", "Next")}</button></div>}
         </div>
       )}
-      <p className="pf-sub">{s.live ? L("Ads: us din ek campaign ka kharcha usi campaign se aaye orders pe barabar banta hai, cancel wale bhi. Organic order pe ads cost nahi lagti, aur isi ad account ke doosri website wale ads shamil nahi. Asal profit tab lagta hai jab parcel NeX ki statement mein aa jaye, paid ho ya na ho; NeX ke ilawa courier mein parcel ka hisab band hone pe. Upar wali Kul line mein har dikhaye gaye order ka kharcha hai, asal profit mein sirf settled parcel aur 7 din purane cancel orders ka nuqsan.", "Ads: what a campaign spent on a day is split evenly over the orders it brought that day, cancelled ones too. An organic order carries no ad cost, and ads of this account for another website are left out. Real profit counts once the parcel is in a NeX statement, paid or not; for couriers other than NeX, once the parcel is closed. The Total line has the costs of every order shown, its real profit only the settled parcels and the ads of orders cancelled that are 7 days old.") : L("Ads: jis din order aaya, us din ka poora ad spend us din ke sab orders pe barabar banta hai, cancel wale bhi. Bracket wali COD abhi mili nahi.", "Ads: the whole ad spend of the day an order came in is split evenly over that day's orders, cancelled ones too. COD in brackets was not received.")}{!order && ` ${L("Yahan ads parcel ke order wale din ke hain, is liye kul Khulasa se alag ho sakta hai (wahan statement ke dinon ka ad spend lagta hai).", "Here the ads are those of the day the order came in, so the total can differ from the Overview, which uses the ad spend of the statement's own days.")}`}</p>
+      <p className="pf-sub">{s.live ? L("Ads: us din ek campaign ka kharcha usi campaign se aaye orders pe barabar banta hai, cancel wale bhi. Organic order pe ads cost nahi lagti, aur isi ad account ke doosri website wale ads shamil nahi. Delivered, return aur wapas aane wala parcel foran ginta hai; courier ki statement aate hi andaze ki jagah us ki exact raqam lagti hai. Upar wali Kul line mein har dikhaye gaye order ka kharcha hai, asal profit mein raste wale orders ke siwa sab, aur 7 din purane cancel orders ka nuqsan.", "Ads: what a campaign spent on a day is split evenly over the orders it brought that day, cancelled ones too. An organic order carries no ad cost, and ads of this account for another website are left out. A delivered, returned or coming back parcel counts at once; when the courier's statement comes its exact amounts replace the estimate. The Total line has the costs of every order shown, its real profit all but the orders still open, and the ads of orders cancelled that are 7 days old.") : L("Ads: jis din order aaya, us din ka poora ad spend us din ke sab orders pe barabar banta hai, cancel wale bhi. Bracket wali COD abhi mili nahi.", "Ads: the whole ad spend of the day an order came in is split evenly over that day's orders, cancelled ones too. COD in brackets was not received.")}{!order && ` ${L("Yahan ads parcel ke order wale din ke hain, is liye kul Khulasa se alag ho sakta hai (wahan statement ke dinon ka ad spend lagta hai).", "Here the ads are those of the day the order came in, so the total can differ from the Overview, which uses the ad spend of the statement's own days.")}`}</p>
     </>
   );
 }

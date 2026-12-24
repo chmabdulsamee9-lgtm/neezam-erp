@@ -139,14 +139,15 @@ test("profit only on paid parcels, the rest is invested, ads by campaign, none o
   const spend = { connected: true, total: 1000, rows: [["a", d, 400], ["b", d, 200], ["c", d, 70], ["a", "2026-12-09", 30]], list: { a: { campaign: "Camp A", product: "1" }, b: { campaign: "Camp B", product: "1" }, c: { campaign: "Camp C", product: null } }, foreign: {} };
   const p = prepare(base(list, { ads: spend, facts: true })), s = summarize(p, { from: "2026-12-01", to: "2026-12-31" }), t = s.total;
   const rest = 70 / 6; // campaign C has no order of its own: over the day's six ad orders
-  assert.deepEqual(p.orders.map((x) => x.group), ["delivered", "due", "returned", "open", "open", "cancelled", "delivered"]);
+  assert.deepEqual(p.orders.map((x) => x.group), ["delivered", "delivered", "returned", "open", "open", "cancelled", "delivered"]);
   for (const [i, n] of [100 + rest, 100 + rest, 100 + rest, 100 + rest, 100 + rest, 100 + rest, 0].entries()) near(p.orders[i].ads_share, n, `order ${i}`);
   const del = 1000 - 90 - 220 - 135, ret = -190 - 35;
-  near(t.profit.real, 2 * del + ret - 3 * (100 + rest) - 30, "with the ads of the cancelled order and of the day without orders");
-  near(t.inv.ads, 3 * (100 + rest)); near(t.inv.goods, 2 * 90); near(t.inv.cs, 2 * 35);
+  near(t.firm, 2 * del + ret - 2 * (100 + rest), "of it paid");
+  near(t.profit.real, 3 * del + ret - 4 * (100 + rest) - 30, "with the ads of the cancelled order and of the day without orders");
+  near(t.inv.ads, 2 * (100 + rest)); near(t.inv.goods, 90); near(t.inv.cs, 35);
   near(t.gone, 100 + rest); near(t.idle, 30);
   near(t.due, 1000 - 220); near(t.due_fees, 135);
-  assert.deepEqual([t.real_n, t.real_delivered, t.due_n], [3, 2, 1]);
+  assert.deepEqual([t.real_n, t.real_delivered, t.due_n], [4, 3, 1]);
   near(t.ads_real + t.inv.ads, t.ads + t.ads_tax, "all the ads are somewhere");
   near(s.products.reduce((a, x) => a + x.profit.real, 0), t.profit.real + 30);
   near(s.orders.filter((x) => x.settled || x.group === "cancelled").reduce((a, x) => a + x.profit, 0), t.profit.real + 30);
@@ -187,15 +188,15 @@ test("the example agreed with the user: 12 orders, 4,000 ads, 8 sent, 5 delivere
   const young = summarize(prepare({ ...base(rows.map((o) => (o.stage === "cancelled" ? o : { ...o, stage: "transit", closed: null, paid: false })), { ads: spend, facts: true }), today: "2026-12-08" }), { from: d, to: d }).total;
   near(young.profit.real, 0); near(young.hold, 1300); near(young.gone, 0); near(young.invested, 5000); near(young.profit.expected, sent.profit.expected);
   const st = (today) => { const p = prepare({ ...base(rows.map((o) => (o.stage === "delivered" ? { ...o, paid: false } : o)), { ads: spend, facts: true }), today }); return parcelStatement(p, summarize(p, { from: d, to: d })); };
-  assert.equal(st("2026-12-11").rows.find((o) => o.stage === "delivered").group, "due", "delivered, not paid: still waiting");
+  { const o = st("2026-12-11").rows.find((x) => x.stage === "delivered"); assert.deepEqual([o.counted, o.firm], [true, false], "delivered, not paid: counts, not firm"); }
   const back = parcelStatement(...((p) => [p, summarize(p, { from: d, to: d })])(prepare(base(rows.map((o) => (o.stage === "returned" ? { ...o, stage: "returning", closed: null } : o)), { ads: spend, facts: true })))).rows.find((o) => o.stage === "returning");
-  near(back.if_returned, -(200 + 20 + 30 + 300)); assert.equal(back.if_delivered, undefined, "a parcel on its way back is not going to be delivered");
-  near(st("2026-12-11").days[0].profit, -1850); near(st("2026-12-12").days[0].profit, -1850 - 1300);
+  near(back.profit, -(200 + 20 + 30 + 300)); assert.deepEqual([back.counted, back.firm], [true, false], "coming back is a loss at once"); assert.equal(back.if_delivered, undefined, "a parcel on its way back is not going to be delivered");
+  near(st("2026-12-11").days[0].profit, 1860); near(st("2026-12-12").days[0].profit, 560);
   const stated = run(rows.map((o) => ({ ...o, paid: false, stated: true }))).total;
   near(stated.profit.real, 560, "in a statement that is not paid yet: counts"); near(stated.due, 8500 - 340 - 1600); assert.deepEqual([stated.due_n, stated.due_stated_n, stated.got], [8, 8, 0]); near(stated.due_stated, stated.due);
   near(s.total.got, 6560); assert.deepEqual([s.total.got_n, s.total.due], [8, 0]);
   const dex = run(rows.map((o) => ({ ...o, courier: "DEX" }))).total;
   near(dex.unknown, 6560); assert.equal(dex.got, 0, "no payment record of another courier");
   const half = run(rows.map((o) => (o.stage === "returned" ? { ...o, stage: "returning", closed: null, paid: false } : o))).total;
-  near(half.profit.real, 2410); near(half.invested, 1950);
+  near(half.profit.real, 560); near(half.firm, 3710); near(half.invested, 0);
 });

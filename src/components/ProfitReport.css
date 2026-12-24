@@ -142,6 +142,13 @@
 .pf-st{display:inline-flex;align-items:center;gap:7px}
 .pf-st i{width:8px;height:8px;border-radius:50%;flex:none}
 .pf-state tr.total td{font-weight:800;background:var(--ne-surface);border-bottom:2px solid var(--ne-text)}
+.pf-res{display:inline-block;padding:3px 9px;border-radius:7px;font-weight:700;white-space:nowrap}
+.pf-res.gain{color:var(--ne-success);background:color-mix(in srgb,var(--ne-success) 13%,transparent)}
+.pf-res.loss{color:var(--ne-danger);background:color-mix(in srgb,var(--ne-danger) 11%,transparent)}
+.pf-res.gain.firm{color:#fff;background:#15803d}
+.pf-res.loss.firm{color:#fff;background:#b91c1c}
+.pf-key{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.pf-key .pf-res{padding:1px 7px;font-size:11px}
 .pf-state tr.day td{padding-top:12px;padding-bottom:10px;font-weight:700;background:color-mix(in srgb,var(--ne-accent) 9%,var(--ne-surface));border-top:2px solid var(--ne-border);border-bottom:1px solid var(--ne-border);vertical-align:top}
 .pf-state tr.day td.pf-part{background:color-mix(in srgb,var(--ne-accent) 14%,var(--ne-surface))}
 .pf-state tr.day .pf-small{font-weight:500;white-space:normal}

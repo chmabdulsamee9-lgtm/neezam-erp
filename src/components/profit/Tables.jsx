@@ -92,7 +92,7 @@ export function Orders({ s, p, L }) {
                     <OrderItems o={o} p={p} L={L} />
                     <div>
                       <Sequence v={x} L={L} />
-                      {!settled && !["cancelled", "courier_cancelled"].includes(o.stage) && <small className="pf-small">{L("Parcel ka faisla hone pe sale aur kharcha lagega.", "Sale and costs are added when the parcel is settled.")}</small>}
+                      {!settled && !["cancelled", "courier_cancelled", "returning"].includes(o.stage) && <small className="pf-small">{L("Parcel ka faisla hone pe sale aur kharcha lagega.", "Sale and costs are added when the parcel is settled.")}</small>}
                     </div>
                   </div></td></tr>
                 )}
