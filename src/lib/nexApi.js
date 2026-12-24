@@ -7,7 +7,7 @@ export async function nexApi(path, body = {}, base = "nex") {
   try {
     const { data: { session } } = await supabase.auth.getSession();
     const isForm = typeof FormData !== "undefined" && body instanceof FormData;
-    const res = await fetch(`${CF}/${base}/${path}`, {
+    const res = await fetch(`${CF}/${[base, path].filter(Boolean).join("/")}`, {
       method: "POST",
       headers: { Authorization: `Bearer ${session?.access_token}`, ...(isForm ? {} : { "Content-Type": "application/json" }) },
       body: isForm ? body : JSON.stringify(body),
