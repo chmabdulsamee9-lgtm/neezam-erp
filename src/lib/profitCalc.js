@@ -102,7 +102,12 @@ export const RECORD = { days: 30, wait: 7, min: 20, go: 0.8, delivery: 0.65, lat
 // such parcels of all stores 18% were delivered in the end (docs/sql/2026-12-24-delivered-after-days-report.sql; every store 10 to 24%):
 // that is RECORD.late, used for the expected profit. When one is delivered after all it becomes a normal delivery. Not one the courier never took.
 export const LATE_AFTER = 7;
-const isLate = (o, today) => o.stage === "transit" && !!o.booked && o.booked < shift(today, -LATE_AFTER) && !/ready.?to.?ship/i.test(o.status || "");
+const notTaken = (o) => o.stage === "transit" && /ready.?to.?ship/i.test(o.status || "");
+const overdue = (o, today) => !!o.booked && o.booked < shift(today, -LATE_AFTER);
+const isLate = (o, today) => o.stage === "transit" && !notTaken(o) && overdue(o, today);
+/** user 2026-12-24: an order of 7 days ago that never went out (not confirmed, not booked, or not taken by the courier) is no longer
+ *  invested: its ads are gone like those of a cancelled order. When it is sent after all it counts as an open parcel again. */
+const isStale = (o, today) => (notTaken(o) ? overdue(o, today) : (o.stage === "pending" || o.stage === "approved") && o.d <= shift(today, -CUT_AFTER));
 /** really came back or is on its way back: a late parcel only counts so in money */
 const cameBack = (o) => !o.late && (o.end || o.stage) === "returned";
 const WENT = new Set(["transit", "returning", "delivered", "returned", "lost"]);
@@ -134,7 +139,7 @@ export function prepare(data) {
   const exp = { own, go: own ? went / seen : RECORD.go, delivery: own ? ratio(hist.all, 1) : RECORD.delivery, orders: seen, closed, from: hFrom, to: hTo };
   const store = exp.delivery, ratioFor = (p) => (own ? ratio(hist[p], 20) : null) ?? store;
   const ads = data.ads.rows.map(([ad, day, spend]) => ({ ad, day, spend, product: data.ads.list[ad]?.product || null }));
-  for (const o of orders) o.fresh = o.stage === "pending" && o.d >= hTo; // an older one is not coming any more
+  for (const o of orders) { o.stale = isStale(o, data.today); o.fresh = o.stage === "pending" && !o.stale; } // an old one is not coming any more
   const p = { ...data, orders, exp, ratio: store, ratioFor, adRows: ads, rules, adTax: (d) => taxes.reduce((a, r) => a + (onDay(r, d) ? r.amount : 0), 0) / 100 };
   if (data.facts) shareAds(p);
   return p;
@@ -157,7 +162,7 @@ function shareAds(p) {
     o.end = o.stage === "returning" || o.late ? "returned" : CLOSED.has(o.stage) ? o.stage : null;
     o.settled = !!o.end;
     o.firm = CLOSED.has(o.stage) && o.paid === true;
-    o.group = o.end || groupOf(o.stage);
+    o.group = o.end || (o.stale ? "cancelled" : groupOf(o.stage));
     o.hold = o.group === "cancelled" && o.d > shift(p.today, -CUT_AFTER);
     o.counted = o.settled || (o.group === "cancelled" && !o.hold); // is in the real profit
     day(o.d).orders.push(o);
@@ -223,7 +228,7 @@ function count(x, o) {
 function addLine(x, o, l, r, go) {
   if (CLOSED.has(o.stage)) for (const k of ["now", "expected", "best"]) addTo(x[k], l.m[o.stage]);
   else if (o.stage === "returning") { addTo(x.expected, l.m.returned); addTo(x.best, l.m.returned); }
-  else if (o.stage === "transit" || o.stage === "approved") { if (o.late) r = RECORD.late; addTo(x.expected, l.m.delivered, r); addTo(x.expected, l.m.returned, 1 - r); addTo(x.best, l.m.delivered); }
+  else if (!o.stale && (o.stage === "transit" || o.stage === "approved")) { if (o.late) r = RECORD.late; addTo(x.expected, l.m.delivered, r); addTo(x.expected, l.m.returned, 1 - r); addTo(x.best, l.m.delivered); }
   else {
     addTo(x.approved_est, l.m.open);
     if (o.fresh) { addTo(x.expected, l.m.delivered, go * r); addTo(x.expected, l.m.returned, go * (1 - r)); addTo(x.expected, l.m.open, 1 - go); addTo(x.best, l.m.delivered); }

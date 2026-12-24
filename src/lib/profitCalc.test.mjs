@@ -28,8 +28,8 @@ test("an order period: funnel, money and scenarios", () => {
   const del = 1000 - 90 - 220, ret = -190, lost = -90;
   near(t.margin.now, 2 * del + ret + lost);
   near(t.profit.now, 2 * del + ret + lost - 600 - 50);
-  near(t.profit.expected, 2 * del + ret + lost + ret + 2 * (0.5 * del + 0.5 * ret) - 650);
-  near(t.profit.best, 2 * del + ret + lost + ret + 2 * del - 650);
+  near(t.profit.expected, 2 * del + ret + lost + ret + (0.5 * del + 0.5 * ret) - 650, "the confirmed order of 13 days ago that was never booked is not coming");
+  near(t.profit.best, 2 * del + ret + lost + ret + del - 650);
   near(t.profit.approved, 7 * del - 650);
   near(s.orders.reduce((a, o) => a + o.profit, 0), t.profit.now + 50, "the orders add up to the period");
   near(s.unlinked, 100);
@@ -121,8 +121,8 @@ test("services: the Neezi Ads fee only on delivery, CS on every booked parcel, a
   const s = summarize(p, range), a = s.total, b = summarize(plain, range).total;
   assert.deepEqual([a.now.svc_ads, a.now.svc_cs], [100, 140]);
   near(b.profit.now - a.profit.now, 240);
-  near(b.profit.expected - a.profit.expected, 100 + 2 * 50 + 5 * 35);
-  near(b.profit.best - a.profit.best, 300 + 5 * 35);
+  near(b.profit.expected - a.profit.expected, 100 + 50 + 4 * 35);
+  near(b.profit.best - a.profit.best, 200 + 4 * 35);
   near(b.profit.approved - a.profit.approved, 400 + 5 * 35);
   near(s.orders.reduce((x, o) => x + o.profit, 0), a.profit.now, "the orders add up");
   near(s.products.reduce((x, o) => x + o.profit.now, 0), a.profit.now, "the products add up");
@@ -139,13 +139,13 @@ test("profit only on paid parcels, the rest is invested, ads by campaign, none o
   const spend = { connected: true, total: 1000, rows: [["a", d, 400], ["b", d, 200], ["c", d, 70], ["a", "2026-12-09", 30]], list: { a: { campaign: "Camp A", product: "1" }, b: { campaign: "Camp B", product: "1" }, c: { campaign: "Camp C", product: null } }, foreign: {} };
   const p = prepare(base(list, { ads: spend, facts: true })), s = summarize(p, { from: "2026-12-01", to: "2026-12-31" }), t = s.total;
   const rest = 70 / 6; // campaign C has no order of its own: over the day's six ad orders
-  assert.deepEqual(p.orders.map((x) => x.group), ["delivered", "delivered", "returned", "open", "open", "cancelled", "delivered"]);
+  assert.deepEqual(p.orders.map((x) => x.group), ["delivered", "delivered", "returned", "open", "cancelled", "cancelled", "delivered"], "the order not confirmed for 17 days is over");
   for (const [i, n] of [100 + rest, 100 + rest, 100 + rest, 100 + rest, 100 + rest, 100 + rest, 0].entries()) near(p.orders[i].ads_share, n, `order ${i}`);
   const del = 1000 - 90 - 220 - 135, ret = -190 - 35;
   near(t.firm, 2 * del + ret - 2 * (100 + rest), "of it paid");
-  near(t.profit.real, 3 * del + ret - 4 * (100 + rest) - 30, "with the ads of the cancelled order and of the day without orders");
-  near(t.inv.ads, 2 * (100 + rest)); near(t.inv.goods, 90); near(t.inv.cs, 35);
-  near(t.gone, 100 + rest); near(t.idle, 30);
+  near(t.profit.real, 3 * del + ret - 5 * (100 + rest) - 30, "with the ads of the cancelled and the old unconfirmed order and of the day without orders");
+  near(t.inv.ads, 100 + rest); near(t.inv.goods, 90); near(t.inv.cs, 35);
+  near(t.gone, 2 * (100 + rest)); near(t.idle, 30);
   near(t.due, 1000 - 220); near(t.due_fees, 135);
   assert.deepEqual([t.real_n, t.real_delivered, t.due_n], [4, 3, 1]);
   near(t.ads_real + t.inv.ads, t.ads + t.ads_tax, "all the ads are somewhere");
@@ -213,7 +213,7 @@ test("expenses with a rule: per delivered, per booked, % of ads, an amount for d
   near(diff([{ ...all, per: "delivered", unit: "rs", amount: 80, from_day: "2026-12-05" }]), 80);
   near(diff([{ ...all, per: "delivered", unit: "rs", amount: 80, from_no: 101, to_no: 101 }]), 80);
   { const [, s] = run([{ ...all, per: "booked", unit: "rs", amount: 10 }]); near(plain.total.profit.real - s.total.profit.real, 30, "two delivered and one returned"); near(s.total.invested - plain.total.invested, 10, "the one on the way is invested"); near(s.rules[0].cost, 40); near(s.orders.reduce((a, x) => a + x.m.fee_b, 0), 40); }
-  near(diff([{ ...all, per: "ads", unit: "pct", amount: 10, from_day: "2026-12-03" }]), 20, "10% of the 200 on two closed orders of 5 Dec");
+  near(diff([{ ...all, per: "ads", unit: "pct", amount: 10, from_day: "2026-12-03" }]), 30, "10% of the 300 on two closed orders of 5 Dec and one that was never confirmed");
   near(diff([{ ...all, per: "ads", unit: "pct", amount: 10 }], "now"), 50);
   near(diff([{ ...all, per: "total", unit: "rs", amount: 3100, from_day: "2026-12-01", to_day: "2026-12-31" }]), 3100);
   near(diff([{ ...all, per: "total", unit: "rs", amount: 3100, from_day: "2026-12-01", to_day: "2026-12-31" }], "real", { from: "2026-12-01", to: "2026-12-07" }), 700, "a week carries its days");
@@ -235,7 +235,7 @@ test("a parcel on the way for more than 7 days counts as a return until it is de
   const of = (rows) => { const p = prepare(base(rows, { facts: true })); return [p, summarize(p, { from: "2026-12-01", to: "2026-12-31" })]; };
   const [p, s] = of(list), t = s.total, ret = -190 - 35, del = 1000 - 90 - 220 - 135;
   assert.deepEqual(p.orders.map((x) => x.late), [true, false, false, false]);
-  near(t.profit.real, 2 * ret); near(t.inv.goods, 180); near(t.inv.cs, 70);
+  near(t.profit.real, 2 * ret - 35, "of the one never taken only its CS fee"); near(t.inv.goods, 90); near(t.inv.cs, 35);
   assert.deepEqual([t.late, t.back, t.transit, t.dispatched, t.due_n], [1, 1, 3, 4, 0], "still on the way in the counts, not a returned parcel");
   near(metrics(t).return_each, 190);
   const one = of([list[0]])[1].total;
@@ -244,4 +244,17 @@ test("a parcel on the way for more than 7 days counts as a return until it is de
   near(r.profit, ret); near(r.if_delivered, del); assert.deepEqual([r.counted, r.firm, r.invested], [true, false, 0]);
   near(of([{ ...list[0], stage: "delivered", closed: "2026-12-19" }])[1].total.profit.real, del, "delivered after all");
   assert.deepEqual(cities(s).map((c) => [c.sent, c.returned]), [[4, 1]]);
+});
+
+test("an order of 7 days ago that never went out is a loss, not invested; sent after all it is open again", () => {
+  const spend = (d) => ({ connected: true, total: 300, rows: [["a", d, 300]], list: { a: { campaign: "A", product: "1" } }, foreign: {} });
+  const run = (o, d) => summarize(prepare(base([order(o.stage, d, { src: "A", sv: [100, 35, o.booked ? 35 : 0], status: "", ...o })], { ads: spend(d), facts: true })), { from: "2026-12-01", to: "2026-12-31" }).total;
+  for (const stage of ["pending", "approved"]) {
+    const old = run({ stage }, "2026-12-12"), young = run({ stage }, "2026-12-13"); // today 19 Dec
+    near(old.profit.real, -300, stage); near(old.invested, 0); near(old.gone, 300); near(old.profit.expected, -300);
+    near(young.profit.real, 0, stage); near(young.invested, 300); assert.ok(young.profit.expected > -300);
+  }
+  const ready = run({ stage: "transit", status: "Ready to ship", booked: "2026-12-10" }, "2026-12-09");
+  near(ready.profit.real, -335, "ads and the CS fee, the goods are still here"); near(ready.invested, 0);
+  near(run({ stage: "transit", status: "Shipping", booked: "2026-12-15" }, "2026-12-05").invested, 300 + 90 + 35, "an old order sent four days ago is still open");
 });
