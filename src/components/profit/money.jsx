@@ -141,7 +141,7 @@ export function MoneyNow({ t, L }) {
         {line(L("Product + packing (bheja hua maal)", "Product + packing (goods sent out)"), t.inv.goods, "", "", true)}
         {line("CS fee", t.inv.cs, "", "", true)}
         {line(L("Courier se aana baqi", "Courier still has to pay"), t.due, L(`${t.due_n} parcel${t.due_fees ? `, is mein se services ke ${rs(t.due_fees)} katenge` : ""}`, `${t.due_n} parcels${t.due_fees ? `, ${rs(t.due_fees)} of it goes to services` : ""}`), "pos")}
-        {line(L("Cancel orders pe gaya", "Gone on cancelled orders"), -t.gone, L("wapas nahi aayega", "does not come back"), "neg")}
+        {line(L("Cancel orders pe gaya", "Gone on cancelled orders"), -t.gone, L("wapas nahi aayega, asal profit se kat chuka", "does not come back, already taken off the real profit"), "neg")}
         {line(L("Ads, jis din koi order nahi aaya", "Ads on days without any order"), -t.idle, "", "neg")}
       </dl>
     </div>

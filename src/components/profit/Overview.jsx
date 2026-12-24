@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { metrics, simulator, findings } from "../../lib/profitCalc";
-import { rs, pct, tone, periodName, periodShort } from "./bits";
+import { rs, pct, tone, dayName, periodName, periodShort } from "./bits";
 import { moneyLines, useOpenCols, MoneyNow } from "./money";
 
 // The first tab of Profit / Loss: the result, how the orders moved, where the money went, what is wrong and what would help.
@@ -52,7 +52,7 @@ function Counts({ t, L }) {
   return <div className="pf-tiles pf-counts">{cells.map(([k, n, note, dot]) => <div key={k}><span>{dot && <i style={{ background: dot }} />}{k}</span><b>{n.toLocaleString()}</b><small>{note}</small></div>)}</div>;
 }
 
-function Breakdown({ t, basis, L }) {
+function Breakdown({ t, basis, exp, L }) {
   const [sc, setSc] = useState("real");
   const s = basis === "statement" ? "real" : sc;
   const lines = moneyLines(t, s).filter(([id, , , n]) => id === "sale" || Math.round(n) !== 0);
@@ -81,7 +81,7 @@ function Breakdown({ t, basis, L }) {
           <tr className="sum"><td>Net profit</td><td className="barcol" aria-hidden="true"><i className={t.profit[s] < 0 ? "out" : "gain"} style={{ width: `${sale > 0 ? Math.min(100, (Math.abs(t.profit[s]) / sale) * 100) : 0}%` }} /></td><td className={tone(t.profit[s])}>{rs(t.profit[s])}</td><td>{sale > 0 ? pct(t.profit[s] / sale) : "—"}</td>{per > 0 && <td className="hide-s">{rs(t.profit[s] / per)}</td>}</tr>
         </tbody>
       </table></div>
-      {s === "expected" && <p className="pf-sub">{L("Jo parcel raste mein hain ya book hone hain, unhe pichli delivery ratio ke hisab se gina hai.", "Parcels on the way or still to book are counted at your past delivery rate.")}</p>}
+      {s === "expected" && <p className="pf-sub">{`${recordText(exp, L)} ${L("Jis product ke apne 20 parcel band ho chuke hon, us pe usi ki delivery lagti hai. 7 din se purana order jo confirm nahi hua, cancel gina hai.", "A product with 20 closed parcels of its own uses its own delivery rate. An order not confirmed for more than 7 days counts as cancelled.")}`}</p>}
       {s === "approved" && <p className="pf-sub">{L("Ye sirf andaza hai: har confirm order ko deliver maana hai, returns ka nuqsan shamil nahi.", "Only an estimate: every confirmed order is taken as delivered, without any returns.")}</p>}
     </div>
   );
@@ -211,6 +211,11 @@ function WhatIf({ s, p, L }) {
   );
 }
 
+/** what the expected profit goes by */
+const recordText = (e, L) => (e.own
+  ? L(`Expected: aap ke ${dayName(e.from)} se ${dayName(e.to)} ke record pe, ${pct(1 - e.go)} cancel aur bheje hue mein se ${pct(e.delivery)} deliver.`, `Expected goes by your record of ${dayName(e.from)} to ${dayName(e.to)}: ${pct(1 - e.go)} cancelled, ${pct(e.delivery)} of the parcels sent were delivered.`)
+  : L(`Expected: store ka record abhi kam hai, is liye ${pct(1 - e.go)} cancel aur bheje hue mein se ${pct(e.delivery)} deliver maana hai.`, `Expected: this store has too little record yet, so ${pct(1 - e.go)} cancelled and ${pct(e.delivery)} of the parcels sent delivered is assumed.`));
+
 export default function Overview({ p, s, prev, kind, name, trend, onPick, onTab, onCosts, L }) {
   const t = s.total, basis = s.basis, m = metrics(t, basis), pm = prev ? metrics(prev.total, basis) : null;
   const payable = t.now.sale - t.now.courier - t.now.tax - t.now.return_courier;
@@ -221,10 +226,10 @@ export default function Overview({ p, s, prev, kind, name, trend, onPick, onTab,
     <>
       <div className="pf-top">
         <div className="pf-card pf-hero">
-          <span className="k">{p.facts ? L("Asal profit (settled parcels)", "Real profit (settled parcels)") : basis === "statement" ? L("Is statement ka net profit", "Net profit of this statement") : L("Net profit ab tak", "Net profit so far")}, {name}</span>
+          <span className="k">{p.facts ? L("Asal profit", "Real profit") : basis === "statement" ? L("Is statement ka net profit", "Net profit of this statement") : L("Net profit ab tak", "Net profit so far")}, {name}</span>
           <span className={`v ${tone(t.profit.real)}`}>{rs(t.profit.real)}</span>
           <span className="s">{p.facts
-            ? L(`${t.real_n} parcel ki payment settle ho chuki. Baqi orders pe laga paisa nuqsan nahi, invested hai.`, `${t.real_n} parcels are paid and settled. Money in the other orders is not a loss, it is invested.`)
+            ? L(`${t.real_n} parcel ki payment settle ho chuki, cancel orders ke ads bhi kat chuke. Baqi orders pe laga paisa nuqsan nahi, invested hai.`, `${t.real_n} parcels are paid and settled, and the ads of cancelled orders are taken off. Money in the other orders is not a loss, it is invested.`)
             : basis === "statement"
             ? L(`${t.delivered} parcel deliver aur ${t.returned} return hue. Ads inhi dino ke hain.`, `${t.delivered} parcels delivered and ${t.returned} returned. Ads are those of the same days.`)
             : open ? L(`Is mein ${t.delivered + t.returned + t.lost} parcel ka hisab band hai, magar ads poore kat chuke hain. ${open} parcel ka faisla baqi hai.`, `${t.delivered + t.returned + t.lost} parcels are settled, but all the ads are already taken off. ${open} parcels are still open.`)
@@ -240,10 +245,11 @@ export default function Overview({ p, s, prev, kind, name, trend, onPick, onTab,
               <>
                 <div><span>Expected</span><b className={tone(t.profit.expected)}>{rs(t.profit.expected)}</b></div>
                 <div><span>{L("Baqi sab deliver hon to", "If the rest deliver")}</span><b className={tone(t.profit.best)}>{rs(t.profit.best)}</b></div>
-                {p.facts ? <><div><span>Invested</span><b>{rs(t.invested)}</b></div><div><span>{L("Cancel ke ads kaat ke", "After ads of cancelled orders")}</span><b className={tone(t.net)}>{rs(t.net)}</b></div></> : <div><span>{L("Pichla period", "Previous period")}</span><b className={prev ? tone(prev.total.profit.real) : ""}>{prev ? rs(prev.total.profit.real) : "—"}</b></div>}
+                {p.facts ? <div><span>Invested</span><b>{rs(t.invested)}</b></div> : <div><span>{L("Pichla period", "Previous period")}</span><b className={prev ? tone(prev.total.profit.real) : ""}>{prev ? rs(prev.total.profit.real) : "—"}</b></div>}
               </>
             )}
           </div>
+          {basis === "order" && t.pending + t.approved + t.transit > 0 && <span className="s">{recordText(p.exp, L)}</span>}
         </div>
         {kind !== "custom" && <Trend kind={kind} items={trend} current={s.from} onPick={onPick} L={L} />}
       </div>
@@ -261,7 +267,7 @@ export default function Overview({ p, s, prev, kind, name, trend, onPick, onTab,
       </div>
 
       <Findings key={`${s.from}${s.to}${basis}`} list={findings(p, s)} L={L} onCosts={onCosts} />
-      <div className="pf-two wide"><Breakdown t={t} basis={basis} L={L} /><PerOrder t={t} m={m} basis={basis} L={L} /></div>
+      <div className="pf-two wide"><Breakdown t={t} basis={basis} exp={p.exp} L={L} /><PerOrder t={t} m={m} basis={basis} L={L} /></div>
       <div className="pf-two"><Returns s={s} m={m} L={L} onOpen={() => onTab("returns")} /><WhatIf key={`${s.from}${s.to}`} s={s} p={p} L={L} /></div>
     </>
   );

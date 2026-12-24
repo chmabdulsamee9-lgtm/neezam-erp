@@ -5,10 +5,11 @@
 //   by order      the orders that CAME IN on those days and what became of them (week, month, custom). Ads of the same days, so
 //                 CPA, confirmation and delivery all speak about the same orders.
 //   by statement  the parcels that were delivered or came back on those days: what the courier's statement of the period pays.
-// Three answers for an order period: now (settled parcels only), expected (parcels on the way at the past delivery ratio), best
+// Three answers for an order period: now (settled parcels only), expected (open orders as the store's record says, see RECORD), best
 // (all of them delivered). "approved" = every confirmed order counted as delivered, before any return.
 
-// "real" is the profit the page shows first. User 2026-12-24, every store: only parcels the courier has PAID for. What went into the other orders is not a loss but "invested": it is still going round. Ads
+// "real" is the profit the page shows first. User 2026-12-24, every store: the parcels the courier has PAID for, less what cancelled
+// orders cost (their ads are gone at once). What went into the other orders is not a loss but "invested": it is still going round. Ads
 // there: a campaign's spend of the day over the orders of that campaign that day, nothing on an organic order. data.facts =
 // the worker sent each order's source and payment; without it "real" is the same as "now" (every closed parcel, all ads).
 export const SCENARIOS = ["now", "expected", "best", "approved", "real"];
@@ -62,27 +63,40 @@ function lineMoney(o, i, s, fee) {
 const CLOSED = new Set(["delivered", "returned", "lost"]);
 const ratio = (c, min) => (c && c.delivered + c.returned >= min ? c.delivered / (c.delivered + c.returned) : null);
 
-/** orders with their lines' money, and the past delivery ratio per product (parcels booked 12 to 102 days ago) */
+// Expected (user 2026-12-24): how the store's own orders of 30 days ended, up to 7 days ago, so the courier has closed them. A store
+// without such a record: 20% of the orders are cancelled and 65% of the parcels that go out are delivered.
+export const RECORD = { days: 30, wait: 7, min: 20, go: 0.8, delivery: 0.65 };
+const WENT = new Set(["transit", "returning", "delivered", "returned", "lost"]);
+
+/** orders with their lines' money, and what the store's record says: p.exp = { own, go (part of the orders that is sent),
+ *  delivery (part of the parcels that is delivered), orders, closed, from, to } */
 export function prepare(data) {
   const fee = Number(data.settings?.delivered_fee) || 0;
   const hist = { all: { delivered: 0, returned: 0 } };
-  const hFrom = shift(data.today, -102), hTo = shift(data.today, -12);
+  const hTo = shift(data.today, -RECORD.wait - 1), hFrom = shift(hTo, 1 - RECORD.days);
+  let first = data.today, seen = 0, went = 0;
   const orders = data.orders.map((o) => {
     const s = share(o);
     const lines = o.lines.map((l, i) => ({ key: l[0], product: data.variants[l[0]]?.product || l[0], qty: l[1], price: l[2], unit: l[3], share: s[i], m: lineMoney(o, i, s[i], fee) }));
-    if (o.booked && o.booked >= hFrom && o.booked < hTo && (o.stage === "delivered" || o.stage === "returned")) {
-      hist.all[o.stage]++;
-      for (const p of new Set(lines.map((l) => l.product))) { hist[p] = hist[p] || { delivered: 0, returned: 0 }; hist[p][o.stage]++; }
+    if (o.d < first) first = o.d;
+    if (o.d >= hFrom && o.d <= hTo) {
+      seen++;
+      if (WENT.has(o.stage)) went++;
+      const end = o.stage === "returning" ? "returned" : o.stage;
+      if (end === "delivered" || end === "returned") {
+        hist.all[end]++;
+        for (const p of new Set(lines.map((l) => l.product))) { hist[p] = hist[p] || { delivered: 0, returned: 0 }; hist[p][end]++; }
+      }
     }
     return { ...o, lines, missing: lines.some((l) => l.unit == null) };
   });
-  // a new store has no parcels that old: what is delivered and what has turned back so far (not 0, that made every open parcel a return)
-  const early = { delivered: 0, returned: 0 };
-  for (const o of data.orders) if (o.stage === "delivered") early.delivered++; else if (o.stage === "returned" || o.stage === "returning") early.returned++;
-  const store = ratio(hist.all, 10) ?? ratio(early, 10);
-  const ratioFor = (p) => ratio(hist[p], 20) ?? store;
+  // at least two weeks of the 30 days and 20 closed parcels: the first parcels of a new store are all deliveries, returns come later
+  const closed = hist.all.delivered + hist.all.returned, own = closed >= RECORD.min && first <= shift(hTo, -13);
+  const exp = { own, go: own ? went / seen : RECORD.go, delivery: own ? ratio(hist.all, 1) : RECORD.delivery, orders: seen, closed, from: hFrom, to: hTo };
+  const store = exp.delivery, ratioFor = (p) => (own ? ratio(hist[p], 20) : null) ?? store;
   const ads = data.ads.rows.map(([ad, day, spend]) => ({ ad, day, spend, product: data.ads.list[ad]?.product || null }));
-  const p = { ...data, orders, ratio: store, ratioFor, adRows: ads };
+  for (const o of orders) o.fresh = o.stage === "pending" && o.d >= hTo; // an older one is not coming any more
+  const p = { ...data, orders, exp, ratio: store, ratioFor, adRows: ads };
   if (data.facts) shareAds(p);
   return p;
 }
@@ -124,11 +138,11 @@ function shareAds(p) {
     o.invested = o.inv.ads + o.inv.goods + o.inv.cs;
   }
 }
-/** a line's part in what is settled, invested, still to be paid by the courier, or gone on a cancelled order */
+/** a line's part in what is settled (or lost with a cancelled order), invested, still to be paid by the courier, or gone on a cancelled order */
 function addDirect(x, o, l) {
   const ads = o.ads_share * l.share, m = l.m[o.stage];
   if (o.settled) { addTo(x.real, m); x.ads_real += ads; }
-  else if (o.group === "cancelled") x.gone += ads + l.m.open.svc_cs;
+  else if (o.group === "cancelled") { addTo(x.real, l.m.open); x.ads_real += ads; x.gone += ads + l.m.open.svc_cs; } // this money does not come back
   else for (const k of ["ads", "goods", "cs"]) x.inv[k] += l.inv[k];
   if (o.group === "due") { x.due += m.sale - m.courier - m.tax - m.return_courier; x.due_fees += m.svc_ads + m.svc_cs; }
 }
@@ -149,11 +163,15 @@ function count(x, o) {
   if (o.stage !== "approved" && o.stage !== "courier_cancelled") x.dispatched++;
 }
 /** adds a line (or a whole order's lines) to the scenarios */
-function addLine(x, o, l, r) {
+function addLine(x, o, l, r, go) {
   if (CLOSED.has(o.stage)) for (const k of ["now", "expected", "best"]) addTo(x[k], l.m[o.stage]);
   else if (o.stage === "returning") { addTo(x.expected, l.m.returned); addTo(x.best, l.m.returned); }
   else if (o.stage === "transit" || o.stage === "approved") { addTo(x.expected, l.m.delivered, r); addTo(x.expected, l.m.returned, 1 - r); addTo(x.best, l.m.delivered); }
-  else for (const k of ["expected", "best", "approved_est"]) addTo(x[k], l.m.open);
+  else {
+    addTo(x.approved_est, l.m.open);
+    if (o.fresh) { addTo(x.expected, l.m.delivered, go * r); addTo(x.expected, l.m.returned, go * (1 - r)); addTo(x.expected, l.m.open, 1 - go); addTo(x.best, l.m.delivered); }
+    else for (const k of ["expected", "best"]) addTo(x[k], l.m.open);
+  }
   if (!CLOSED.has(o.stage)) addTo(x.now, l.m.open);
   if (!["pending", "cancelled", "courier_cancelled"].includes(o.stage)) addTo(x.approved_est, l.m.delivered);
 }
@@ -176,8 +194,8 @@ export function summarize(p, { from, to, basis = "order" }) {
       const v = get(variants, l.key, { key: l.key, product: l.product, name: p.variants[l.key]?.variant || "" });
       if (!seen.has(l.product)) { seen.add(l.product); count(pr, o); }
       if (!seen.has(`v ${l.key}`)) { seen.add(`v ${l.key}`); count(v, o); }
-      const r = p.ratioFor(l.product) ?? 0;
-      for (const x of [total, pr, v]) { addLine(x, o, l, r); if (p.facts) addDirect(x, o, l); }
+      const r = p.ratioFor(l.product);
+      for (const x of [total, pr, v]) { addLine(x, o, l, r, p.exp.go); if (p.facts) addDirect(x, o, l); }
     }
   }
   // ads: Meta's spend per day; the spend typed by hand counts only when there is none from Meta
@@ -208,10 +226,9 @@ export function summarize(p, { from, to, basis = "order" }) {
     x.profit = Object.fromEntries(SCENARIOS.map((s) => [s, x.margin[s] - (s === "real" ? x.ads_real : x.ads + ads_tax) - rest]));
     return x;
   };
-  finish(total, other);
   total.idle = p.facts && basis === "order" ? [...p.idle].reduce((a, [d, n]) => a + (inDays(d) ? n : 0), 0) : 0;
-  total.gone_all = total.gone + total.idle; // ads (and CS) that brought nothing and will not come back
-  total.net = total.profit.real - total.gone_all;
+  total.ads_real += total.idle; // ads of a day without any order are gone too
+  finish(total, other);
   // each order's part of the ads: its product's spend over the orders of that product, the rest over all orders
   const part = new Map();
   for (const pr of products.values()) if (pr.ads && pr.orders) part.set(pr.id, pr.ads / pr.orders);
@@ -261,7 +278,7 @@ export function parcelStatement(p, s) {
     total.n++;
     if (group === "delivered") total[profit < 0 ? "lost_n" : "won"]++;
     groups[group].n++; groups[group].ads += ads; groups[group].profit += profit;
-    d.shown++; d[group]++; if (!p.facts || o.settled) { d.sale += o.m.sale; d.profit += profit; } d.invested = (d.invested || 0) + (o.invested || 0);
+    d.shown++; d[group]++; if (!p.facts || o.settled || o.group === "cancelled") { d.sale += o.m.sale; d.profit += profit; } d.invested = (d.invested || 0) + (o.invested || 0);
     return r;
   });
   const order = s.basis === "order";
@@ -302,8 +319,8 @@ export function simulator(s, p) {
   const cs = n.svc_cs / Math.max(1, x.dispatched); // CS is paid for every booked parcel, delivered or not
   const del = (n.sale - n.cost - n.packing - n.courier - n.tax - n.fee - n.svc_ads) / x.delivered - cs;
   const ret = (n.return_courier + n.return_loss) / x.returned + cs;
-  const open = x.transit + x.approved, ended = x.delivered + x.returned + x.returning;
-  const base = { confirm: x.confirmed / x.orders, delivery: ended + open ? (x.delivered + open * (p.ratio ?? x.delivered / (x.delivered + x.returned))) / (ended + open) : 0, cpa: (x.ads + x.ads_tax) / x.orders, aov: n.sale / x.delivered };
+  const pend = s.orders.filter((o) => o.fresh).length * p.exp.go, open = x.transit + x.approved + pend, ended = x.delivered + x.returned + x.returning;
+  const base = { confirm: (x.confirmed + pend) / x.orders, delivery: ended + open ? (x.delivered + open * (p.ratio ?? x.delivered / (x.delivered + x.returned))) / (ended + open) : 0, cpa: (x.ads + x.ads_tax) / x.orders, aov: n.sale / x.delivered };
   const ships = 1 - (x.courier_cancelled + x.lost) / x.confirmed;
   const model = (r) => x.orders * r.confirm * ships * (r.delivery * (del + r.aov - base.aov) - (1 - r.delivery) * ret) - x.orders * r.cpa;
   const zero = model(base);
