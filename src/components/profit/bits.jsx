@@ -19,7 +19,7 @@ export function periodName(kind, p) {
 export const periodShort = (kind, p) => (kind === "month" ? fmt(p.from, { month: "short" }) : dayName(p.from));
 
 /** a count and what part of another it is: "39  24%" */
-export const Share = ({ n, of, title, low }) => <td className={`hide-s ${low ? "neg" : ""}`} title={title}>{n.toLocaleString("en-PK")}{of > 0 && <small className="pf-of">{pct(n / of)}</small>}</td>;
+export const Share = ({ n, of, title, low, hide = "hide-s" }) => <td className={`${hide} ${low ? "neg" : ""}`} title={title}>{n.toLocaleString("en-PK")}{of > 0 && <small className="pf-of">{pct(n / of)}</small>}</td>;
 
 export const Money = ({ n, className = "" }) => <td className={`${tone(n ?? 0)} ${className}`}>{num(n)}</td>;
 

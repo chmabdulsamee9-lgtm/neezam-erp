@@ -234,6 +234,7 @@
   .pf-find li>div{grid-column:1/-1;grid-row:2}
   .pf-sim .knobs{grid-template-columns:1fr}
   .pf .hide-s{display:none}
+  .pf-scroll .one-line td:first-child{white-space:normal}
   .pf .pf-scroll table{display:table;max-width:none} /* theme.css makes tables blocks, which leaves them narrower than the card */
   .pf-scroll .pf-title,.pf-scroll .tight .pf-title{max-width:150px}
   .pf div.only-s{display:block}
