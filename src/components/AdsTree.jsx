@@ -91,11 +91,15 @@ export default function AdsTree({ storeId, datePreset, timeRange = null, reloadK
   const skuOptions = useMemo(() => {
     const out = [];
     const seen = new Set();
-    for (const p of products) {
+    // Shopify products, then the store's own eNeezam products (a copy of a Shopify product has its id)
+    const have = new Set(products.map((p) => String(p.shopify_product_id)));
+    const native = (data?.native_products || []).map((p) => ({ shopify_product_id: p.id, title: p.title, variants: p.variants, copy: have.has(p.id) }));
+    for (const p of [...products, ...native]) {
       const title = p.title || "";
       const id = p.shopify_product_id;
       const variants = p.variants || [];
       if (id && !variants.some((v) => String(v?.sku || "").trim())) {
+        if (p.copy) continue;
         const v = variants[0] || {}; // its cost is saved under "title - variant" (or the title)
         out.push({ sku: `#${id}`, label: title, title, price: Number(v.price) || 0, costKey: v.title && v.title !== "Default Title" ? `${title} - ${v.title}` : title });
         continue;
@@ -109,7 +113,7 @@ export default function AdsTree({ storeId, datePreset, timeRange = null, reloadK
       }
     }
     return out.sort((a, b) => a.label.localeCompare(b.label));
-  }, [products]);
+  }, [products, data?.native_products]);
   const optionOf = useMemo(() => Object.fromEntries(skuOptions.map((o) => [o.sku, o])), [skuOptions]);
   const costOf = (sku) => costs[sku] ?? costs[optionOf[sku]?.costKey];
   const titleOf = (sku) => optionOf[sku]?.title || sku;
@@ -228,13 +232,13 @@ export default function AdsTree({ storeId, datePreset, timeRange = null, reloadK
     const skus = Object.keys(found), far = Object.values(others);
     if (skus.length === 1 && !far.length) return { kind: byHand ? "below" : "auto", sku: skus[0], title: found[skus[0]] };
     if (skus.length) return { kind: "mixed", count: skus.length + far.length, titles: [...Object.values(found), ...far.map((o) => o.other)] };
-    if (far.length) return { kind: "other", title: far.length === 1 ? far[0].other.replace(/-/g, " ") : `${far.length} ${T("productsWord")}`, site: far[0].site };
+    if (far.length) return { kind: "other", title: far.length === 1 ? far[0].other.replace(/-/g, " ") : `${far.length} ${T("productsWord")}`, site: far[0].site, own: far.every((o) => o.own) };
     return { kind: "none" };
   };
 
   const skuCell = (level, id, p) => {
     const first = p.kind === "above" ? titleOf(p.sku) : p.kind === "auto" || p.kind === "below" || p.kind === "other" ? p.title : p.kind === "mixed" ? `${p.count} ${T("productsWord")}` : p.kind === "picked" ? T("backToAuto") : T("pickProduct");
-    const note = { picked: T("srcPicked"), above: T(`srcAbove_${p.from}`), auto: T("srcAuto"), below: T("srcBelow"), mixed: T("srcMixed"), other: p.site ? `${T("srcOther")}: ${p.site}` : T("srcOther"), none: level === "ad" ? T("srcNone") : null }[p.kind];
+    const note = { picked: T("srcPicked"), above: T(`srcAbove_${p.from}`), auto: T("srcAuto"), below: T("srcBelow"), mixed: T("srcMixed"), other: p.own ? T("srcGone") : p.site ? `${T("srcOther")}: ${p.site}` : T("srcOther"), none: level === "ad" ? T("srcNone") : null }[p.kind];
     const known = p.kind !== "picked" || !!optionOf[p.sku];
     return (
       <td style={{ ...cell, textAlign: "left" }}>
