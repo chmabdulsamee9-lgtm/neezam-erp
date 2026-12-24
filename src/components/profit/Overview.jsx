@@ -38,7 +38,7 @@ function Trend({ kind, items, current, onPick, L }) {
 
 /** how the orders moved, with their rates and those of the period before */
 function Counts({ t, m, pm, L }) {
-  const open = t.pending + t.approved + m.way_n;
+  const ask = t.pending - t.old_pending, book = t.approved - t.old_approved, open = ask + book + m.way_n; // 7 days old without a parcel: over
   const cells = [
     [L("Orders aaye", "Orders received"), t.orders, ""],
     [L("Confirm hue", "Confirmed"), t.confirmed, L(`${pct(m.confirm)} orders ka`, `${pct(m.confirm)} of orders`), "", pm?.confirm],
@@ -47,7 +47,7 @@ function Counts({ t, m, pm, L }) {
     [L("Deliver hue", "Delivered"), t.delivered, L(`${pct(m.delivery)} dispatch ka`, `${pct(m.delivery)} of dispatched`), "var(--ne-success)", pm?.delivery],
     [L("Return, wapas, 7+ din", "Returned, coming back"), m.returned_n, <>{L(`${pct(m.returned)} dispatch ka`, `${pct(m.returned)} of dispatched`)}{t.late > 0 && <><br />{L(`${t.late} ko 7+ din ho gaye`, `${t.late} on the way 7+ days`)}</>}</>, "var(--ne-danger)", pm?.returned],
     [L("Raste mein", "On the way"), m.way_n, L(`${pct(m.way)} dispatch ka`, `${pct(m.way)} of dispatched`), "var(--ne-accent)"],
-    [L("Faisla baqi", "Still open"), open, L(`${t.pending} confirm hona, ${t.approved} book hona baqi`, `${t.pending} to confirm, ${t.approved} to book`)],
+    [L("Faisla baqi", "Still open"), open, L(`${ask} confirm hona, ${book} book hona baqi`, `${ask} to confirm, ${book} to book`)],
   ];
   return <div className="pf-tiles pf-counts">{cells.map(([k, n, note, dot, was]) => <div key={k}><span>{dot && <i style={{ background: dot }} />}{k}</span><b>{n.toLocaleString()}</b><small>{note}{was != null && <><br />{L("pichla", "before")} {pct(was)}</>}</small></div>)}</div>;
 }

@@ -224,7 +224,9 @@ function addDirect(x, o, l) {
 /** ad spend typed by hand counts only when there is none from Meta */
 const typedAds = (p) => !p.ads.total && (!p.ads.connected || !!p.ads.error);
 
-const counts = () => ({ orders: 0, pending: 0, cancelled: 0, confirmed: 0, approved: 0, courier_cancelled: 0, dispatched: 0, transit: 0, returning: 0, delivered: 0, returned: 0, lost: 0, back: 0, late: 0, missing_cost: 0 });
+/** a parcel the courier has: one booked over 7 days ago and still "Ready to ship" was never sent */
+const sent = (o) => WENT.has(o.stage) && !o.stale;
+const counts = () => ({ orders: 0, unsent: 0, old_pending: 0, old_approved: 0, pending: 0, cancelled: 0, confirmed: 0, approved: 0, courier_cancelled: 0, dispatched: 0, transit: 0, returning: 0, delivered: 0, returned: 0, lost: 0, back: 0, late: 0, missing_cost: 0 });
 const row = () => ({ ...counts(), ads: 0, ads_tax: 0, now: money(), expected: money(), best: money(), approved_est: money(), real: money(), ads_real: 0, inv: { ads: 0, goods: 0, cs: 0 }, firm: 0, gone: 0, hold: 0, due: 0, due_fees: 0, due_n: 0, due_stated: 0, due_stated_n: 0, got: 0, got_n: 0, unknown: 0, unknown_n: 0, real_n: 0, real_delivered: 0 });
 function count(x, o) {
   x.orders++;
@@ -235,9 +237,10 @@ function count(x, o) {
   if (o.settled) { x.real_n++; if (o.stage === "delivered") x.real_delivered++; }
   if (o.group && owed(o)) { x.due_n++; if (o.stated) x.due_stated_n++; }
   else if (o.group && (o.stage === "delivered" || o.stage === "returned")) x[o.courier && o.courier !== "NeX" ? "unknown_n" : "got_n"]++;
+  if (o.stale && (o.stage === "pending" || o.stage === "approved")) x[`old_${o.stage}`]++; // 7 days old: not open any more
   if (o.stage === "pending" || o.stage === "cancelled") return;
   x.confirmed++;
-  if (o.stage !== "approved" && o.stage !== "courier_cancelled") x.dispatched++;
+  if (sent(o)) x.dispatched++; else if (o.stage === "transit") x.unsent++; // unsent: in transit too
 }
 /** adds a line (or a whole order's lines) to the scenarios */
 function addLine(x, o, l, r, go) {
@@ -412,7 +415,7 @@ export function metrics(x, basis = "order") {
     dispatch: basis === "order" ? div(x.dispatched, x.confirmed) : null,
     // user 2026-12-24: delivered of all the parcels that were sent, also those still on the way; settled = of those that are over
     // one that is late counts with the returned, like its money; delivered + returned + lost + on the way = dispatched
-    delivery: div(x.delivered, x.dispatched), returned_n: x.back + x.late, returned: div(x.back + x.late, x.dispatched), way_n: x.transit - x.late, way: div(x.transit - x.late, x.dispatched), settled: div(x.delivered, x.delivered + x.back),
+    delivery: div(x.delivered, x.dispatched), returned_n: x.back + x.late, returned: div(x.back + x.late, x.dispatched), way_n: x.transit - x.late - x.unsent, way: div(x.transit - x.late - x.unsent, x.dispatched), settled: div(x.delivered, x.delivered + x.back),
     cpa_order: basis === "order" ? div(ads, x.orders) : null,
     cpa_confirmed: basis === "order" ? div(ads, x.confirmed) : null,
     cpa_delivered: div(done, x.delivered),
@@ -460,9 +463,9 @@ export function campaigns(p, s) {
     const k = o.src == null ? null : nameKey(o.src), x = known.has(k) || k === null ? get(k, known.get(k) ?? null) : get("", "");
     x.orders++; x.invested += o.invested || 0;
     if (s.by === "statement") x.spend += o.ads_share || 0;
-    if (o.stage !== "pending" && o.stage !== "cancelled") { x.confirmed++; if (o.stage !== "approved" && o.stage !== "courier_cancelled") x.dispatched++; }
+    if (o.stage !== "pending" && o.stage !== "cancelled") { x.confirmed++; if (sent(o)) x.dispatched++; }
     if (o.stage === "delivered") x.delivered++;
-    if (o.late || cameBack(o)) x.back++; else if (o.stage === "transit") x.way++;
+    if (o.late || cameBack(o)) x.back++; else if (o.stage === "transit" && sent(o)) x.way++;
     if (o.counted) x.profit += o.profit;
   }
   return [...m.values()].sort((a, b) => b.spend - a.spend || b.orders - a.orders);
@@ -473,7 +476,7 @@ export function cities(s) {
   const m = new Map();
   for (const o of s.orders) {
     const end = o.end || o.stage;
-    if (!WENT.has(o.stage)) continue;
+    if (!sent(o)) continue;
     const k = (o.city || "-").toLowerCase();
     if (!m.has(k)) m.set(k, { city: o.city || "-", sent: 0, delivered: 0, returned: 0, late: 0, gone: 0, profit: 0, lost: 0 });
     const c = m.get(k);

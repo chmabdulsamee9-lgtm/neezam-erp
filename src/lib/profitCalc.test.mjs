@@ -236,14 +236,15 @@ test("a parcel on the way for more than 7 days counts as a return until it is de
   const [p, s] = of(list), t = s.total, ret = -190 - 35, del = 1000 - 90 - 220 - 135;
   assert.deepEqual(p.orders.map((x) => x.late), [true, false, false, false]);
   near(t.profit.real, 2 * ret - 35, "of the one never taken only its CS fee"); near(t.inv.goods, 90); near(t.inv.cs, 35);
-  assert.deepEqual([t.late, t.back, t.transit, t.dispatched, t.due_n], [1, 1, 3, 4, 0], "still on the way in the counts, not a returned parcel");
+  assert.deepEqual([t.late, t.back, t.transit, t.dispatched, t.due_n], [1, 1, 3, 3, 0], "the one never taken is not dispatched");
+  assert.deepEqual([metrics(t).returned_n, metrics(t).way_n, t.unsent], [2, 1, 1]);
   near(metrics(t).return_each, 190);
   const one = of([list[0]])[1].total;
   near(one.profit.expected, 0.18 * del + 0.82 * ret); near(one.profit.best, del);
   const r = parcelStatement(p, s).rows.find((x) => x.late);
   near(r.profit, ret); near(r.if_delivered, del); assert.deepEqual([r.counted, r.firm, r.invested], [true, false, 0]);
   near(of([{ ...list[0], stage: "delivered", closed: "2026-12-19" }])[1].total.profit.real, del, "delivered after all");
-  assert.deepEqual(cities(s).map((c) => [c.sent, c.returned]), [[4, 1]]);
+  assert.deepEqual(cities(s).map((c) => [c.sent, c.returned]), [[3, 1]]);
 });
 
 test("an order of 7 days ago that never went out is a loss, not invested; sent after all it is open again", () => {
@@ -287,6 +288,7 @@ test("months, weeks and statements are the same orders: every total is the sum o
       near(of((x) => x.profit.real), t.profit.real + t.idle, `${name}: day by day`); near(of((x) => x.ads_real), t.ads_real - t.idle); near(of((x) => x.invested), t.invested);
       for (const f of ["orders", "confirmed", "dispatched", "delivered", "back", "late", "transit"]) assert.equal(of((x) => x[f]), t[f], `${name}: day by day ${f}`);
       for (const f of ["sale", "cost", "packing", "c_del", "c_ret", "c_fuel", "c_vat", "t_inc", "t_sales", "svc_ads", "svc_cs", "fee", "fee_b"]) near(of((x) => x.real[f]), t.real[f], `${name}: day by day ${f}`);
+      assert.equal(t.pending - t.old_pending + t.approved - t.old_approved + m.way_n, s.orders.filter((o) => o.group === "open").length, `${name}: still open`);
       const c = campaigns(p, s); near(c.reduce((a, r) => a + r.profit, 0), t.profit.real + t.idle, `${name}: campaigns`); assert.equal(c.reduce((a, r) => a + r.back, 0), m.returned_n); assert.equal(c.reduce((a, r) => a + r.way, 0), m.way_n);
       if (kind === "statement") near(parcelStatement(p, s).net, s.orders.reduce((a, o) => a + o.profit, 0) - t.idle);
       return flat(t);
