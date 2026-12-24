@@ -35,7 +35,7 @@ function LiveTop({ s, L }) {
         {tile("Product + packing", rs(x.cost + x.packing), L("settled parcel ki", "of settled parcels"))}
         {tile("Courier", rs(x.courier + x.tax + x.return_courier), L("fee, fuel, VAT, tax", "fee, fuel, VAT, tax"))}
         {Math.round(x.svc_ads + x.svc_cs) > 0 && tile("Services", rs(x.svc_ads + x.svc_cs), [x.svc_ads > 0 && `Neezi Ads ${rs(x.svc_ads)}`, x.svc_cs > 0 && `CS ${rs(x.svc_cs)}`].filter(Boolean).join(", "))}
-        {tile("Ads", rs(t.ads_real), L(`settled aur cancel orders ka hissa, kul kharcha ${rs(t.ads + t.ads_tax)}`, `of settled and cancelled orders, ${rs(t.ads + t.ads_tax)} spent in all`))}
+        {tile("Ads", rs(t.ads_real), L(`settled + cancel ke, kul ${rs(t.ads + t.ads_tax)}`, `settled + cancelled, of ${rs(t.ads + t.ads_tax)}`))}
       </div>
       {t.missing_cost > 0 && <div className="pf-note">{L(`${t.missing_cost} orders ke product ki cost nahi lagi, unka profit asal se zyada dikhega. Products tab mein cost add karein.`, `${t.missing_cost} orders have a product without a cost, so their profit looks too high. Add the cost on the Products tab.`)}</div>}
     </>
