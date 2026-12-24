@@ -12,6 +12,7 @@ import './theme.css'
 import './look.css'
 import { billingApi } from './lib/billingApi'
 import { IN_APP, stopPush } from './lib/appShell'
+import { answerWorker, keepWebPush, turnOffWebPush } from './lib/webPush'
 import AppPushCard from './components/AppPushCard'
 import { isPartnerSite } from './lib/partnerApi'
 import { isSupplierSite, isResellerSite } from './lib/marketApi'
@@ -239,6 +240,7 @@ const Team = lazyPage(() => import('./pages/Team'), 'team')
 const Settings = lazyPage(() => import('./pages/Settings'), 'settings', { skeleton: false })
 const Accounts = lazyPage(() => import('./pages/Accounts'), null)
 const ActivityLog = lazyPage(() => import('./pages/ActivityLog'), 'activity-log')
+const DailyReport = lazyPage(() => import('./pages/DailyReport'), 'daily-report')
 const ProfitLoss = lazyPage(() => import('./pages/ProfitLoss'), 'pnl')
 const SupplierLedger = lazyPage(() => import('./pages/SupplierLedger'), 'ledger')
 const BudgetCalculator = lazyPage(() => import('./pages/BudgetCalculator'), 'budget')
@@ -283,6 +285,9 @@ const isValidPhone = (p) => /^\d{11}$/.test(String(p || "").trim())
 const STORE_STORAGE_KEY = 'ne_selected_store_id'
 const persistStoreId = (id) => { try { localStorage.setItem(STORE_STORAGE_KEY, id) } catch {} }
 const getPersistedStoreId = () => { try { return localStorage.getItem(STORE_STORAGE_KEY) } catch { return null } }
+// a notification or the app's widget opens a page of one store: /orders?store=<id>
+const storeInUrl = () => { const id = new URLSearchParams(window.location.search).get('store') || ''; return /^[0-9a-f-]{36}$/.test(id) ? id : null }
+const startStoreId = (ids) => { const id = storeInUrl(); if (id && ids.includes(id)) { persistStoreId(id); return id } return getPersistedStoreId() }
 const clearPersistedStoreId = () => { try { localStorage.removeItem(STORE_STORAGE_KEY) } catch {} }
 
 // Dev-monitoring frontend-infra — sirf localhost/dev build par active hota hai, production
@@ -348,6 +353,7 @@ const NAV_ICONS = {
   products: <svg viewBox="0 0 20 20"><path d="M3 3h6l8 8-6 6-8-8Z"/><circle cx="7" cy="7" r="1.3" fill="currentColor" stroke="none"/></svg>,
   budget: <svg viewBox="0 0 20 20"><rect x="2.5" y="3.5" width="15" height="13" rx="2"/><path d="M2.5 8h15M6 12h2M11 12h3"/></svg>,
   suggestions: <svg viewBox="0 0 20 20"><path d="M10 2.5a5.5 5.5 0 0 0-3 10.1V14h6v-1.4A5.5 5.5 0 0 0 10 2.5Z"/><path d="M8 17h4"/></svg>,
+  'daily-report': <svg viewBox="0 0 20 20"><rect x="4" y="3" width="12" height="14.5" rx="2"/><path d="M7.5 13.5v-2M10 13.5V8M12.5 13.5v-3.5"/></svg>,
   'courier-dashboard': <svg viewBox="0 0 20 20"><rect x="2" y="9" width="7" height="6" rx="1"/><path d="M9 11h3l2 2.5V15H9"/><circle cx="5" cy="16.5" r="1.4"/><circle cx="12.5" cy="16.5" r="1.4"/><path d="M15.5 3v6M18 5.5v3.5"/></svg>,
   whatsapp: <svg viewBox="0 0 20 20"><path d="M5 17l1-3.2A6.5 6.5 0 1 1 9.5 16L5 17Z"/><path d="M7.2 8c0 2.5 2.3 4.8 4.8 4.8"/></svg>,
   'store-connect': <svg viewBox="0 0 20 20"><path d="M8 12 12 8"/><rect x="2" y="9" width="6" height="6" rx="3" transform="rotate(-45 5 12)"/><rect x="12" y="5" width="6" height="6" rx="3" transform="rotate(-45 15 8)"/></svg>,
@@ -411,7 +417,7 @@ function SplashScreen() {
 
 
 // the phone stops getting this account's order notifications first (Android app only)
-const signOutHere = async () => { await stopPush().catch(() => {}); return supabase.auth.signOut({ scope: 'local' }) }
+const signOutHere = async () => { await Promise.all([stopPush().catch(() => {}), turnOffWebPush().catch(() => {})]); return supabase.auth.signOut({ scope: 'local' }) }
 
 function PendingApprovalScreen({ onSignOut, t, body }) {
   return (
@@ -1849,7 +1855,7 @@ function App() {
       // Store chunna sirf store ids par depend karta hai, stats par nahi: pehle select karo taake
       // store ka data foran load hona shuru ho; Master Dashboard ke stats neeche background mein aate hain.
       const storeIds = (stores || []).map(s => s.id)
-      const persistedId = getPersistedStoreId()
+      const persistedId = startStoreId(storeIds)
       const persistedStoreValid = persistedId && storeIds.includes(persistedId)
       if (persistedStoreValid) {
         setSelectedStoreId(persistedId)
@@ -1864,7 +1870,7 @@ function App() {
           persistStoreId(fallbackStoreId)
         }
         const isProductionDomain = window.location.hostname.includes('portal.eneezam.com')
-        if (['/accounts', '/billing', '/master-dashboard/billing', '/master-dashboard/partners', '/master-dashboard/nex', '/master-dashboard/services', '/master-dashboard/seo', '/master-dashboard/marketplace', '/wholesale'].includes(location.pathname)) {
+        if (['/accounts', '/daily-report', '/billing', '/master-dashboard/billing', '/master-dashboard/partners', '/master-dashboard/nex', '/master-dashboard/services', '/master-dashboard/seo', '/master-dashboard/marketplace', '/wholesale'].includes(location.pathname)) {
           // store-independent page — don't bounce a direct load of it
         } else if (isProductionDomain) {
           if (location.pathname !== '/home') {
@@ -1921,8 +1927,8 @@ function App() {
     } else if (profileData?.approved) {
       const us = usPrefetched
       setUserStoresList(us || [])
-      const persistedId = getPersistedStoreId()
       const accessibleIds = (us || []).map(u => u.store_id)
+      const persistedId = startStoreId(accessibleIds)
       if (persistedId && accessibleIds.includes(persistedId)) {
         setSelectedStoreId(persistedId)
       } else if (us && us.length > 0) {
@@ -2029,6 +2035,17 @@ function App() {
     hasStartedBookedLoadRef.current = false
     setActivePeriod("30d") // existing lines ke sath add karo
   }
+
+  // opened from a notification: first the order's store, then the plain address
+  const storeParam = new URLSearchParams(location.search).get('store')
+  useEffect(() => {
+    if (!storeParam || !profileLoaded || !profile) return
+    if (storeInUrl() && (profile.role === 'creator' || userStoresList.some(us => us.store_id === storeParam))) handleSwitchStore(storeParam)
+    navigate(location.pathname, { replace: true })
+  }, [storeParam, profileLoaded, profile])
+  const userIdNow = session?.user?.id
+  useEffect(() => (userIdNow ? answerWorker(navigate) : undefined), [userIdNow, navigate])
+  useEffect(() => { if (userIdNow) keepWebPush(userIdNow).catch(() => {}) }, [userIdNow])
 
   const handlePeriodChange = async (newPeriod) => {
     if (newPeriod === activePeriod) return
@@ -2573,6 +2590,7 @@ function App() {
     { id: 'products', label: t('nav.products') },
     { id: 'dashboard', label: t('nav.dashboard') },
     { id: 'courier-dashboard', label: t('nav.courier-dashboard'), parent: 'dashboard' },
+    { id: 'daily-report', label: t('nav.daily-report'), parent: 'dashboard' },
     { id: 'pnl', label: t('nav.pnl') },
     { id: 'ledger', label: t('nav.ledger'), parent: 'pnl' },
     { id: 'budget', label: t('nav.budget'), parent: 'pnl' },
@@ -2921,6 +2939,7 @@ function App() {
               { id: 'courier-connect', label: t('nav.courier-connect'), menu: 'settings?section=courier-connect' },
               { id: 'meta-connect', label: t('nav.meta-connect'), menu: 'settings?section=meta-connect' },
               { id: 'general', label: t('settings.general'), menu: 'settings?section=general' },
+              { id: 'notifications', label: t('settings.notifications'), menu: 'settings?section=notifications' },
               { id: 'neezi-ads', label: 'Neezi Ads', menu: 'settings?section=neezi-ads' },
               { id: 'cs-support', label: 'CS Support', menu: 'settings?section=cs-support' },
               { id: 'payment-settings', label: t('settings.payments'), menu: 'settings?section=payment-settings' },
@@ -2976,7 +2995,7 @@ function App() {
           )}
 
           <div data-ne-page={navMenu} onClickCapture={IN_APP ? touchPage : undefined} onInputCapture={IN_APP ? touchPage : undefined} className={`ne-content${activeMenu === 'settings' ? ' ne-content-settings' : noCardModules.includes(navMenu) ? ' ne-content-fullscreen' : fullScreenModules.includes(navMenu) ? ' ne-content-notopbar' : ''}`}>
-          {IN_APP && activeMenu === 'home' && <AppPushCard storeId={selectedStoreId} t={t} />}
+          {IN_APP && <AppPushCard userId={session.user.id} show={activeMenu === 'home'} t={t} />}
           {IN_APP && <InstantNote note={instantNote} onUse={showNewData} t={t} />}
           <ErrorBoundary key={`${activeMenu}:${pageTurn}`}>
             {((ordersPending && ORDERS_DEPENDENT_PAGES.includes(activeMenu)) || (storePending && STORE_DEPENDENT_PAGES.includes(activeMenu))) && hasAccess(activeMenu) && <PageSkeletonFor menu={activeMenu} />}
@@ -2989,7 +3008,7 @@ function App() {
                 bumpLive={bumpLive}
               />
             )}
-            {orderDetailId && hasAccess('orders') && !storePending && selectedStoreId && (
+            {orderDetailId && hasAccess('orders') && !storePending && selectedStoreId && !storeParam && (
               <OrderDetail orderId={orderDetailId} storeId={selectedStoreId} cfUrl={CF_URL} />
             )}
             {activeMenu === 'home' && (
@@ -3065,6 +3084,9 @@ function App() {
                 onStoreNameChanged={(name) => setUserStoresList((list) => list.map((us) => (us.store_id === selectedStoreId ? { ...us, stores: { ...us.stores, store_name: name } } : us)))}
               />
             )}
+            {activeMenu === 'daily-report' && hasAccess('daily-report') && (
+              <DailyReport onOpenStore={(id) => navigate(`/orders?store=${id}`)} />
+            )}
             {activeMenu === 'pnl' && hasAccess('pnl') && !storePending && (
               <ProfitLoss storeId={selectedStoreId} ordersStore={ordersStore} cfUrl={CF_URL} />
             )}
@@ -3098,7 +3120,7 @@ function App() {
               <StoreGrowthPage storeId={selectedStoreId} page={activeMenu.slice('online-store/'.length)} />
             )}
             <NeeziJobPill onOpen={() => { if (activeMenu !== 'online-store') navigate('/online-store') }} />
-            {!['home', 'wholesale', 'dashboard', 'store-connect', 'online-store', 'theme-editor', 'products', 'finance-statement', 'nex-statement', 'meta-connect', 'ads', 'orders', 'whatsapp', 'team', 'activity-log', 'settings', 'pnl', 'ledger', 'returns', 'budget', 'courier', 'courier-connect', 'courier-dashboard', 'courier-dashboard/detailed', 'master-dashboard/dev-monitor', 'master-dashboard/gemini-monitor', 'master-dashboard/ui-editor', 'master-dashboard/agnes-monitor', 'online-store/collections', 'online-store/menus', 'online-store/campaigns', 'online-store/social-proof', 'online-store/reviews'].includes(navMenu) && (
+            {!['home', 'daily-report', 'wholesale', 'dashboard', 'store-connect', 'online-store', 'theme-editor', 'products', 'finance-statement', 'nex-statement', 'meta-connect', 'ads', 'orders', 'whatsapp', 'team', 'activity-log', 'settings', 'pnl', 'ledger', 'returns', 'budget', 'courier', 'courier-connect', 'courier-dashboard', 'courier-dashboard/detailed', 'master-dashboard/dev-monitor', 'master-dashboard/gemini-monitor', 'master-dashboard/ui-editor', 'master-dashboard/agnes-monitor', 'online-store/collections', 'online-store/menus', 'online-store/campaigns', 'online-store/social-proof', 'online-store/reviews'].includes(navMenu) && (
               <div style={{ padding: '1.25rem' }}>
                 <div style={{ background: 'var(--ne-surface)', border: '1px solid var(--ne-border)', borderRadius: 14, padding: '2rem', textAlign: 'center' }}>
                   <h2 style={{ color: '#fff', marginBottom: 8 }}>{pageTitleLookup.find(m => m.id === navMenu)?.label}</h2>

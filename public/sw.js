@@ -9,13 +9,16 @@
  *     fails, the saved index.html, so the portal still opens.
  *   - inside the Android app (it says so with a message, see lib/appShell.js): the saved index.html at once, and the new one
  *     behind it. A new version is saved only together with its own files, and is used the next time the app opens.
+ * It also shows the notifications of this computer (end of this file).
  * Data (api.eneezam.com, Supabase, other hosts) and anything that is not a GET is never touched.
  * Kill switch: serving a sw.js that only unregisters itself removes this worker from every browser.
  */
 const SHELL = "ne-shell-v1";
 // v2 (2026-12-03): v1 could hold a broken copy (see rightType), so every browser drops it once
 const ASSETS = "ne-assets-v2";
-const KEEP = [SHELL, ASSETS];
+// this browser's own key for the notifications (lib/webPush.js); kept through updates
+const NOTIFY = "ne-notify-v1";
+const KEEP = [SHELL, ASSETS, NOTIFY];
 const MAX_ASSETS = 600;
 const NAV_TIMEOUT_MS = 6000;
 
@@ -165,4 +168,81 @@ self.addEventListener("fetch", (event) => {
   if (req.mode === "navigate") { event.respondWith(openPage(event, req)); return; }
   if (url.pathname.startsWith("/assets/")) { event.respondWith(cacheFirst(req)); return; }
   if (url.pathname.startsWith("/brand/") || /\.(woff2?|png|svg|webp|jpe?g|ico)$/.test(url.pathname)) event.respondWith(staleWhileRevalidate(event, req));
+});
+
+// ---------------------------------------------------------------- notifications (worker notify.js sends them, lib/webPush.js switches them on)
+// A browser gives two buttons. A new order: WhatsApp and Kholein; after WhatsApp: Approve and Not Answering, saved with this
+// browser's own key. A service worker can not play a sound: an open portal tab plays ours, else the computer's own sound is heard.
+const SERVERS = ["https://api.eneezam.com", "https://neezam-erp.chmabdulsamee9.workers.dev"];
+const OPEN = { action: "open", title: "Kholein" };
+const DECIDE = [{ action: "Approved", title: "Approve" }, { action: "Not Answering", title: "Not Answering" }];
+const ICON = "/eneezam-icon.png";
+
+async function askServer(path, body) {
+  const saved = await (await caches.open(NOTIFY)).match("/__device");
+  if (!saved) throw new Error("no key");
+  const { key } = await saved.json();
+  let last;
+  for (const server of SERVERS) {
+    try {
+      const res = await withTimeout(fetch(server + path, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Device ${key}` }, body: JSON.stringify(body) }), 6000);
+      return await res.json();
+    } catch (e) { last = e; }
+  }
+  throw last;
+}
+const askTab = (tab, msg) => new Promise((done) => {
+  const line = new MessageChannel();
+  line.port1.onmessage = (e) => done(e.data === true);
+  setTimeout(() => done(false), 800);
+  tab.postMessage(msg, [line.port2]);
+});
+async function firstTab(msg) {
+  for (const tab of await self.clients.matchAll({ type: "window" })) if (await askTab(tab, msg)) return tab;
+  return null;
+}
+const portalPath = (p) => (/^\/[a-z0-9/-]{1,90}$/.test(p || "") && !p.startsWith("//") ? p : "/home");
+
+const orderPath = (d) => (d.test ? "/orders" : `/orders${d.id.length === 36 ? `/${d.id}` : ""}?store=${d.store}`);
+function showOrder(d, step, note) {
+  const c = d.card, actions = step === "decide" ? DECIDE : step === "done" ? [] : c && c.wa ? [{ action: "whatsapp", title: "WhatsApp" }, OPEN] : [OPEN];
+  return self.registration.showNotification(d.title, {
+    body: [note, c ? c.lines.join("\n") : d.body].filter(Boolean).join("\n"), icon: (c && c.image) || ICON, badge: ICON, tag: `order:${d.id}`, renotify: true,
+    silent: step !== "new" || d.silent, requireInteraction: step === "decide", actions, data: { ...d, step },
+  });
+}
+
+self.addEventListener("push", (event) => {
+  let m;
+  try { m = event.data.json(); } catch { return; }
+  event.waitUntil((async () => {
+    const isOrder = m.k === "new_order" && m.id, test = m.test === "1";
+    let card = null;
+    if (isOrder && test) card = { lines: ["Test product x 2", "SKU TEST1 · Qty 2", "Rs 2,500 · Lahore"], wa: "test" };
+    else if (isOrder) card = await askServer("/notify/app/order", { store: m.s, id: m.id }).then((o) => (o.error ? null : { lines: o.lines, image: o.image, wa: o.wa, wa_text: o.wa_text }), () => null);
+    const silent = m.ch === "quiet" || !!(await firstTab({ neSound: m.ch }));
+    if (isOrder) return showOrder({ id: String(m.id), store: m.s, title: m.title, body: m.body, test, silent, card }, "new");
+    return self.registration.showNotification(m.title, { body: m.body, icon: ICON, badge: ICON, silent, tag: m.k === "pending" || m.k === "report" ? m.k : `${m.k}:${Date.now()}`, renotify: true, data: { path: portalPath(m.path) } });
+  })());
+});
+
+async function openPortal(path) {
+  const tab = await firstTab({ neOpen: path });
+  if (tab) return tab.focus();
+  return self.clients.openWindow(path);
+}
+async function decideOrder(d, status) {
+  if (d.test) return showOrder(d, "done", `Test theek hai (${status}), asal mein kuch save nahi hua`);
+  const r = await askServer("/notify/app/decide", { store: d.store, id: d.id, status }).catch(() => ({ error: "Internet nahi chal raha, dobara koshish karein" }));
+  return r.error ? showOrder(d, "decide", r.error) : showOrder(d, "done", `Save ho gaya: ${r.status}`);
+}
+self.addEventListener("notificationclick", (event) => {
+  const n = event.notification, d = n.data || {}, act = event.action;
+  n.close();
+  if (act === "whatsapp") {
+    // the window first: a browser only allows it right after the click
+    const opened = d.test ? null : self.clients.openWindow(`https://wa.me/${d.card.wa}?text=${encodeURIComponent(d.card.wa_text || "")}`);
+    event.waitUntil(Promise.all([opened, showOrder(d, "decide", "Customer ne kya kaha?")]));
+  } else if (act === "Approved" || act === "Not Answering") event.waitUntil(decideOrder(d, act));
+  else event.waitUntil(openPortal(d.id ? orderPath(d) : portalPath(d.path)));
 });

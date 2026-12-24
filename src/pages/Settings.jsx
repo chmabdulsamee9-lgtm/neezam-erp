@@ -29,6 +29,7 @@ const TaxSettings = lazy(() => import("./TaxSettings"));
 const ServiceSettings = lazy(() => import("./ServiceSettings"));
 // Domains: the native store, its subdomain and custom domains (moved here from Store Connect, which now only connects Shopify)
 const StoreConnect = lazy(() => import("./StoreConnect"));
+const NotifySettings = lazy(() => import("./NotifySettings"));
 
 export default function Settings({ profile, onBack, hasAccess, currentStoreInfo, userEmail, storeId, storeName, eneezamId, cfUrl, onOpenOnlineStore, onStoreNameChanged, onOpenAds, onAdsService }) {
   const [lang] = useLanguage();
@@ -64,15 +65,16 @@ export default function Settings({ profile, onBack, hasAccess, currentStoreInfo,
   const localSections = useMemo(() => {
     const items = [];
     // the user, 2026-12-24: not on portal.eneezam.com, only on dev. Rendering below follows this list (activeSection).
-    if (isDevEnv() && profile?.role === "admin") items.push({ id: "brand", label: t("settings.addNewBrand"), icon: "store" });
+    if (isDevEnv() && isPrivileged) items.push({ id: "brand", label: t("settings.addNewBrand"), icon: "store" });
     return items;
-  }, [profile?.role, t]);
+  }, [isPrivileged, t]);
 
   // Rendered inline below; each entry only exists if it passes the same hasAccess/role check
   // App.jsx applies to the standalone route, and rendering is keyed off this list.
   const embeddedSections = useMemo(() => {
     const items = [];
     items.push({ id: "general", label: t("settings.general"), icon: "settings" }); // every store member; editing is admin/creator only
+    items.push({ id: "notifications", label: t("settings.notifications"), icon: "bell" }); // the person's own; which kinds is decided by the worker
     if (hasAccess?.("store-connect")) items.push({ id: "domains", label: t("settings.domains"), icon: "link" });
     if (hasAccess?.("whatsapp")) items.push({ id: "whatsapp", label: t("nav.whatsapp"), icon: "comment" });
     if (hasAccess?.("courier-connect")) items.push({ id: "courier-connect", label: t("nav.courier-connect"), icon: "truck" });
@@ -208,6 +210,7 @@ export default function Settings({ profile, onBack, hasAccess, currentStoreInfo,
             {activeSection === "tax-settings" && <TaxSettings storeId={storeId} cfUrl={cfUrl} />}
             {activeSection === "checkout-settings" && <CheckoutSettings storeId={storeId} cfUrl={cfUrl} />}
             {activeSection === "shipping-settings" && <ShippingSettings storeId={storeId} cfUrl={cfUrl} />}
+            {activeSection === "notifications" && <NotifySettings userId={profile?.id} />}
             {activeSection === "team" && <Team storeId={storeId} storeName={storeName} eneezamId={eneezamId} cfUrl={cfUrl} />}
             {activeSection === "activity-log" && <ActivityLog storeId={storeId} />}
           </Suspense>
@@ -219,7 +222,7 @@ export default function Settings({ profile, onBack, hasAccess, currentStoreInfo,
           </SettingsCard>
         )}
 
-        {activeSection === "brand" && profile?.role === "admin" && (
+        {activeSection === "brand" && isPrivileged && (
           <SettingsCard>
             <h2 style={{ margin: "0 0 1rem", fontSize: 15, color: "var(--ne-text)", fontWeight: 700 }}>{t("settings.addNewBrand")}</h2>
             <p style={{ fontSize: 12, color: "var(--ne-muted)", margin: "0 0 10px" }}>{t("settings.addBrandHint")}</p>
