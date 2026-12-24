@@ -183,6 +183,17 @@ test("the example agreed with the user: 12 orders, 4,000 ads, 8 sent, 5 delivere
   near(s.products.find((x) => x.id === "1").profit.real, 730); near(s.products.find((x) => x.id === "2").profit.real, -170);
   const sent = run(rows.map((o) => (o.stage === "cancelled" ? o : { ...o, stage: "transit", closed: null, paid: false }))).total;
   near(sent.profit.real, -1300); near(sent.invested, 5000);
+  // the same day looked at 3 days later: the cancelled orders' 1,300 are not cut yet, the expected profit already has them
+  const young = summarize(prepare({ ...base(rows.map((o) => (o.stage === "cancelled" ? o : { ...o, stage: "transit", closed: null, paid: false })), { ads: spend, facts: true }), today: "2026-12-08" }), { from: d, to: d }).total;
+  near(young.profit.real, 0); near(young.hold, 1300); near(young.gone, 0); near(young.invested, 5000); near(young.profit.expected, sent.profit.expected);
+  const st = (today) => { const p = prepare({ ...base(rows.map((o) => (o.stage === "delivered" ? { ...o, paid: false } : o)), { ads: spend, facts: true }), today }); return parcelStatement(p, summarize(p, { from: d, to: d })); };
+  assert.equal(st("2026-12-11").rows.find((o) => o.stage === "delivered").group, "due", "delivered, not paid: still waiting");
+  near(st("2026-12-11").days[0].profit, -1850); near(st("2026-12-12").days[0].profit, -1850 - 1300);
+  const stated = run(rows.map((o) => ({ ...o, paid: false, stated: true }))).total;
+  near(stated.profit.real, 560, "in a statement that is not paid yet: counts"); near(stated.due, 8500 - 340 - 1600); assert.deepEqual([stated.due_n, stated.due_stated_n, stated.got], [8, 8, 0]); near(stated.due_stated, stated.due);
+  near(s.total.got, 6560); assert.deepEqual([s.total.got_n, s.total.due], [8, 0]);
+  const dex = run(rows.map((o) => ({ ...o, courier: "DEX" }))).total;
+  near(dex.unknown, 6560); assert.equal(dex.got, 0, "no payment record of another courier");
   const half = run(rows.map((o) => (o.stage === "returned" ? { ...o, stage: "returning", closed: null, paid: false } : o))).total;
   near(half.profit.real, 2410); near(half.invested, 1950);
 });

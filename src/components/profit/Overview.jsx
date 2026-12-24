@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { metrics, simulator, findings } from "../../lib/profitCalc";
 import { rs, pct, tone, dayName, periodName, periodShort } from "./bits";
-import { moneyLines, useOpenCols, MoneyNow } from "./money";
+import { moneyLines, useOpenCols, MoneyNow, CourierMoney } from "./money";
 
 // The first tab of Profit / Loss: the result, how the orders moved, where the money went, what is wrong and what would help.
 
@@ -229,7 +229,7 @@ export default function Overview({ p, s, prev, kind, name, trend, onPick, onTab,
           <span className="k">{p.facts ? L("Asal profit", "Real profit") : basis === "statement" ? L("Is statement ka net profit", "Net profit of this statement") : L("Net profit ab tak", "Net profit so far")}, {name}</span>
           <span className={`v ${tone(t.profit.real)}`}>{rs(t.profit.real)}</span>
           <span className="s">{p.facts
-            ? L(`${t.real_n} parcel ki payment settle ho chuki, cancel orders ke ads bhi kat chuke. Baqi orders pe laga paisa nuqsan nahi, invested hai.`, `${t.real_n} parcels are paid and settled, and the ads of cancelled orders are taken off. Money in the other orders is not a loss, it is invested.`)
+            ? L(`${t.real_n} parcel courier ki statement mein aa chuke, 7 din purane cancel orders ke ads bhi kat chuke. Baqi orders pe laga paisa nuqsan nahi, invested hai.`, `${t.real_n} parcels are in a courier statement, and the ads of cancelled orders older than 7 days are taken off. Money in the other orders is not a loss, it is invested.`)
             : basis === "statement"
             ? L(`${t.delivered} parcel deliver aur ${t.returned} return hue. Ads inhi dino ke hain.`, `${t.delivered} parcels delivered and ${t.returned} returned. Ads are those of the same days.`)
             : open ? L(`Is mein ${t.delivered + t.returned + t.lost} parcel ka hisab band hai, magar ads poore kat chuke hain. ${open} parcel ka faisla baqi hai.`, `${t.delivered + t.returned + t.lost} parcels are settled, but all the ads are already taken off. ${open} parcels are still open.`)
@@ -254,6 +254,7 @@ export default function Overview({ p, s, prev, kind, name, trend, onPick, onTab,
         {kind !== "custom" && <Trend kind={kind} items={trend} current={s.from} onPick={onPick} L={L} />}
       </div>
 
+      {p.facts && <CourierMoney t={t} L={L} />}
       {p.facts && <MoneyNow t={t} L={L} />}
       {basis === "order" && <Counts t={t} L={L} />}
       <div className="pf-tiles">

@@ -1,6 +1,7 @@
 /* eslint-disable react-refresh/only-export-components */
 import { useState } from "react";
-import { rs, tone } from "./bits";
+import { rs, tone, dayName, periodName } from "./bits";
+import { periodOf, shift, CUT_AFTER } from "../../lib/profitCalc";
 
 // The money of an order, a product or a period in one fixed order, the same on every tab (user 2026-12-21):
 // sale -> product -> courier -> return / lost -> advertiser fee -> services (eNeezam) -> ads -> other -> profit or loss.
@@ -116,20 +117,39 @@ export function Sequence({ v, L, result, extra }) {
 /** where an order's money stands, in the last two cells of a row: profit only when it is settled; before that what is invested in it */
 export function ResultCells({ o, live, L }) {
   if (!live) return <td className={tone(o.profit)}>{rs(o.profit)}</td>;
-  const wait = o.group === "due" || o.group === "open", then = o.group === "due" ? o.profit : o.if_delivered;
+  const due = o.group === "due", wait = due || o.group === "open", then = due ? o.profit : o.if_delivered;
+  const st = due && o.courier === "NeX" && o.closed ? periodName("statement", periodOf("statement", o.closed)) : "";
   return (
     <>
       <td className="hide-s">{wait ? rs(o.invested) : "—"}</td>
       <td className={o.settled ? tone(o.profit) : ""}>
-        {o.settled ? rs(o.profit) : o.group === "cancelled" ? (Math.round(o.profit) ? <span className="neg">{rs(o.profit)}</span> : "—") : <span className="pf-small">{L("baqi", "waiting")}</span>}
-        {wait && then != null && <div className="pf-small">{o.group === "due" ? L(`payment pe ${rs(then)}`, `${rs(then)} when paid`) : L(`deliver pe ${rs(then)}`, `${rs(then)} if delivered`)}</div>}
+        {o.settled ? rs(o.profit) : o.group === "cancelled" ? (!Math.round(o.profit) ? "—" : o.hold ? <span className="pf-small">{L(`${rs(o.profit)}, ${dayName(shift(o.d, CUT_AFTER))} ko katega`, `${rs(o.profit)}, taken off on ${dayName(shift(o.d, CUT_AFTER))}`)}</span> : <span className="neg">{rs(o.profit)}</span>) : <span className="pf-small">{due ? L("statement baqi", "statement pending") : L("baqi", "waiting")}</span>}
+        {st && <div className="pf-small">{L(`${st} wali`, st)}</div>}
+        {wait && then != null && <div className="pf-small">{o.group === "due" ? L(`statement mein ${rs(then)}`, `${rs(then)} in the statement`) : L(`deliver pe ${rs(then)}`, `${rs(then)} if delivered`)}</div>}
       </td>
     </>
   );
 }
 export const resultHead = (live, L) => (live ? [["inv", L("Invested", "Invested"), "hide-s"], ["n", L("Asal profit", "Real profit")]] : [["n", "Profit / Loss"]]);
 
-/** the money that is not settled yet: invested in orders, waiting at the courier, gone on cancelled orders (t = a summary's total) */
+/** the courier's money of a period: what is due for its closed parcels, what has come and what is still to come */
+export function CourierMoney({ t, L }) {
+  if (!t.got_n && !t.due_n && !t.unknown_n) return null;
+  const tile = (k, v, note, cls = "") => <div key={k}><span>{k}</span><b className={cls}>{rs(v)}</b><small>{note}</small></div>;
+  const parcels = (n) => L(`${n} parcel`, `${n} parcels`), made = t.due_n - t.due_stated_n;
+  return (
+    <div className="pf-tiles">
+      {tile(L("Courier se kul banta hai", "Courier owes in all"), t.got + t.due + t.unknown, `${parcels(t.got_n + t.due_n + t.unknown_n)}, ${L("COD se fee aur tax kaat ke", "COD less its fees and tax")}`)}
+      {t.got_n + t.due_n > 0 && tile(L("Aa chuka", "Received"), t.got, `${parcels(t.got_n)}, ${L("services fee katne se pehle", "before the services fee")}`, "pos")}
+      {t.got_n + t.due_n > 0 && tile(L("Aana baqi", "Still to come"), t.due, `${parcels(t.due_n)}${Math.round(t.due_fees) ? L(`, services ke ${rs(t.due_fees)} katenge`, `, ${rs(t.due_fees)} of it for services`) : ""}`)}
+      {t.due_stated_n > 0 && tile(L("Statement bani, payment baqi", "In a statement, not paid"), t.due_stated, parcels(t.due_stated_n))}
+      {t.due_stated_n > 0 && made > 0 && tile(L("Statement banni baqi", "Statement not made yet"), t.due - t.due_stated, parcels(made))}
+      {t.unknown_n > 0 && tile(L("NeX ke ilawa courier", "Other couriers"), t.unknown, `${parcels(t.unknown_n)}, ${L("payment ka record nahi", "no record of the payment")}`)}
+    </div>
+  );
+}
+
+/** the money that is not settled yet: invested in orders, gone on cancelled orders (t = a summary's total) */
 export function MoneyNow({ t, L }) {
   const line = (k, v, note, cls = "", part) => Math.round(v) ? <div key={k} className={part ? "part" : ""}><dt>{k}{note && <small> {note}</small>}</dt><dd className={cls}>{rs(v)}</dd></div> : null;
   return (
@@ -140,8 +160,8 @@ export function MoneyNow({ t, L }) {
         {line("Ads", t.inv.ads, "", "", true)}
         {line(L("Product + packing (bheja hua maal)", "Product + packing (goods sent out)"), t.inv.goods, "", "", true)}
         {line("CS fee", t.inv.cs, "", "", true)}
-        {line(L("Courier se aana baqi", "Courier still has to pay"), t.due, L(`${t.due_n} parcel${t.due_fees ? `, is mein se services ke ${rs(t.due_fees)} katenge` : ""}`, `${t.due_n} parcels${t.due_fees ? `, ${rs(t.due_fees)} of it goes to services` : ""}`), "pos")}
         {line(L("Cancel orders pe gaya", "Gone on cancelled orders"), -t.gone, L("wapas nahi aayega, asal profit se kat chuka", "does not come back, already taken off the real profit"), "neg")}
+        {line(L("Cancel orders pe, abhi kata nahi", "On cancelled orders, not taken off yet"), -t.hold, L(`order ke ${CUT_AFTER} din baad asal profit se katega`, `comes off the real profit ${CUT_AFTER} days after the order`))}
         {line(L("Ads, jis din koi order nahi aaya", "Ads on days without any order"), -t.idle, "", "neg")}
       </dl>
     </div>

@@ -74,7 +74,7 @@ export function Orders({ s, p, L }) {
       <div className="pf-scroll"><table className="pf-orders pf-state">
         <MoneyHead lead={[["o", "Order"], ["st", "Status", "hide-s"], ["c", L("Sheher", "City"), "hide-s"]]} tail={resultHead(s.live, L)} cols={cols} oc={oc} L={L} />
         <tbody>
-          <tr className="total"><td>{L("Kul", "Total")}<span className="only-s">, {list.length} orders</span></td><td className="hide-s">{list.length} orders</td><td className="hide-s" /><MoneyCells v={sum} cols={cols} oc={oc} />{s.live && <td className="hide-s">{rs(list.reduce((a, o) => a + (o.invested || 0), 0))}</td>}<Money n={s.live ? list.reduce((a, o) => a + (o.settled || o.group === "cancelled" ? o.profit : 0), 0) : sum.net || 0} /></tr>
+          <tr className="total"><td>{L("Kul", "Total")}<span className="only-s">, {list.length} orders</span></td><td className="hide-s">{list.length} orders</td><td className="hide-s" /><MoneyCells v={sum} cols={cols} oc={oc} />{s.live && <td className="hide-s">{rs(list.reduce((a, o) => a + (o.invested || 0), 0))}</td>}<Money n={s.live ? list.reduce((a, o) => a + (o.counted ? o.profit : 0), 0) : sum.net || 0} /></tr>
           {list.slice(at * SIZE, at * SIZE + SIZE).map((o) => {
             const settled = ["delivered", "returned", "lost"].includes(o.stage), x = v.get(o.id);
             const status = <span className="pf-st"><i style={{ background: STAGES[o.stage][2] }} />{L(STAGES[o.stage][0], STAGES[o.stage][1])}</span>;
