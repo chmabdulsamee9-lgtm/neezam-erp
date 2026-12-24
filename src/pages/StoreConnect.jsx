@@ -829,7 +829,7 @@ export default function StoreConnect({ storeId, mode = "shopify" }) {
           <p style={{ margin: 0, fontSize: 14 }}>{t("store.noStoreConnected")}</p>
         </div>
       ) : (
-        <div style={{ display: "grid", gap: 12 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12 }}>
           {stores.map((store) => {
           const syncEntry = syncMap[store.id] || {};
           const syncPct = syncEntry.totalCount ? Math.round((syncEntry.syncedCount / syncEntry.totalCount) * 100) : null;
@@ -844,7 +844,7 @@ export default function StoreConnect({ storeId, mode = "shopify" }) {
               <div style={{
                 display: "flex",
                 alignItems: "center",
-                justifyContent: "space-between",
+                justifyContent: "space-between", flexWrap: "wrap", gap: 10,
                 marginBottom: 12,
               }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
