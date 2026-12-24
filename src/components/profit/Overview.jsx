@@ -46,7 +46,7 @@ function Counts({ t, m, pm, L }) {
     [L("Dispatch hue", "Dispatched"), t.dispatched, L(`${pct(m.dispatch)} confirm ka`, `${pct(m.dispatch)} of confirmed`), "", pm?.dispatch],
     [L("Deliver hue", "Delivered"), t.delivered, L(`${pct(m.delivery)} dispatch ka`, `${pct(m.delivery)} of dispatched`), "var(--ne-success)", pm?.delivery],
     [L("Return, wapas aa rahe", "Returned, coming back"), t.back, L(`${pct(m.returned)} dispatch ka`, `${pct(m.returned)} of dispatched`), "var(--ne-danger)", pm?.returned],
-    [L("Raste mein", "On the way"), t.transit, L(`${of(t.transit, t.dispatched)} dispatch ka`, `${of(t.transit, t.dispatched)} of dispatched`), "var(--ne-accent)"],
+    [L("Raste mein", "On the way"), t.transit, <>{L(`${of(t.transit, t.dispatched)} dispatch ka`, `${of(t.transit, t.dispatched)} of dispatched`)}{t.late > 0 && <><br />{L(`${t.late} ko 7+ din, return gina`, `${t.late} late, as returns`)}</>}</>, "var(--ne-accent)"],
     [L("Faisla baqi", "Still open"), open, L(`${t.pending} confirm hona, ${t.approved} book hona baqi`, `${t.pending} to confirm, ${t.approved} to book`)],
   ];
   return <div className="pf-tiles pf-counts">{cells.map(([k, n, note, dot, was]) => <div key={k}><span>{dot && <i style={{ background: dot }} />}{k}</span><b>{n.toLocaleString()}</b><small>{note}{was != null && <><br />{L("pichla", "before")} {pct(was)}</>}</small></div>)}</div>;
@@ -116,7 +116,7 @@ function Returns({ s, m, L, onOpen }) {
     <div className="pf-card pf-loss">
       <h2 className="pf-h">{L("Returns ka seedha nuqsan", "Straight loss on returns")}</h2>
       <span className="big neg">{rs(-m.return_total)}</span>
-      <span className="s">{L(`${t.back} parcel wapas aaye ya aa rahe hain, har ek pe ${rs(m.return_each)} gaye`, `${t.back} parcels came back or are on their way back, ${rs(m.return_each)} lost on each`)}</span>
+      <span className="s">{L(`${t.back} parcel wapas aaye ya aa rahe hain${t.late ? ` aur ${t.late} ko 7 din se zyada ho gaye` : ""}, har ek pe ${rs(m.return_each)} gaye`, `${t.back} parcels came back or are on their way back${t.late ? `, ${t.late} are late and counted too` : ""}, ${rs(m.return_each)} lost on each`)}</span>
       <dl className="pf-list">
         <div><dt>{L("Courier charges", "Courier charges")}</dt><dd>{rs(t.real.return_courier)}</dd></div>
         <div><dt>{L("Packing / product ka nuqsan", "Packing and product loss")}</dt><dd>{rs(t.real.return_loss)}</dd></div>
@@ -133,7 +133,7 @@ function findingText(f, L) {
   const v = f.v;
   const t = {
     missing_cost: () => [L(`${v.n} variant ki cost nahi lagi`, `${v.n} ${v.n === 1 ? "variant has" : "variants have"} no cost`), L(`${v.orders} order ka profit asal se zyada dikh raha hai. Cost daal dein.`, `The profit of ${v.orders} ${v.orders === 1 ? "order" : "orders"} looks higher than it is. Add the cost.`)],
-    stuck: () => [L(`${v.n} parcel 10 din se raste mein hain`, `${v.n} ${v.n === 1 ? "parcel is" : "parcels are"} on the way for 10+ days`), L("Courier se poochein, der ho to customer lene se mana kar deta hai. Raqam inka COD hai.", "Ask the courier: customers refuse late parcels. The amount is their COD.")],
+    stuck: () => [L(`${v.n} parcel 7 din se zyada raste mein hain`, `${v.n} ${v.n === 1 ? "parcel is" : "parcels are"} on the way for more than 7 days`), L("Aise 100 mein se sirf 18 deliver hote hain. Aaj hi courier aur customer se baat karein. Raqam inka COD hai.", "Only 18 in 100 of such parcels are delivered. Call the courier and the customer today. The amount is their COD.")],
     return_stuck: () => [L(`${v.n} return parcel abhi tak wapas nahi pohnche`, `${v.n} returns have not reached you yet`), L("15 din se zyada ho gaye. Raqam inke maal ki cost hai, courier se wapsi pakki karein.", "Booked over 15 days ago. The amount is the cost of the goods, so follow up with the courier.")],
     not_booked: () => [L(`${v.n} confirm order book nahi hue`, `${v.n} confirmed orders are not booked`), L("2 din ya zyada ho gaye. Aaj hi book karein, raqam inka COD hai.", "Waiting for 2 days or more. Book them today. The amount is their COD.")],
     lost: () => [L(`${v.n} parcel gum ya damage`, `${v.n} parcels lost or damaged`), L("Courier se claim karein. Raqam inka COD hai.", "Claim them from the courier. The amount is their COD.")],
@@ -229,7 +229,7 @@ export default function Overview({ p, s, prev, kind, name, trend, onPick, onTab,
           <span className="k">{p.facts ? L("Asal profit", "Real profit") : basis === "statement" ? L("Is statement ka net profit", "Net profit of this statement") : L("Net profit ab tak", "Net profit so far")}, {name}</span>
           <span className={`v ${tone(t.profit.real)}`}>{rs(t.profit.real)}</span>
           <span className="s">{p.facts
-            ? L(`${t.real_n} parcel deliver ya return hue (wapas aane wale bhi), 7 din purane cancel orders ke ads bhi kat chuke. ${t.got_n} ki payment courier se aa chuki. Raste wale orders ka paisa invested hai.`, `${t.real_n} parcels delivered or returned (also those coming back), less the ads of cancelled orders older than 7 days. The courier has paid ${t.got_n} of them. Money in orders still on the way is invested.`)
+            ? L(`${t.real_n - t.late} parcel deliver ya return hue (wapas aane wale bhi)${t.late ? `, aur ${t.late} parcel 7 din se zyada raste mein hain, unhein return gina hai` : ""}. 7 din purane cancel orders ke ads bhi kat chuke. ${t.got_n} ki payment courier se aa chuki. Raste wale orders ka paisa invested hai.`, `${t.real_n - t.late} parcels delivered or returned (also those coming back)${t.late ? `, ${t.late} on the way for more than 7 days counted as returns` : ""}, less the ads of cancelled orders older than 7 days. The courier has paid ${t.got_n} of them. Money in orders still on the way is invested.`)
             : basis === "statement"
             ? L(`${t.delivered} parcel deliver aur ${t.returned} return hue. Ads inhi dino ke hain.`, `${t.delivered} parcels delivered and ${t.returned} returned. Ads are those of the same days.`)
             : open ? L(`Is mein ${t.delivered + t.returned + t.lost} parcel ka hisab band hai, magar ads poore kat chuke hain. ${open} parcel ka faisla baqi hai.`, `${t.delivered + t.returned + t.lost} parcels are settled, but all the ads are already taken off. ${open} parcels are still open.`)

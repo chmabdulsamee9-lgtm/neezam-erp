@@ -1,7 +1,7 @@
 /* eslint-disable react-refresh/only-export-components */
 import { useState } from "react";
 import { rs, num, tone, dayName, periodName } from "./bits";
-import { periodOf, shift, CUT_AFTER } from "../../lib/profitCalc";
+import { periodOf, shift, CUT_AFTER, LATE_AFTER } from "../../lib/profitCalc";
 
 // The money of an order, a product or a period in one fixed order, the same on every tab (user 2026-12-21):
 // sale -> product -> courier -> return / lost -> extra costs per order -> services (eNeezam) -> ads -> other -> profit or loss.
@@ -117,7 +117,7 @@ export function Sequence({ v, L, result, extra }) {
 /** which statement of the courier the parcel is in, or will be */
 export function payNote(o, L) {
   const st = o.settled && !o.firm && o.courier === "NeX" && o.closed ? periodName("statement", periodOf("statement", o.closed)) : "";
-  return !o.settled ? "" : o.firm ? (o.courier === "NeX" ? L("courier ne pay kar diya", "paid by the courier") : "") : o.stage === "returning" ? L("wapas aa raha hai", "on its way back") : o.stage === "lost" ? "" : o.stated ? L(`${st} statement, payment baqi`, `statement ${st}, not paid`) : L(`${st} statement baqi`, `statement ${st} pending`);
+  return !o.settled ? "" : o.late ? L(`${LATE_AFTER} din se zyada raste mein, is liye return gina hai. Deliver hua to khud theek ho jayega`, `on the way for more than ${LATE_AFTER} days, so counted as a return. It corrects itself if it is delivered`) : o.firm ? (o.courier === "NeX" ? L("courier ne pay kar diya", "paid by the courier") : "") : o.stage === "returning" ? L("wapas aa raha hai", "on its way back") : o.stage === "lost" ? "" : o.stated ? L(`${st} statement, payment baqi`, `statement ${st}, not paid`) : L(`${st} statement baqi`, `statement ${st} pending`);
 }
 /** where an order's money stands, in the last two cells of a row. Delivered, coming back and returned count at once: pale until the
  *  courier has paid, solid after that. An open order shows what is invested in it */

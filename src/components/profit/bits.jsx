@@ -27,6 +27,7 @@ export const STAGES = {
   approved: ["Confirm, book nahi hue", "Confirmed, not booked", "var(--ne-warning)"],
   courier_cancelled: ["Courier ne nahi uthaya", "Not picked up", "var(--ne-muted)"],
   transit: ["Raste mein", "On the way", "var(--ne-accent)"],
+  late: ["Raste mein, 7+ din", "On the way, 7+ days", "var(--ne-warning)"],
   returning: ["Wapas aa rahe hain", "Coming back", "var(--ne-warning)"],
   delivered: ["Delivered", "Delivered", "var(--ne-success)"],
   returned: ["Returned", "Returned", "var(--ne-danger)"],

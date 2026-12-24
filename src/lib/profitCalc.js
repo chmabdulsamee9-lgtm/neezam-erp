@@ -97,7 +97,14 @@ const ratio = (c, min) => (c && c.delivered + c.returned >= min ? c.delivered / 
 // A cancelled order's ads are cut from the real profit only when the order is 7 days old (user 2026-12-24): it is cancelled the same
 // day, but the sales of its day are paid a week later, so a running store showed nothing but loss.
 export const CUT_AFTER = 7;
-export const RECORD = { days: 30, wait: 7, min: 20, go: 0.8, delivery: 0.65 };
+export const RECORD = { days: 30, wait: 7, min: 20, go: 0.8, delivery: 0.65, late: 0.18 };
+// User 2026-12-24: a parcel still on the way more than 7 days after it was booked is taken as a return at once, with its charges. Of 2,096
+// such parcels of all stores 18% were delivered in the end (docs/sql/2026-12-24-delivered-after-days-report.sql; every store 10 to 24%):
+// that is RECORD.late, used for the expected profit. When one is delivered after all it becomes a normal delivery. Not one the courier never took.
+export const LATE_AFTER = 7;
+const isLate = (o, today) => o.stage === "transit" && !!o.booked && o.booked < shift(today, -LATE_AFTER) && !/ready.?to.?ship/i.test(o.status || "");
+/** really came back or is on its way back: a late parcel only counts so in money */
+const cameBack = (o) => !o.late && (o.end || o.stage) === "returned";
 const WENT = new Set(["transit", "returning", "delivered", "returned", "lost"]);
 
 /** orders with their lines' money, and what the store's record says: p.exp = { own, go (part of the orders that is sent),
@@ -145,8 +152,9 @@ function shareAds(p) {
   else for (const a of p.adRows) add(a.day, nameKey(p.ads.list[a.ad]?.campaign), a.spend);
   for (const o of p.orders) {
     o.ads_share = 0;
-    // the outcome is known: delivered, returned, lost, or on its way back (a return already). firm = the courier has paid it
-    o.end = o.stage === "returning" ? "returned" : CLOSED.has(o.stage) ? o.stage : null;
+    // the outcome is known: delivered, returned, lost, or on its way back (a return already), or late. firm = the courier has paid it
+    o.late = isLate(o, p.today);
+    o.end = o.stage === "returning" || o.late ? "returned" : CLOSED.has(o.stage) ? o.stage : null;
     o.settled = !!o.end;
     o.firm = CLOSED.has(o.stage) && o.paid === true;
     o.group = o.end || groupOf(o.stage);
@@ -196,13 +204,14 @@ function addDirect(x, o, l) {
 /** ad spend typed by hand counts only when there is none from Meta */
 const typedAds = (p) => !p.ads.total && (!p.ads.connected || !!p.ads.error);
 
-const counts = () => ({ orders: 0, pending: 0, cancelled: 0, confirmed: 0, approved: 0, courier_cancelled: 0, dispatched: 0, transit: 0, returning: 0, delivered: 0, returned: 0, lost: 0, back: 0, missing_cost: 0 });
+const counts = () => ({ orders: 0, pending: 0, cancelled: 0, confirmed: 0, approved: 0, courier_cancelled: 0, dispatched: 0, transit: 0, returning: 0, delivered: 0, returned: 0, lost: 0, back: 0, late: 0, missing_cost: 0 });
 const row = () => ({ ...counts(), ads: 0, ads_tax: 0, now: money(), expected: money(), best: money(), approved_est: money(), real: money(), ads_real: 0, inv: { ads: 0, goods: 0, cs: 0 }, firm: 0, gone: 0, hold: 0, due: 0, due_fees: 0, due_n: 0, due_stated: 0, due_stated_n: 0, got: 0, got_n: 0, unknown: 0, unknown_n: 0, real_n: 0, real_delivered: 0 });
 function count(x, o) {
   x.orders++;
   if (o.missing) x.missing_cost++;
   x[o.stage]++;
-  if ((o.end || o.stage) === "returned") x.back++; // on its way back counts as returned when payments are known
+  if (cameBack(o)) x.back++; // on its way back counts as returned when payments are known
+  if (o.late) x.late++; // these are in transit too
   if (o.settled) { x.real_n++; if (o.stage === "delivered") x.real_delivered++; }
   if (o.group && owed(o)) { x.due_n++; if (o.stated) x.due_stated_n++; }
   else if (o.group && (o.stage === "delivered" || o.stage === "returned")) x[o.courier && o.courier !== "NeX" ? "unknown_n" : "got_n"]++;
@@ -214,7 +223,7 @@ function count(x, o) {
 function addLine(x, o, l, r, go) {
   if (CLOSED.has(o.stage)) for (const k of ["now", "expected", "best"]) addTo(x[k], l.m[o.stage]);
   else if (o.stage === "returning") { addTo(x.expected, l.m.returned); addTo(x.best, l.m.returned); }
-  else if (o.stage === "transit" || o.stage === "approved") { addTo(x.expected, l.m.delivered, r); addTo(x.expected, l.m.returned, 1 - r); addTo(x.best, l.m.delivered); }
+  else if (o.stage === "transit" || o.stage === "approved") { if (o.late) r = RECORD.late; addTo(x.expected, l.m.delivered, r); addTo(x.expected, l.m.returned, 1 - r); addTo(x.best, l.m.delivered); }
   else {
     addTo(x.approved_est, l.m.open);
     if (o.fresh) { addTo(x.expected, l.m.delivered, go * r); addTo(x.expected, l.m.returned, go * (1 - r)); addTo(x.expected, l.m.open, 1 - go); addTo(x.best, l.m.delivered); }
@@ -322,7 +331,7 @@ export function parcelStatement(p, s) {
   const rows = s.orders.map((o) => {
     const d = day(o.d), group = groupOf(o.stage), ads = p.facts ? o.ads_share : d.per, profit = o.before_ads - ads;
     const r = { ...o, group: p.facts ? o.group : group, shipping: o.m.c_ship, fuel: o.m.c_fuel, vat: o.m.c_vat, loss: o.m.return_loss + o.m.lost_loss, ads, profit };
-    if (group === "open") { const m = money(); if (!o.end) { for (const l of o.lines) addTo(m, l.m.delivered); r.if_delivered = margin(m) - ads; } }
+    if (group === "open") { const m = money(); if (!o.end || o.late) { for (const l of o.lines) addTo(m, l.m.delivered); r.if_delivered = margin(m) - ads; } }
     for (const f of FIELDS) total[f] += o.m[f];
     for (const f of ["shipping", "fuel", "vat", "loss", "ads", "profit"]) total[f] += r[f];
     total.n++;
@@ -356,7 +365,7 @@ export function metrics(x, basis = "order") {
     roas: div(n.sale, done), aov: div(n.sale, x.delivered),
     profit_delivered: div(x.profit.real, x.real_delivered), margin_pct: div(x.profit.real, x.real.sale),
     courier_delivered: div(n.courier + n.tax, x.delivered), cost_delivered: div(n.cost + n.packing, x.delivered),
-    return_total: n.return_courier + n.return_loss, return_each: div(n.return_courier + n.return_loss, x.back),
+    return_total: n.return_courier + n.return_loss, return_each: div(n.return_courier + n.return_loss, x.back + x.late),
     return_on_delivered: div(n.return_courier + n.return_loss, x.delivered),
   };
 }
@@ -396,7 +405,7 @@ export function campaigns(p, s) {
     x.orders++; x.invested += o.invested || 0;
     if (o.stage !== "pending" && o.stage !== "cancelled") { x.confirmed++; if (o.stage !== "approved" && o.stage !== "courier_cancelled") x.dispatched++; }
     if (o.stage === "delivered") x.delivered++;
-    if ((o.end || o.stage) === "returned") x.back++;
+    if (cameBack(o)) x.back++;
     if (o.counted) x.profit += o.profit;
   }
   return [...m.values()].sort((a, b) => b.spend - a.spend || b.orders - a.orders);
@@ -413,13 +422,13 @@ export function cities(s) {
     const c = m.get(k);
     c.sent++;
     if (end !== "delivered" && end !== "returned") continue;
-    c[end]++;
+    if (!o.late) c[end]++;
     c.profit += o.profit;
     if (end === "returned") c.lost += o.m.return_courier + o.m.return_loss;
   }
   return [...m.values()].map((c) => ({ ...c, rate: c.delivered / c.sent, ratio: ratio(c, 1) })).sort((a, b) => b.sent - a.sent);
 }
-export const failReasons = (s) => top(s.orders.filter((o) => (o.end || o.stage) === "returned"), (o) => o.fail);
+export const failReasons = (s) => top(s.orders.filter(cameBack), (o) => o.fail);
 export const cancelReasons = (s) => top(s.orders.filter((o) => o.stage === "cancelled"), (o) => o.reason);
 
 /** what is wrong now and where money can be gained. Each: { id, level: bad | warn | tip, worth (Rs, or null), v (numbers for the
@@ -433,7 +442,7 @@ export function findings(p, s) {
   const missing = s.variants.filter((v) => p.variants[v.key]?.cost == null && v.confirmed > 0);
   if (missing.length) add("missing_cost", "bad", null, { n: missing.length, orders: x.missing_cost });
   if (s.basis === "order") {
-    const late = s.orders.filter((o) => o.stage === "transit" && o.booked && daysBetween(o.booked, p.today) >= 10);
+    const late = s.orders.filter((o) => (p.facts ? o.late : o.stage === "transit" && o.booked && o.booked < shift(p.today, -LATE_AFTER)));
     if (late.length) add("stuck", "bad", late.reduce((a, o) => a + o.cod, 0), { n: late.length });
     const back = s.orders.filter((o) => o.stage === "returning" && o.booked && daysBetween(o.booked, p.today) >= 15);
     if (back.length) add("return_stuck", "warn", back.reduce((a, o) => a + o.lines.reduce((b, l) => b + (l.unit || 0) * l.qty, 0), 0), { n: back.length });
