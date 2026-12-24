@@ -91,7 +91,7 @@ export default function ExpenseForm({ p, s, name: period, rule, onSave, onClose,
             {f.when === "orders" && <>{field(L("Is order number se", "From order number"), "a", "text", { inputMode: "numeric", placeholder: "1001" })}{field(L("Is order number tak", "To order number"), "z", "text", { inputMode: "numeric", placeholder: "1100" })}</>}
           </div>
         </fieldset>
-        <div className="pf-preview" aria-live="polite">{now == null ? L("Raqam likhein to yahan dikhega ke is period mein kitna katega.", "Enter an amount to see what it takes in this period.") : <>{period}: <b>{rs(now)}</b> {L("katega", "will be taken off")}</>}</div>
+        <div className="pf-preview" aria-live="polite">{now == null ? L("Raqam aur kab wala hissa poora karein to yahan dikhega ke is period mein kitna katega.", "Fill in the amount and when it counts to see what it takes in this period.") : <>{period}: <b>{rs(now)}</b> {L("katega", "will be taken off")}</>}</div>
         {err && <p role="alert">{err}</p>}
         <div className="pf-line"><button type="submit" className="pf-btn primary" disabled={busy}>{busy ? L("Save ho raha hai...", "Saving...") : L("Save karein", "Save")}</button><button type="button" className="pf-btn" onClick={onClose}>{L("Band karein", "Close")}</button></div>
       </form>

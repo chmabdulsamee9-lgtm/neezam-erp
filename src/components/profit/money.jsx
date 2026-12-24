@@ -162,7 +162,7 @@ export function CourierMoney({ t, L }) {
 
 /** the money that is not settled yet: invested in orders, gone on cancelled orders (t = a summary's total) */
 export function MoneyNow({ t, L }) {
-  const line = (k, v, note, cls = "", part) => Math.round(v) ? <div key={k} className={part ? "part" : ""}><dt>{k}{note && <small> {note}</small>}</dt><dd className={cls}>{rs(v)}</dd></div> : null;
+  const line = (k, v, note, cls = "", part) => Math.round(v) ? <div key={k} className={part ? "part" : ""}><dt>{k}{note && <small> ({note})</small>}</dt><dd className={cls}>{rs(v)}</dd></div> : null;
   return (
     <div className="pf-card">
       <h2 className="pf-h">{L("Paisa abhi kahan hai", "Where the money is now")}</h2>

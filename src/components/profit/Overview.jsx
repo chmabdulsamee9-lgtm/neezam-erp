@@ -133,7 +133,7 @@ function findingText(f, L) {
   const v = f.v;
   const t = {
     missing_cost: () => [L(`${v.n} variant ki cost nahi lagi`, `${v.n} ${v.n === 1 ? "variant has" : "variants have"} no cost`), L(`${v.orders} order ka profit asal se zyada dikh raha hai. Cost daal dein.`, `The profit of ${v.orders} ${v.orders === 1 ? "order" : "orders"} looks higher than it is. Add the cost.`)],
-    stuck: () => [L(`${v.n} parcel 10 din se raste mein hain`, `${v.n} parcels are on the way for 10+ days`), L("Courier se poochein, der ho to customer lene se mana kar deta hai. Raqam inka COD hai.", "Ask the courier: customers refuse late parcels. The amount is their COD.")],
+    stuck: () => [L(`${v.n} parcel 10 din se raste mein hain`, `${v.n} ${v.n === 1 ? "parcel is" : "parcels are"} on the way for 10+ days`), L("Courier se poochein, der ho to customer lene se mana kar deta hai. Raqam inka COD hai.", "Ask the courier: customers refuse late parcels. The amount is their COD.")],
     return_stuck: () => [L(`${v.n} return parcel abhi tak wapas nahi pohnche`, `${v.n} returns have not reached you yet`), L("15 din se zyada ho gaye. Raqam inke maal ki cost hai, courier se wapsi pakki karein.", "Booked over 15 days ago. The amount is the cost of the goods, so follow up with the courier.")],
     not_booked: () => [L(`${v.n} confirm order book nahi hue`, `${v.n} confirmed orders are not booked`), L("2 din ya zyada ho gaye. Aaj hi book karein, raqam inka COD hai.", "Waiting for 2 days or more. Book them today. The amount is their COD.")],
     lost: () => [L(`${v.n} parcel gum ya damage`, `${v.n} parcels lost or damaged`), L("Courier se claim karein. Raqam inka COD hai.", "Claim them from the courier. The amount is their COD.")],

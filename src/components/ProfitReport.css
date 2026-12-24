@@ -48,8 +48,8 @@
 .pf-hero{display:flex;flex-direction:column;gap:6px}
 .pf-hero .k{font-size:13.5px;font-weight:600;color:var(--ne-muted)}
 .pf-hero .v{font-size:44px;line-height:1.1;font-weight:800;letter-spacing:-.025em;white-space:nowrap}
-.pf-hero .s,.pf-loss .s{font-size:13px;line-height:1.5;color:var(--ne-muted);max-width:56ch}
-.pf-hero .minis{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:auto;padding-top:14px}
+.pf-hero .s,.pf-loss .s{font-size:13px;line-height:1.5;color:var(--ne-muted);max-width:100ch}
+.pf-hero .minis{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:12px;margin-top:auto;padding-top:14px}
 .pf-hero .minis span{display:block;font-size:12px;color:var(--ne-muted);margin-bottom:2px}
 .pf-hero .minis b{font-size:17px;white-space:nowrap}
 .pf-trend{display:flex;flex-direction:column;gap:12px}
@@ -123,6 +123,7 @@
 .pf-scroll table{width:100%;border-collapse:collapse;font-size:13px}
 .pf-scroll th{font-size:12px;font-weight:600;color:var(--ne-muted);text-align:right;padding:8px 10px;border-bottom:1px solid var(--ne-border);white-space:nowrap}
 .pf-scroll td{padding:10px;text-align:right;border-bottom:1px solid var(--ne-border-inner,var(--ne-border));white-space:nowrap;color:var(--ne-text)}
+.pf-scroll th.left{text-align:left}
 .pf-scroll td.left{text-align:left;white-space:normal;min-width:130px}
 .pf-scroll th:first-child,.pf-scroll td:first-child{text-align:left;padding-left:4px}
 .pf-scroll td:first-child{white-space:normal;min-width:150px}
@@ -164,6 +165,7 @@
 .pf-state .pf-res{padding:2px 7px}
 .pf-scroll .one-line td:first-child{white-space:nowrap}
 .pf-orders .pf-small{font-size:11.5px}
+.pf-title{display:block;max-width:270px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pf-orders .city{max-width:88px;overflow:hidden;text-overflow:ellipsis}
 .pf-orders .one{max-width:380px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pf-view{margin-bottom:0}
@@ -182,6 +184,8 @@
 .pf-seq>div.grp>div.part{padding:3px 0 3px 16px;font-size:12.5px}
 .pf-seq>div.grp>div.part dd{font-weight:500;color:var(--ne-muted)}
 .pf-seq>div.grp>div.part:last-child{padding-bottom:9px}
+.pf-seq>div.part dt{padding-left:16px}
+.pf-seq>div.part dd{font-weight:500}
 .pf-seq>div.main dt{color:var(--ne-text);font-weight:700}
 .pf-from dt{display:flex;gap:6px;flex-wrap:wrap}
 .pf-detail{display:grid;grid-template-columns:1fr 1fr;gap:28px;white-space:normal;text-align:left;padding:4px 12px 8px 0}
@@ -241,7 +245,7 @@
 .pf-modal :is(input,select,textarea){padding:10px 12px;border-radius:10px;border:1px solid var(--ne-border);background:var(--ne-bg);color:var(--ne-text);font:inherit;font-size:14px;box-sizing:border-box;width:100%}
 .pf-modal p{margin:0;font-size:13px;color:var(--ne-danger)}
 .pf-modal .pf-btn.primary{flex:1}
-.pf-exp{gap:14px!important}
+.pf-exp{gap:12px!important}
 .pf-exp label{display:flex;flex-direction:column;gap:5px;font-size:12.5px;color:var(--ne-muted)}
 .pf-exp fieldset{border:0;margin:0;padding:0;min-width:0;display:flex;flex-direction:column;gap:8px}
 .pf-exp legend{padding:0;margin-bottom:8px;font-size:13px;font-weight:700;color:var(--ne-text)}

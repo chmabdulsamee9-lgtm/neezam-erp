@@ -87,7 +87,7 @@ export function Products({ s, p, L, onSave, startMissing }) {
         <MoneyHead lead={[["p", "Product"], ["o", "Orders", "hide-s"], ["d", "Delivered", "hide-s"], ["r", L("Return, wapas", "Returned, coming back"), "hide-s"], ["dr", "Delivery", "hide-s"], ["cpd", "CPA delivered", "hide-s"]]} tail={[["inv", "Invested", "hide-s"], ["n", L("Asal profit", "Real profit")]]} cols={cols} oc={oc} L={L} />
         <tbody>{s.products.map((x) => (
           <Fragment key={x.id}>
-            <tr><td><button type="button" className="pf-link" aria-expanded={!!open[x.id]} onClick={() => setOpen((o) => ({ ...o, [x.id]: !o[x.id] }))}>{open[x.id] ? "▾" : "▸"} {x.title}</button>{lacks(x.id) && <div className="pf-small neg">{L("cost baqi hai", "cost missing")}</div>}</td>{cells(x, x.id)}</tr>
+            <tr><td><button type="button" className="pf-link pf-title" title={x.title} aria-expanded={!!open[x.id]} onClick={() => setOpen((o) => ({ ...o, [x.id]: !o[x.id] }))}>{open[x.id] ? "▾" : "▸"} {x.title}</button>{lacks(x.id) && <span className="pf-small neg">{L("cost baqi hai", "cost missing")}</span>}</td>{cells(x, x.id)}</tr>
             {open[x.id] && s.variants.filter((v) => v.product === x.id).map((v) => (
               <Fragment key={v.key}>
                 <tr className="sub"><td>{v.name || v.key}<div className="pf-small">{v.name && !v.key.endsWith(` - ${v.name}`) ? `${v.key}, ` : ""}<button type="button" className={`pf-link ${cost(v.key).cost == null ? "neg" : "accent"}`} onClick={() => setEdit(edit === v.key ? null : v.key)}>{cost(v.key).cost == null ? L("Cost add karein", "Add cost") : `cost ${rs(cost(v.key).cost)}, ${L("badlein", "edit")}`}</button></div></td>{cells(v, `v ${v.key}`, true)}</tr>
@@ -144,7 +144,7 @@ export function Ads({ s, p, L }) {
       <div className="pf-card">
         <h2 className="pf-h">{L("Har ad ka kharcha", "Spend of each ad")}</h2>
         <div className="pf-scroll"><table>
-          <thead><tr><th>Ad</th><th>Campaign</th><th>Product</th><th>{L("Kharcha", "Spend")}</th><th>{L("Hissa", "Share")}</th></tr></thead>
+          <thead><tr><th>Ad</th><th className="left">Campaign</th><th className="left">Product</th><th>{L("Kharcha", "Spend")}</th><th>{L("Hissa", "Share")}</th></tr></thead>
           <tbody>{s.ads.slice(0, 150).map((a) => <tr key={a.ad}><td>{a.ad === "0" ? L("Delete ho chuke ads", "Deleted ads") : a.name}{a.from && <div className="pf-small">{L(`${a.from} ke ad account se`, `from the ad account of ${a.from}`)}</div>}</td><td className="left">{a.campaign}</td><td className={`left ${a.product ? "" : "neg"}`}>{a.product ? p.names[a.product] || a.product : L("nahi mila", "not found")}</td><td>{num(a.spend)}</td><td>{total ? pct(a.spend / total) : "—"}</td></tr>)}
             {!s.ads.length && <tr><td colSpan={5}>{L("In dino mein Meta ads ka koi kharcha nahi.", "No Meta ad spend on these days.")}</td></tr>}</tbody>
         </table></div>
@@ -164,7 +164,7 @@ export function Expenses({ s, name, L, onAdd, onEdit, onDelete }) {
     <div className="pf-card">
       <div className="pf-row"><h2 className="pf-h">{L("Aap ke lagaye kharche", "Expenses you added")}</h2><button type="button" className="pf-btn primary" onClick={onAdd}>{L("Kharcha add karein", "Add expense")}</button></div>
       <div className="pf-scroll"><table>
-        <thead><tr><th>{L("Kharcha", "Expense")}</th><th>{L("Kis pe", "Taken on")}</th><th>{L("Kab", "When")}</th><th>{L("Raqam", "Amount")}</th><th>{name}</th><th /></tr></thead>
+        <thead><tr><th>{L("Kharcha", "Expense")}</th><th className="left">{L("Kis pe", "Taken on")}</th><th className="left">{L("Kab", "When")}</th><th>{L("Raqam", "Amount")}</th><th>{name}</th><th /></tr></thead>
         <tbody>{s.rules.filter((r) => r.id).map((r) => <tr key={r.id}><td>{r.name}</td><td className="left">{L(PER[r.per][0], PER[r.per][1])}</td><td className="left">{whenText(r, L)}</td><td>{amountText(r)}</td><td>{rs(r.cost)}</td><td><button type="button" className="pf-link accent" onClick={() => onEdit(r)}>{L("Badlein", "Edit")}</button> {" "}{remove(r.id, () => onDelete(r))}</td></tr>)}
           {s.expenses.map((e) => <tr key={e.id}><td>{e.notes || L(...(CATS[e.category] || [e.category, e.category]))}{!counted(e) && <div className="pf-small">{L("profit mein nahi gina, asal kharcha pehle se lag raha hai", "not counted, the real cost is already in")}</div>}</td><td className="left">{L("Ek raqam", "One amount")}</td><td className="left">{dayName(e.expense_date)}</td><td>{rs(e.amount)}</td><td>{counted(e) ? rs(e.amount) : "—"}</td><td>{remove(e.id, () => onDelete(e))}</td></tr>)}
           {!s.expenses.length && !s.rules.some((r) => r.id) && <tr><td colSpan={6}>{L("Abhi koi kharcha nahi likha. Salary, rent, ads tax aur baqi kharche yahan add karein to profit asal aayega.", "No expenses yet. Add salaries, rent, the tax on ads and other costs so the profit is the real one.")}</td></tr>}</tbody>

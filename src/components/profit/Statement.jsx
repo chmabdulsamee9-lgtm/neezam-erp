@@ -22,7 +22,7 @@ function Strip({ s, L }) {
         {t.got_n + t.due_n > 0 && tile(L("Courier se aana baqi", "Still to come"), t.due, L(`${t.due_n} parcel`, `${t.due_n} parcels`))}
         {Math.round(t.gone + t.hold) > 0 && tile(L("Cancel orders pe", "On cancelled orders"), -(t.gone + t.hold), Math.round(t.hold) ? L(`${rs(t.hold)} abhi kata nahi`, `${rs(t.hold)} not taken off yet`) : L("profit se kat chuka", "already taken off"))}
       </div>
-      {t.missing_cost > 0 && <div className="pf-note">{L(`${t.missing_cost} orders ke product ki cost nahi lagi, unka profit asal se zyada dikhega. Products tab mein cost add karein.`, `${t.missing_cost} orders have a product without a cost, so their profit looks too high. Add the cost on the Products tab.`)}</div>}
+      {t.missing_cost > 0 && <div className="pf-note">{L(`${t.missing_cost} orders ke product ki cost nahi lagi, unka profit asal se zyada dikhega. Products tab mein cost add karein.`, `${t.missing_cost} ${t.missing_cost === 1 ? "order has" : "orders have"} a product without a cost, so the profit looks too high. Add the cost on the Products tab.`)}</div>}
     </>
   );
 }
