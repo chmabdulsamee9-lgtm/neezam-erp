@@ -156,3 +156,9 @@ test("profit only on paid parcels, the rest is invested, ads by campaign, none o
   const old = summarize(prepare(base(list, { ads: spend })), { from: "2026-12-01", to: "2026-12-31" }).total;
   near(old.profit.real, old.profit.now, "other stores as before");
 });
+
+test("a new store's delivery ratio comes from its parcels so far, also those on the way back", () => {
+  const d = "2026-12-15", list = [...Array(9).fill("delivered"), "returning", "returning", "returning", "transit"].map((x) => order(x, d, { closed: x === "delivered" ? "2026-12-18" : null }));
+  assert.equal(prepare(base(list)).ratio, 0.75);
+  assert.equal(prepare(base(list.slice(0, 5))).ratio, null);
+});

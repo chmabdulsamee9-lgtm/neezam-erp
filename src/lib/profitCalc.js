@@ -76,7 +76,10 @@ export function prepare(data) {
     }
     return { ...o, lines, missing: lines.some((l) => l.unit == null) };
   });
-  const store = ratio(hist.all, 10);
+  // a new store has no parcels that old: what is delivered and what has turned back so far (not 0, that made every open parcel a return)
+  const early = { delivered: 0, returned: 0 };
+  for (const o of data.orders) if (o.stage === "delivered") early.delivered++; else if (o.stage === "returned" || o.stage === "returning") early.returned++;
+  const store = ratio(hist.all, 10) ?? ratio(early, 10);
   const ratioFor = (p) => ratio(hist[p], 20) ?? store;
   const ads = data.ads.rows.map(([ad, day, spend]) => ({ ad, day, spend, product: data.ads.list[ad]?.product || null }));
   const p = { ...data, orders, ratio: store, ratioFor, adRows: ads };
