@@ -1,3 +1,4 @@
+-- REPLACED by 2026-12-24-stores-lockdown.sql (run 2026-12-24). Do not run this file.
 -- STAGE 1f: stores
 -- GROUP: Group 2 ONLY, after production redeploy
 -- PREREQUISITES: stage 0 + the security hotfix / dev ERP live in production

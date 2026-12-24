@@ -1,3 +1,4 @@
+-- REPLACED by 2026-12-24-stores-lockdown.sql (run 2026-12-24). Do not run this file.
 -- STAGE 2: column-level lockdown of the secret columns on public.stores
 -- GROUP: Group 2 ONLY, after production redeploy
 -- PREREQUISITES: stage 1f + the security hotfix / dev ERP live in production
