@@ -19,9 +19,19 @@ const KEEP = [SHELL, ASSETS];
 const MAX_ASSETS = 600;
 const NAV_TIMEOUT_MS = 6000;
 
+// Cloudflare Pages sends /index.html on to "/" (308). A browser refuses an answer that was redirected when it opens a page
+// (net::ERR_FAILED, "Webpage not available" in the app, 2026-12-24): the page is asked from "/", and what is saved or
+// given to a page is always a plain answer. plain() also repairs a copy an older version saved.
+const SHELL_URL = "/";
+const plain = (res) => (res && res.redirected ? new Response(res.body, { status: res.status, statusText: res.statusText, headers: res.headers }) : res);
+async function saveShell(cache, req) {
+  const res = await fetch(req);
+  if (res.ok && (res.headers.get("content-type") || "").includes("text/html")) await cache.put("/index.html", plain(res));
+}
+
 self.addEventListener("install", (event) => {
   self.skipWaiting();
-  event.waitUntil(caches.open(SHELL).then((c) => c.add(new Request("/index.html", { cache: "reload" }))).catch(() => {}));
+  event.waitUntil(caches.open(SHELL).then((c) => saveShell(c, new Request(SHELL_URL, { cache: "reload" }))).catch(() => {}));
 });
 
 self.addEventListener("activate", (event) => {
@@ -53,7 +63,7 @@ async function fromNetworkThenShell(req) {
     return res;
   } catch (e) {
     const saved = await shell.match("/index.html");
-    if (saved) return saved;
+    if (saved) return plain(saved);
     return fetchRetry(req, 2); // nothing saved yet: one more honest try
   }
 }
@@ -65,11 +75,11 @@ const isApp = async () => !!(await (await caches.open(SHELL)).match(APP_MARK));
 /** the newest index.html, saved only when every file it starts with is saved too. true = this is a new version */
 async function updateShell() {
   const shell = await caches.open(SHELL), assets = await caches.open(ASSETS);
-  const res = await fetchRetry(new Request("/index.html", { cache: "no-cache" }), 2);
+  const res = await fetchRetry(new Request(SHELL_URL, { cache: "no-cache" }), 2);
   if (!res.ok || !(res.headers.get("content-type") || "").includes("text/html")) return false;
   const html = await res.clone().text();
   const old = await shell.match("/index.html");
-  if (old && (await old.text()) === html) return false;
+  if (old && !old.redirected && (await old.text()) === html) return false;
   for (const path of new Set(html.match(/\/assets\/[\w.-]+\.(?:js|css)/g) || [])) {
     const req = new Request(path);
     if (await assets.match(req)) continue;
@@ -77,7 +87,7 @@ async function updateShell() {
     if (!file.ok || !rightType(req, file)) return false; // a deploy in progress: next time
     await assets.put(req, file);
   }
-  await shell.put("/index.html", res);
+  await shell.put("/index.html", plain(res));
   return true;
 }
 let lastUpdate = 0;
@@ -98,7 +108,7 @@ self.addEventListener("message", (event) => {
 async function openPage(event, req) {
   if (await isApp()) {
     const saved = await (await caches.open(SHELL)).match("/index.html");
-    if (saved) { event.waitUntil(updateNow()); return saved; }
+    if (saved) { event.waitUntil(updateNow()); return plain(saved); }
   }
   return fromNetworkThenShell(req);
 }
