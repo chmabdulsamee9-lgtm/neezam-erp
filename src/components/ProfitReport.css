@@ -142,6 +142,7 @@
 .pf-tools>.pf-small{margin-left:auto}
 .pf-tools>.pf-sub{margin:0}
 .pf-orders td:nth-child(2),.pf-orders th:nth-child(2),.pf-orders td:nth-child(3),.pf-orders th:nth-child(3){text-align:left}
+.pf-orders tr:is(.day,.sub) td:nth-child(3){text-align:right}
 .pf-st{display:inline-flex;align-items:center;gap:7px}
 .pf-st i{width:8px;height:8px;border-radius:50%;flex:none}
 .pf-state tr.total td{font-weight:800;background:var(--ne-surface);border-bottom:2px solid var(--ne-text)}
