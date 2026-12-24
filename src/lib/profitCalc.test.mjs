@@ -188,6 +188,8 @@ test("the example agreed with the user: 12 orders, 4,000 ads, 8 sent, 5 delivere
   near(young.profit.real, 0); near(young.hold, 1300); near(young.gone, 0); near(young.invested, 5000); near(young.profit.expected, sent.profit.expected);
   const st = (today) => { const p = prepare({ ...base(rows.map((o) => (o.stage === "delivered" ? { ...o, paid: false } : o)), { ads: spend, facts: true }), today }); return parcelStatement(p, summarize(p, { from: d, to: d })); };
   assert.equal(st("2026-12-11").rows.find((o) => o.stage === "delivered").group, "due", "delivered, not paid: still waiting");
+  const back = parcelStatement(...((p) => [p, summarize(p, { from: d, to: d })])(prepare(base(rows.map((o) => (o.stage === "returned" ? { ...o, stage: "returning", closed: null } : o)), { ads: spend, facts: true })))).rows.find((o) => o.stage === "returning");
+  near(back.if_returned, -(200 + 20 + 30 + 300)); assert.equal(back.if_delivered, undefined, "a parcel on its way back is not going to be delivered");
   near(st("2026-12-11").days[0].profit, -1850); near(st("2026-12-12").days[0].profit, -1850 - 1300);
   const stated = run(rows.map((o) => ({ ...o, paid: false, stated: true }))).total;
   near(stated.profit.real, 560, "in a statement that is not paid yet: counts"); near(stated.due, 8500 - 340 - 1600); assert.deepEqual([stated.due_n, stated.due_stated_n, stated.got], [8, 8, 0]); near(stated.due_stated, stated.due);

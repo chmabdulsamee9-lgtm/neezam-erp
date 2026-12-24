@@ -117,7 +117,7 @@ export function Sequence({ v, L, result, extra }) {
 /** where an order's money stands, in the last two cells of a row: profit only when it is settled; before that what is invested in it */
 export function ResultCells({ o, live, L }) {
   if (!live) return <td className={tone(o.profit)}>{rs(o.profit)}</td>;
-  const due = o.group === "due", wait = due || o.group === "open", then = due ? o.profit : o.if_delivered;
+  const due = o.group === "due", wait = due || o.group === "open", then = due ? o.profit : o.if_delivered ?? o.if_returned;
   const st = due && o.courier === "NeX" && o.closed ? periodName("statement", periodOf("statement", o.closed)) : "";
   return (
     <>
@@ -125,7 +125,7 @@ export function ResultCells({ o, live, L }) {
       <td className={o.settled ? tone(o.profit) : ""}>
         {o.settled ? rs(o.profit) : o.group === "cancelled" ? (!Math.round(o.profit) ? "—" : o.hold ? <span className="pf-small">{L(`${rs(o.profit)}, ${dayName(shift(o.d, CUT_AFTER))} ko katega`, `${rs(o.profit)}, taken off on ${dayName(shift(o.d, CUT_AFTER))}`)}</span> : <span className="neg">{rs(o.profit)}</span>) : <span className="pf-small">{due ? L("statement baqi", "statement pending") : L("baqi", "waiting")}</span>}
         {st && <div className="pf-small">{L(`${st} wali`, st)}</div>}
-        {wait && then != null && <div className="pf-small">{o.group === "due" ? L(`statement mein ${rs(then)}`, `${rs(then)} in the statement`) : L(`deliver pe ${rs(then)}`, `${rs(then)} if delivered`)}</div>}
+        {wait && then != null && <div className="pf-small">{o.group === "due" ? L(`statement mein ${rs(then)}`, `${rs(then)} in the statement`) : o.if_returned != null ? L(`wapas aaya to ${rs(then)}`, `${rs(then)} once returned`) : L(`deliver pe ${rs(then)}`, `${rs(then)} if delivered`)}</div>}
       </td>
     </>
   );

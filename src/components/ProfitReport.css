@@ -143,6 +143,7 @@
 .pf-st i{width:8px;height:8px;border-radius:50%;flex:none}
 .pf-state tr.total td{font-weight:800;background:var(--ne-surface);border-bottom:2px solid var(--ne-text)}
 .pf-state tr.day td{padding-top:12px;padding-bottom:10px;font-weight:700;background:color-mix(in srgb,var(--ne-accent) 9%,var(--ne-surface));border-top:2px solid var(--ne-border);border-bottom:1px solid var(--ne-border);vertical-align:top}
+.pf-state tr.day td.pf-part{background:color-mix(in srgb,var(--ne-accent) 14%,var(--ne-surface))}
 .pf-state tr.day .pf-small{font-weight:500;white-space:normal}
 .pf-state tbody td:first-child{min-width:110px}
 .pf-state td,.pf-state th{padding-left:8px;padding-right:8px}

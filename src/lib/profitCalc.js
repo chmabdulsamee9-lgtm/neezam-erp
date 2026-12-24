@@ -286,7 +286,7 @@ export function parcelStatement(p, s) {
   const rows = s.orders.map((o) => {
     const d = day(o.d), group = groupOf(o.stage), ads = p.facts ? o.ads_share : d.per, profit = o.before_ads - ads;
     const r = { ...o, group: p.facts ? o.group : group, shipping: o.m.c_ship, fuel: o.m.c_fuel, vat: o.m.c_vat, loss: o.m.return_loss + o.m.lost_loss, ads, profit };
-    if (group === "open") { const m = money(); for (const l of o.lines) addTo(m, l.m.delivered); r.if_delivered = margin(m) - ads; }
+    if (group === "open") { const m = money(); const back = o.stage === "returning"; for (const l of o.lines) addTo(m, back ? l.m.returned : l.m.delivered); r[back ? "if_returned" : "if_delivered"] = margin(m) - ads; }
     for (const f of FIELDS) total[f] += o.m[f];
     for (const f of ["shipping", "fuel", "vat", "loss", "ads", "profit"]) total[f] += r[f];
     total.n++;
