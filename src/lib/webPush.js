@@ -81,7 +81,7 @@ export function answerWorker(navigate) {
   if (!sw) return () => {}
   const on = (e) => {
     const reply = (v) => e.ports?.[0]?.postMessage(v)
-    if (e.data?.neSound) new Audio(`/sounds/${e.data.neSound}.mp3`).play().then(() => reply(true), () => reply(false))
+    if (e.data?.neSound) new Audio(`/sounds/${e.data.neSound}.mp3?v=2`).play().then(() => reply(true), () => reply(false))
     else if (e.data?.neOpen) {
       const ok = mayLeave(window.location.pathname)
       if (ok) navigate(e.data.neOpen)
