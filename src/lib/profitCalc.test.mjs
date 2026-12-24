@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { shift, periodOf, periodsOf, prepare, summarize, metrics, simulator, findings, parcelStatement, campaigns, cities, ruleAmount, orderNo } from "./profitCalc.js";
+import { shift, periodOf, periodsOf, prepare, summarize, metrics, simulator, findings, dayLines, parcelStatement, campaigns, cities, ruleAmount, orderNo } from "./profitCalc.js";
 
 const near = (a, b, m) => assert.ok(Math.abs(a - b) < 1e-6, `${m || ""} ${a} != ${b}`);
 // toothpaste: 80 + 10 packing, loses the packing when it comes back
@@ -283,6 +283,10 @@ test("months, weeks and statements are the same orders: every total is the sum o
       near(t.invested, s.orders.reduce((a, o) => a + o.invested, 0), `${name}: invested`);
       near(s.products.reduce((a, r) => a + r.profit.real, 0) - t.idle, kind === "statement" ? t.profit.real : s.products.reduce((a, r) => a + r.profit.real, 0) - t.idle, `${name}: products`);
       assert.equal(t.delivered + m.returned_n + m.way_n + t.lost, t.dispatched, `${name}: every parcel is in one column`);
+      const lines = dayLines(parcelStatement(p, s).rows), of = (f) => lines.reduce((a, x) => a + f(x), 0);
+      near(of((x) => x.profit.real), t.profit.real + t.idle, `${name}: day by day`); near(of((x) => x.ads_real), t.ads_real - t.idle); near(of((x) => x.invested), t.invested);
+      for (const f of ["orders", "confirmed", "dispatched", "delivered", "back", "late", "transit"]) assert.equal(of((x) => x[f]), t[f], `${name}: day by day ${f}`);
+      for (const f of ["sale", "cost", "packing", "c_del", "c_ret", "c_fuel", "c_vat", "t_inc", "t_sales", "svc_ads", "svc_cs", "fee", "fee_b"]) near(of((x) => x.real[f]), t.real[f], `${name}: day by day ${f}`);
       const c = campaigns(p, s); near(c.reduce((a, r) => a + r.profit, 0), t.profit.real + t.idle, `${name}: campaigns`); assert.equal(c.reduce((a, r) => a + r.back, 0), m.returned_n); assert.equal(c.reduce((a, r) => a + r.way, 0), m.way_n);
       if (kind === "statement") near(parcelStatement(p, s).net, s.orders.reduce((a, o) => a + o.profit, 0) - t.idle);
       return flat(t);

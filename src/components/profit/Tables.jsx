@@ -9,8 +9,9 @@ import { PER, whenText, amountText } from "./ExpenseForm";
 const rowVals = (x) => { const all = x.ads + x.ads_tax, tax = all ? (x.ads_tax / all) * x.ads_real : 0; return vals(x.real, { ads: x.ads_real - tax, adsTax: tax, other: x.other || 0, net: x.profit.real }); };
 
 /** what became of the parcels, as a count and a part of those that were sent: the same three columns everywhere */
-const wentHead = (L) => [["d", "Delivered", "hide-s"], ["r", L("Return, wapas, 7+ din", "Returned, coming back, 7+ days"), "hide-s"], ["w", L("Raste mein", "On the way"), "hide-s"]];
-const Went = ({ x, m }) => <><Share n={x.delivered} of={x.dispatched} title={`${x.delivered} of ${x.dispatched} dispatched`} /><Share n={m.returned_n} of={x.dispatched} title={`${x.returned} returned, ${x.back - x.returned} coming back, ${x.late} on the way for 7+ days`} /><Share n={m.way_n} of={x.dispatched} /></>;
+/* eslint-disable-next-line react-refresh/only-export-components */
+export const wentHead = (L) => [["d", "Delivered", "hide-s"], ["r", L("Return, wapas, 7+ din", "Returned, coming back, 7+ days"), "hide-s"], ["w", L("Raste mein", "On the way"), "hide-s"]];
+export const Went = ({ x, m }) => <><Share n={x.delivered} of={x.dispatched} title={`${x.delivered} of ${x.dispatched} dispatched`} /><Share n={m.returned_n} of={x.dispatched} title={`${x.returned} returned, ${x.back - x.returned} coming back, ${x.late} on the way for 7+ days`} /><Share n={m.way_n} of={x.dispatched} /></>;
 
 /** every week / month / statement in one table with all of them together on top; a click opens one */
 export function Periods({ kind, rows, all, onPick, L }) {

@@ -1,7 +1,7 @@
 import { useMemo, useState, Fragment } from "react";
-import { parcelStatement, groupOf } from "../../lib/profitCalc";
-import { rs, num, tone, dayName, Money, STAGES } from "./bits";
-import { OrderItems, SORTS } from "./Tables";
+import { parcelStatement, dayLines, metrics } from "../../lib/profitCalc";
+import { rs, num, tone, dayName, Money, Share, STAGES } from "./bits";
+import { OrderItems, SORTS, Went, wentHead } from "./Tables";
 import { vals, shownCols, useOpenCols, colCount, AllCols, MoneyHead, MoneyCells, Sequence, ResultCells, ResultKey, resultHead, payNote } from "./money";
 
 // The order statement: order by order, like the courier's statement (user 2026-12-19): every order with its own charges, the ads of the day it came in
@@ -32,28 +32,46 @@ const dayAds = (d, L) => {
   return `${L(`Is store ke ads ${rs(d.spend)} ÷ ${from} ads wale orders = ${rs(d.per)} average`, `This store's ads ${rs(d.spend)} ÷ ${from} orders from ads = ${rs(d.per)} on average`)}${none > 0 ? L(`, ${none} organic order (ads cost 0)`, `, ${none} organic (no ad cost)`) : ""}`;
 };
 
+const DayResult = ({ x, live, L }) => (
+  <>
+    {live && <td className="hide-s">{Math.round(x.invested) ? num(x.invested) : "—"}</td>}
+    {x.counted ? <Money n={x.profit.real} /> : <td><span className="pf-small">{L("baqi", "waiting")}</span></td>}
+  </>
+);
+/** what the period paid without an order: ads of days on which none came in, salaries and other expenses. With it the Total is the Overview's profit */
+function LooseRow({ s, v, span, cols, oc, L }) {
+  const parts = [[s.total.idle, "un dino ke ads jin mein order nahi aaya", "ads of days without an order"], [s.total.other, "salary aur baqi kharcha", "salary and other expenses"]].filter(([n]) => Math.round(n || 0)).map(([n, ur, en]) => `${L(ur, en)} ${rs(n)}`).join(", ");
+  return <tr className="sub" title={parts}><td>{L("Kisi order pe nahi", "Not on an order")}</td><td className="hide-s" colSpan={span - 1} /><MoneyCells v={v} cols={cols} oc={oc} sale="—" />{s.live && <td className="hide-s">—</td>}<Money n={v.net} /></tr>;
+}
+
 /** the header of a day: the totals of its orders under every column */
-function DayRow({ d, x, live, cols, oc, L }) {
+function DayRow({ d, x, v, live, cols, oc, L }) {
   const parts = [["delivered", "delivered", "delivered"], ["returned", "return", "returned"], ["returning", "wapas", "coming back"], ["late", "7+ din raste mein", "late"], ["lost", "gum", "lost"], ["cancelled", "cancel", "cancelled"], ["open", "baqi", "open"]].filter(([k]) => x.stages[k]).map(([k, ur, en]) => `${x.stages[k]} ${L(ur, en)}`).join(", ");
   return (
     <tr className="day">
-      <td className="only-s"><b>{dayName(d.day)}</b><div className="pf-small">{x.n} orders</div><div className="pf-small">{parts}</div></td>
-      <td className="hide-s" colSpan={3} title={`${parts}. ${dayAds(d, L)}`}><div className="one"><b>{dayName(d.day)}</b> <span className="pf-small">{x.n} orders: {parts}</span></div></td>
-      <MoneyCells v={x.v} cols={cols} oc={oc} />
-      {live && <td className="hide-s">{Math.round(x.invested) ? num(x.invested) : "—"}</td>}
-      {x.counted ? <Money n={x.real} /> : <td><span className="pf-small">{L("baqi", "waiting")}</span></td>}
+      <td className="only-s"><b>{dayName(d.day)}</b><div className="pf-small">{x.orders} orders</div><div className="pf-small">{parts}</div></td>
+      <td className="hide-s" colSpan={3} title={`${parts}. ${dayAds(d, L)}`}><div className="one"><b>{dayName(d.day)}</b> <span className="pf-small">{x.orders} orders: {parts}</span></div></td>
+      <MoneyCells v={v} cols={cols} oc={oc} />
+      <DayResult x={x} live={live} L={L} />
     </tr>
   );
 }
 
-function Days({ days, onDay, live, L }) {
+/** day by day: the table of every order with one line per day, the same columns, sums and Total (user 2026-12-24) */
+function Days({ s, days, sums, loose, cols, oc, onDay, L }) {
+  const lead = [["d", L("Tareekh", "Date")], ["o", "Orders", "hide-s"], ["cf", "Confirm", "hide-s"], ...wentHead(L), ["cpa", "CPA", "hide-s"]];
+  const cells = (x) => { const m = metrics(x); return <><td className="hide-s">{x.orders.toLocaleString("en-PK")}</td><Share n={x.confirmed} of={x.orders} /><Went x={x} m={m} /><td className="hide-s">{num(m.cpa_order)}</td></>; };
   return (
     <div className="pf-card">
-      <p className="pf-sub">{L("Tareekh pe click karein to us din ke parcel khulenge.", "Click a date to open the parcels of that day.")}</p>
-      <div className="pf-scroll"><table>
-        <thead><tr><th>{L("Tareekh", "Date")}</th><th>{L("Orders aaye", "Orders")}</th><th>Ad spend</th><th>{live ? L("Har ads order pe", "Per order from ads") : L("Har order pe ads", "Ads per order")}</th>{live && <th>Organic</th>}<th>Delivered</th><th>Returned</th><th>Cancel</th><th>{L("Baqi", "Open")}</th><th>Sale</th>{live && <th>Invested</th>}<th>{live ? L("Asal profit", "Real profit") : "Profit / Loss"}</th></tr></thead>
-        <tbody>{days.map((d) => <tr key={d.day}><td>{d.shown ? <button type="button" className="pf-link" onClick={() => onDay(d.day)}>{dayName(d.day)}</button> : dayName(d.day)}</td><td>{d.orders}</td><td>{num(d.spend)}</td><td>{d.orders ? num(d.per) : "—"}</td>{live && <td>{d.orders - (d.from || 0) || "—"}</td>}<td>{d.delivered}</td><td>{d.returned}</td><td>{d.cancelled}</td><td>{d.open}</td><td>{num(d.sale)}</td>{live && <td>{num(d.invested || 0)}</td>}<Money n={d.orders ? d.profit : -d.spend} /></tr>)}
-          {!days.length && <tr><td colSpan={live ? 12 : 10}>{L("Is period mein koi order nahi.", "No orders in this period.")}</td></tr>}</tbody>
+      <div className="pf-tools"><p className="pf-sub">{L("Tareekh pe click karein to us din ke orders khulenge.", "Click a date to open the orders of that day.")}</p><AllCols cols={cols} oc={oc} L={L} /></div>
+      <div className="pf-scroll"><table className="pf-state">
+        <MoneyHead lead={lead} tail={resultHead(s.live, L)} cols={cols} oc={oc} L={L} />
+        <tbody>
+          <tr className="total"><td>{L("Kul", "Total")}</td>{cells(s.total)}<MoneyCells v={sums} cols={cols} oc={oc} />{s.live && <td className="hide-s">{num(s.total.invested)}</td>}<Money n={sums.net || 0} /></tr>
+          {loose && <LooseRow s={s} v={loose} span={lead.length} cols={cols} oc={oc} L={L} />}
+          {days.map(({ x, v }) => <tr key={x.day}><td><button type="button" className="pf-link" onClick={() => onDay(x.day)}>{dayName(x.day)}</button></td>{cells(x)}<MoneyCells v={v} cols={cols} oc={oc} /><DayResult x={x} live={s.live} L={L} /></tr>)}
+          {!days.length && <tr><td colSpan={lead.length + colCount(cols, oc.open) + 2}>{L("Is period mein koi order nahi.", "No orders in this period.")}</td></tr>}
+        </tbody>
       </table></div>
     </div>
   );
@@ -72,19 +90,14 @@ export default function Statement({ s, p, L }) {
   }, [t, p, stage, day, need, sort]);
   const oc = useOpenCols();
   const v = useMemo(() => new Map(t.rows.map((o) => [o.id, vals(o.m, { adsIn: o.ads, taxPct: p.adTax(o.d) * 100, net: o.profit })])), [t, p]);
-  const cols = useMemo(() => shownCols([...v.values()]), [v]);
-  const sums = useMemo(() => { const x = {}; for (const r of list) if (!s.live || r.counted) for (const [k, n] of Object.entries(v.get(r.id))) x[k] = (x[k] || 0) + n; return x; }, [list, v, s.live]);
-  const daySums = useMemo(() => {
-    const m = new Map();
-    for (const o of list) {
-      if (!m.has(o.d)) m.set(o.d, { v: {}, n: 0, invested: 0, real: 0, counted: 0, stages: {} });
-      const x = m.get(o.d), g = o.late ? "late" : o.stage === "returning" ? o.stage : groupOf(o.stage);
-      if (!s.live || o.counted) for (const [k, n] of Object.entries(v.get(o.id))) x.v[k] = (x.v[k] || 0) + n;
-      x.n++; x.invested += o.invested || 0; x.stages[g] = (x.stages[g] || 0) + 1;
-      if (!s.live || o.counted) { x.real += o.profit; x.counted++; }
-    }
-    return m;
-  }, [list, v, s.live]);
+  // expenses that belong to no order; not with a filter on, which asks for some orders only
+  const loose = useMemo(() => { const { idle, other } = s.total; return Math.round(Math.abs(idle) + Math.abs(other)) ? vals({}, { adsIn: idle, taxPct: p.adTax(s.to) * 100, other, net: -idle - other }) : null; }, [s, p]);
+  const cols = useMemo(() => shownCols([...v.values(), ...(loose ? [loose] : [])]), [v, loose]);
+  const filtered = !!(need || stage || day), extra = filtered ? null : loose;
+  const sums = useMemo(() => { const x = {}; for (const f of [...list.filter((o) => !s.live || o.counted).map((o) => v.get(o.id)), ...(extra ? [extra] : [])]) for (const [k, n] of Object.entries(f)) x[k] = (x[k] || 0) + n; return x; }, [list, v, s.live, extra]);
+  const days = useMemo(() => new Map(dayLines(list).map((x) => [x.day, { x, v: vals(x.real, { adsIn: x.ads_real, taxPct: p.adTax(x.day) * 100, net: x.profit.real }) }])), [list, p]);
+  // day by day is of the whole period, so choosing it takes the filters off
+  const show = (k) => { if (k === "days") { setQ(""); setStage(""); setDay(""); setPage(0); setOpen(null); } setView(k); };
   const byDay = Object.fromEntries(t.days.map((d) => [d.day, d]));
   const pages = Math.max(1, Math.ceil(list.length / SIZE)), at = Math.min(page, pages - 1);
   const set = (f) => (v) => { f(v); setPage(0); setOpen(null); };
@@ -96,9 +109,9 @@ export default function Statement({ s, p, L }) {
     <>
       <Strip s={s} L={L} />
       <div className="pf-row pf-view">
-        <div className="pf-seg small" role="group" aria-label={L("Hisab", "View")}>{[["parcels", L("Har order", "Every order")], ["days", L("Din ke hisab se", "Day by day")]].map(([k, n]) => <button key={k} type="button" aria-pressed={view === k} onClick={() => setView(k)}>{n}</button>)}</div>
+        <div className="pf-seg small" role="group" aria-label={L("Hisab", "View")}>{[["parcels", L("Har order", "Every order")], ["days", L("Din ke hisab se", "Day by day")]].map(([k, n]) => <button key={k} type="button" aria-pressed={view === k} onClick={() => show(k)}>{n}</button>)}</div>
       </div>
-      {view === "days" ? <Days live={s.live} days={t.days} L={L} onDay={(d) => { set(setDay)(d); setView("parcels"); }} /> : (
+      {view === "days" ? <Days s={s} days={[...days.values()]} sums={sums} loose={loose} cols={cols} oc={oc} L={L} onDay={(d) => { set(setDay)(d); setView("parcels"); }} /> : (
         <div className="pf-card">
           <div className="pf-tools">
             <input type="search" placeholder={L("Order, tracking, sheher ya product", "Order, tracking, city or product")} aria-label={L("Parcel dhoondein", "Find a parcel")} value={q} onChange={(e) => set(setQ)(e.target.value)} />
@@ -108,16 +121,17 @@ export default function Statement({ s, p, L }) {
             <AllCols cols={cols} oc={oc} L={L} />
             {s.live && <ResultKey L={L} />}
           </div>
-                    <div className="pf-scroll"><table className="pf-orders pf-state one-line">
+          <div className="pf-scroll"><table className="pf-orders pf-state one-line">
             <MoneyHead lead={[["o", L("Order, tracking", "Order, tracking")], ["st", "Status", "hide-s"], ["c", L("Sheher", "City"), "hide-s"]]} tail={resultHead(s.live, L)} cols={cols} oc={oc} L={L} />
             <tbody>
-              <tr className="total"><td>{L("Kul", "Total")}<span className="only-s">, {list.length} orders</span></td><td className="hide-s">{list.length} orders</td><td className="hide-s" /><MoneyCells v={sums} cols={cols} oc={oc} />{s.live && <td className="hide-s">{num(list.reduce((a, o) => a + o.invested, 0))}</td>}<Money n={s.live ? list.reduce((a, o) => a + (o.counted ? o.profit : 0), 0) : sums.net || 0} /></tr>
+              <tr className="total"><td>{L("Kul", "Total")}<span className="only-s">, {list.length} orders</span></td><td className="hide-s">{list.length} orders</td><td className="hide-s" /><MoneyCells v={sums} cols={cols} oc={oc} />{s.live && <td className="hide-s">{num(list.reduce((a, o) => a + o.invested, 0))}</td>}<Money n={sums.net || 0} /></tr>
+              {extra && <LooseRow s={s} v={extra} span={3} cols={cols} oc={oc} L={L} />}
               {shown.map((o, i) => {
                 const st = STAGES[o.late ? "late" : o.stage], status = <span className="pf-st"><i style={{ background: st[2] }} />{L(st[0], st[1])}</span>;
                 const f = v.get(o.id), d = byDay[o.d], first = sort === "new" && (i === 0 || shown[i - 1].d !== o.d);
                 return (
                   <Fragment key={o.id}>
-                    {first && <DayRow d={d} x={daySums.get(o.d)} live={s.live} cols={cols} oc={oc} L={L} />}
+                    {first && <DayRow d={d} {...days.get(o.d)} live={s.live} cols={cols} oc={oc} L={L} />}
                     <tr>
                       <td><button type="button" className="pf-link" aria-expanded={open === o.id} onClick={() => setOpen(open === o.id ? null : o.id)}>{o.no}</button> <span className="pf-small">{sort === "new" ? o.tr || "" : `${dayName(o.d)}${o.tr ? `, ${o.tr}` : ""}`}</span><div className="only-s pf-small">{status}</div></td>
                       <td className="hide-s">{status}</td>

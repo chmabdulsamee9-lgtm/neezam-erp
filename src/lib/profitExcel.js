@@ -1,4 +1,4 @@
-import { summarize, periodsOf, metrics, cities, parcelStatement } from "./profitCalc";
+import { summarize, periodsOf, metrics, cities, parcelStatement, dayLines } from "./profitCalc";
 
 // The Profit / Loss Excel: the chosen period (Summary, Products, Variants, Orders, Cities, Ads) and every month, week and statement.
 
@@ -41,8 +41,8 @@ export async function downloadProfitExcel(p, s, name) {
   const st = parcelStatement(p, s);
   sheet("Order statement", [["Order date", "d", 12], ["Order", "no", 14], ["Tracking", "tr", 20], ["Status", "status", 22], ["Booked", "booked", 12], ["Closed", "closed", 12], ["City", "city", 18], ["Courier", "courier", 9], ["Weight kg", "kg", 10], ["Items", "items", 34], ["Order COD", "cod", 12, M], ["COD received", "sale", 13, M], ["Product cost", "cost", 13, M], ["Packing", "packing", 10, M], ["Shipping fee", "shipping", 13, M], ["Fuel", "fuel", 10, M], ["VAT", "vat", 10, M], ["Income tax", "t_inc", 11, M], ["Sales tax", "t_sales", 11, M], ["Return / lost loss", "loss", 16, M], ["Extra, per delivered", "fee", 18, M], ["Extra, per booked", "fee_b", 16, M], ["Neezi Ads fee", "svc_ads", 14, M], ["CS fee", "svc_cs", 10, M], ["Ad spend that day", "spend", 17, M], ["Orders that day", "n", 15], ["Ad spend per order", "ads", 18, M], ...(s.live ? LIVE : []), [s.live ? "Profit / loss" : "Profit / loss", "profit", 18, M]],
     st.rows.map((o) => { const d = st.days.find((x) => x.day === o.d); return { ...o, ...o.m, status: o.late ? `${o.status} (7+ days, as a return)` : o.status, settled: o.firm ? "yes" : "", from: o.src == null ? "organic" : "ad", items: o.lines.map((l) => `${l.qty} x ${l.key}`).join(", "), kg: o.booked ? o.kg : null, loss: o.loss, spend: d.spend, n: d.orders }; }));
-  sheet("Day by day", [["Date", "day", 12], ["Orders that day", "orders", 15], ["Ad spend", "spend", 13, M], ["Ad spend per order", "per", 18, M], ["Delivered", "delivered", 10], ["Returned", "returned", 10], ["Cancelled", "cancelled", 10], ["Still open", "open", 10], ["COD received", "sale", 14, M], ["Profit / loss", "profit", 14, M]],
-    st.days.map((d) => ({ ...d, profit: d.orders ? d.profit : -d.spend })));
+  const loose = t.idle || t.other ? [{ name: "Not on an order (ads of days without one, salary, other)", ads: t.idle, other: t.other, p_now: -(t.idle || 0) - (t.other || 0) }] : [];
+  sheet("Day by day", cols("Date"), [row(t, "TOTAL"), ...loose, ...dayLines(st.rows).map((x) => row(x, x.day))]);
   sheet("Cities", [["City", "city", 24], ["Dispatched", "sent", 11], ["Delivered", "delivered", 10], ["Returned", "returned", 10], ["Over 7 days", "late", 11], ["Delivery %", "rate", 11, P], ["Lost on returns", "lost", 15, M], ["Profit after ads", "profit", 16, M]], cities(s));
   sheet("Expenses", [["Expense", "name", 28], ["Taken on", "per", 14], ["Unit", "unit", 8], ["Amount", "amount", 12], ["In this period", "cost", 16, M]], s.rules);
   sheet("Ads", [["Ad", "name", 34], ["Campaign", "campaign", 40], ["Product", "p", 40], ["Spend", "spend", 13, M]], s.ads.map((a) => ({ ...a, p: a.product ? p.names[a.product] : "" })));

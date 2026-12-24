@@ -384,6 +384,23 @@ export function parcelStatement(p, s) {
   return { rows, days: [...days.values()].filter((d) => d.shown || (order && inDays(d.day) && d.spend)).sort((a, b) => b.day.localeCompare(a.day)), groups, total, idle, other, net: total.profit - idle - other };
 }
 
+/** rows of the order statement by the day the orders came in, newest first: the same counts and the same money, one line per day
+ *  (a day is a row like a period's: metrics() works on it). stages = what its orders are now */
+export function dayLines(rows) {
+  const m = new Map();
+  for (const o of rows) {
+    if (!m.has(o.d)) m.set(o.d, { day: o.d, ...row(), other: 0, invested: 0, counted: 0, stages: {}, margin: { expected: 0, real: 0 }, profit: { real: 0, expected: null } });
+    const x = m.get(o.d), g = o.late ? "late" : o.stage === "returning" ? o.stage : groupOf(o.stage);
+    count(x, o);
+    x.stages[g] = (x.stages[g] || 0) + 1;
+    x.ads += o.ads; x.invested += o.invested || 0;
+    if (o.counted === false) continue; // still open: not in the real profit yet
+    x.counted++; x.ads_real += o.ads; x.profit.real += o.profit;
+    for (const f of FIELDS) x.real[f] += o.m[f];
+  }
+  return [...m.values()].sort((a, b) => b.day.localeCompare(a.day));
+}
+
 const div = (a, b) => (b ? a / b : null);
 /** the rates and the cost per order of a summary's row (total or a product) */
 export function metrics(x, basis = "order") {
