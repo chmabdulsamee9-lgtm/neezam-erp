@@ -6,6 +6,7 @@ import { useLanguage, useTranslation } from "../i18n";
 import AdsManagerEditor from "./ads/AdsManagerEditor";
 import ScaleCampaign from "./ads/ScaleCampaign";
 import AddBudget from "./ads/AddBudget";
+import MetaBilling from "./ads/MetaBilling";
 
 const CF_URL = "https://neezam-erp.chmabdulsamee9.workers.dev";
 const rs = (n) => (n === null || n === undefined || !Number.isFinite(Number(n)) ? "—" : `Rs ${Math.round(Number(n)).toLocaleString()}`);
@@ -318,14 +319,15 @@ export default function AdsTree({ storeId, datePreset, timeRange = null, reloadK
 
       {acc && (
         <div className="ne-adt-account">
-          <span><strong>{acc.name || acc.id}</strong> · {acc.status === 1 ? T("accountActive") : acc.status === 2 ? T("accountDisabled") : `${T("accountStatus")} ${acc.status ?? "—"}`}</span>
+          <span><strong>{acc.name || acc.id}</strong> · {acc.status === 1 ? T("accountActive") : acc.status === 2 ? T("accountDisabled") : acc.status === 3 ? T("accountUnsettled") : `${T("accountStatus")} ${acc.status ?? "—"}`}</span>
           <span>{T("amountSpent")}: <strong>{rs(acc.amount_spent)}</strong></span>
           {acc.balance !== null && <span>{T("balance")}: <strong>{rs(acc.balance)}</strong></span>}
-          {acc.spend_cap && <span>{T("spendCap")}: <strong>{rs(acc.spend_cap)}</strong></span>}
+          {acc.spend_cap > 0 && <span>{T("spendCap")}: <strong>{rs(acc.spend_cap)}</strong></span>}
           {acc.payment_method && <span>{T("payment")}: <strong>{acc.payment_method}</strong></span>}
           <a href={`https://business.facebook.com/billing_hub/accounts/details?asset_id=${acc.id}`} target="_blank" rel="noopener noreferrer" className="ne-asset-link" style={{ marginTop: 0 }}>{T("billing")}</a>
         </div>
       )}
+      {acc && <MetaBilling key={acc.id} call={call} account={acc} T={T} reloadKey={data?.saved_at} />}
 
       {data && (
         <div className="ne-adt-cards">
