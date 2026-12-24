@@ -8,7 +8,10 @@
 // Three answers for an order period: now (settled parcels only), expected (parcels on the way at the past delivery ratio), best
 // (all of them delivered). "approved" = every confirmed order counted as delivered, before any return.
 
-export const SCENARIOS = ["now", "expected", "best", "approved"];
+// "real" is the profit the page shows first. User 2026-12-24, every store: only parcels the courier has PAID for. What went into the other orders is not a loss but "invested": it is still going round. Ads
+// there: a campaign's spend of the day over the orders of that campaign that day, nothing on an organic order. data.facts =
+// the worker sent each order's source and payment; without it "real" is the same as "now" (every closed parcel, all ads).
+export const SCENARIOS = ["now", "expected", "best", "approved", "real"];
 const DAY = 86400000;
 const at = (d) => Date.parse(`${d}T00:00:00Z`);
 export const shift = (d, n) => new Date(at(d) + n * DAY).toISOString().slice(0, 10);
@@ -76,18 +79,68 @@ export function prepare(data) {
   const store = ratio(hist.all, 10);
   const ratioFor = (p) => ratio(hist[p], 20) ?? store;
   const ads = data.ads.rows.map(([ad, day, spend]) => ({ ad, day, spend, product: data.ads.list[ad]?.product || null }));
-  return { ...data, orders, ratio: store, ratioFor, adRows: ads };
+  const p = { ...data, orders, ratio: store, ratioFor, adRows: ads };
+  if (data.facts) shareAds(p);
+  return p;
+}
+
+const nameKey = (s) => String(s || "").replace(/\+/g, " ").slice(0, 100).trim().replace(/\s+/g, " ").toLowerCase();
+/** every order's part of the ads (with their tax), and what it stands for now. Spend of campaigns that no order names
+ *  goes over the day's orders whose campaign is not known, or else over all its ad orders. A day without any known ad order: over
+ *  all its orders. p.idle = days with spend but no order at all */
+function shareAds(p) {
+  const tax = 1 + (Number(p.settings?.meta_tax_pct) || 0) / 100, typed = typedAds(p);
+  const days = new Map(), day = (d) => { if (!days.has(d)) days.set(d, { spend: new Map(), all: 0, orders: [] }); return days.get(d); };
+  const add = (d, k, n) => { const x = day(d); x.all += n * tax; x.spend.set(k, (x.spend.get(k) || 0) + n * tax); };
+  if (typed) { for (const e of p.expenses) if (e.category === "ad_spend" && e.expense_date) add(e.expense_date, "", Number(e.amount) || 0); }
+  else for (const a of p.adRows) add(a.day, nameKey(p.ads.list[a.ad]?.campaign), a.spend);
+  for (const o of p.orders) {
+    o.ads_share = 0;
+    o.settled = o.stage === "lost" || (CLOSED.has(o.stage) && o.paid === true);
+    o.group = o.settled ? o.stage : CLOSED.has(o.stage) ? "due" : groupOf(o.stage);
+    day(o.d).orders.push(o);
+  }
+  p.idle = new Map(); p.adDays = new Map();
+  for (const [d, x] of days) {
+    let from = x.orders.filter((o) => o.src != null);
+    if (!from.length) from = x.orders;
+    p.adDays.set(d, { spend: x.all, orders: x.orders.length, from: from.length });
+    if (!from.length) { if (x.all) p.idle.set(d, x.all); continue; }
+    const named = new Map(), rest = [];
+    for (const o of from) { const k = nameKey(o.src); if (k && x.spend.has(k)) named.set(k, [...(named.get(k) || []), o]); else rest.push(o); }
+    let left = x.all;
+    for (const [k, list] of named) { left -= x.spend.get(k); for (const o of list) o.ads_share += x.spend.get(k) / list.length; }
+    const to = rest.length ? rest : from;
+    if (left > 0.005) for (const o of to) o.ads_share += left / to.length;
+  }
+  for (const o of p.orders) {
+    const out = ["transit", "returning", "delivered"].includes(o.stage);
+    o.inv = { ads: 0, goods: 0, cs: 0 };
+    for (const l of o.lines) l.inv = o.group === "due" || o.group === "open" ? { ads: o.ads_share * l.share, goods: out ? (l.unit || 0) * l.qty : o.stage === "returned" ? l.m.returned.return_loss : 0, cs: l.m.open.svc_cs } : { ads: 0, goods: 0, cs: 0 };
+    for (const l of o.lines) for (const k of ["ads", "goods", "cs"]) o.inv[k] += l.inv[k];
+    o.invested = o.inv.ads + o.inv.goods + o.inv.cs;
+  }
+}
+/** a line's part in what is settled, invested, still to be paid by the courier, or gone on a cancelled order */
+function addDirect(x, o, l) {
+  const ads = o.ads_share * l.share, m = l.m[o.stage];
+  if (o.settled) { addTo(x.real, m); x.ads_real += ads; }
+  else if (o.group === "cancelled") x.gone += ads + l.m.open.svc_cs;
+  else for (const k of ["ads", "goods", "cs"]) x.inv[k] += l.inv[k];
+  if (o.group === "due") { x.due += m.sale - m.courier - m.tax - m.return_courier; x.due_fees += m.svc_ads + m.svc_cs; }
 }
 
 /** ad spend typed by hand counts only when there is none from Meta */
 const typedAds = (p) => !p.ads.total && (!p.ads.connected || !!p.ads.error);
 
 const counts = () => ({ orders: 0, pending: 0, cancelled: 0, confirmed: 0, approved: 0, courier_cancelled: 0, dispatched: 0, transit: 0, returning: 0, delivered: 0, returned: 0, lost: 0, missing_cost: 0 });
-const row = () => ({ ...counts(), ads: 0, now: money(), expected: money(), best: money(), approved_est: money() });
+const row = () => ({ ...counts(), ads: 0, now: money(), expected: money(), best: money(), approved_est: money(), real: money(), ads_real: 0, inv: { ads: 0, goods: 0, cs: 0 }, gone: 0, due: 0, due_fees: 0, due_n: 0, real_n: 0, real_delivered: 0 });
 function count(x, o) {
   x.orders++;
   if (o.missing) x.missing_cost++;
   x[o.stage]++;
+  if (o.settled) { x.real_n++; if (o.stage === "delivered") x.real_delivered++; }
+  if (o.group === "due") x.due_n++;
   if (o.stage === "pending" || o.stage === "cancelled") return;
   x.confirmed++;
   if (o.stage !== "approved" && o.stage !== "courier_cancelled") x.dispatched++;
@@ -121,7 +174,7 @@ export function summarize(p, { from, to, basis = "order" }) {
       if (!seen.has(l.product)) { seen.add(l.product); count(pr, o); }
       if (!seen.has(`v ${l.key}`)) { seen.add(`v ${l.key}`); count(v, o); }
       const r = p.ratioFor(l.product) ?? 0;
-      for (const x of [total, pr, v]) addLine(x, o, l, r);
+      for (const x of [total, pr, v]) { addLine(x, o, l, r); if (p.facts) addDirect(x, o, l); }
     }
   }
   // ads: Meta's spend per day; the spend typed by hand counts only when there is none from Meta
@@ -146,24 +199,27 @@ export function summarize(p, { from, to, basis = "order" }) {
     const ads_tax = x.ads * tax;
     x.ads_tax = ads_tax;
     x.other = rest;
-    x.margin = { now: margin(x.now), expected: margin(x.expected), best: margin(x.best), approved: margin(x.approved_est) };
-    x.profit = Object.fromEntries(SCENARIOS.map((s) => [s, x.margin[s] - x.ads - ads_tax - rest]));
+    if (!p.facts) { x.real = x.now; x.ads_real = x.ads + ads_tax; x.real_n = x.delivered + x.returned + x.lost; x.real_delivered = x.delivered; }
+    x.invested = x.inv.ads + x.inv.goods + x.inv.cs;
+    x.margin = { real: margin(x.real), now: margin(x.now), expected: margin(x.expected), best: margin(x.best), approved: margin(x.approved_est) };
+    x.profit = Object.fromEntries(SCENARIOS.map((s) => [s, x.margin[s] - (s === "real" ? x.ads_real : x.ads + ads_tax) - rest]));
     return x;
   };
   finish(total, other);
+  total.idle = p.facts && basis === "order" ? [...p.idle].reduce((a, [d, n]) => a + (inDays(d) ? n : 0), 0) : 0;
   // each order's part of the ads: its product's spend over the orders of that product, the rest over all orders
   const part = new Map();
   for (const pr of products.values()) if (pr.ads && pr.orders) part.set(pr.id, pr.ads / pr.orders);
   const spread = list.length ? (spend - [...products.values()].reduce((a, pr) => a + (pr.orders ? pr.ads : 0), 0)) / list.length : 0;
   const orders = list.map((o) => {
-    const ads = (spread + [...new Set(o.lines.map((l) => l.product))].reduce((a, id) => a + (part.get(id) || 0), 0)) * (1 + tax);
+    const ads = p.facts ? o.ads_share : (spread + [...new Set(o.lines.map((l) => l.product))].reduce((a, id) => a + (part.get(id) || 0), 0)) * (1 + tax);
     const m = money();
     for (const l of o.lines) addTo(m, l.m[CLOSED.has(o.stage) ? o.stage : "open"]);
     return { ...o, m, ads, before_ads: margin(m), profit: margin(m) - ads };
   });
   const foreign = Object.entries(p.ads.foreign || {}).reduce((a, [d, n]) => a + (inDays(d) ? n : 0), 0);
   return {
-    from, to, basis, total, orders, unlinked, foreign, typed, typed_counted: useTyped && typed > 0, expenses: exp,
+    from, to, basis, live: !!p.facts, total, orders, unlinked, foreign, typed, typed_counted: useTyped && typed > 0, expenses: exp,
     products: [...products.values()].map((x) => finish(x)).sort((a, b) => b.orders - a.orders || b.ads - a.ads),
     variants: [...variants.values()].map((x) => finish(x)).sort((a, b) => b.orders - a.orders),
     ads: [...perAd.values()].sort((a, b) => b.spend - a.spend),
@@ -190,8 +246,9 @@ export function parcelStatement(p, s) {
 
   const total = { n: 0, ...money(), shipping: 0, fuel: 0, vat: 0, loss: 0, ads: 0, profit: 0, won: 0, lost_n: 0 };
   const groups = Object.fromEntries(["delivered", "returned", "lost", "cancelled", "open"].map((g) => [g, { n: 0, ads: 0, profit: 0 }]));
+  if (p.facts) for (const [d, x] of p.adDays) Object.assign(day(d), { spend: x.spend, from: x.from, per: x.from ? x.spend / x.from : 0 });
   const rows = s.orders.map((o) => {
-    const d = day(o.d), group = groupOf(o.stage), ads = d.per, profit = o.before_ads - ads;
+    const d = day(o.d), group = groupOf(o.stage), ads = p.facts ? o.ads_share : d.per, profit = o.before_ads - ads;
     const r = { ...o, group, shipping: o.m.c_ship, fuel: o.m.c_fuel, vat: o.m.c_vat, loss: o.m.return_loss + o.m.lost_loss, ads, profit };
     if (group === "open") { const m = money(); for (const l of o.lines) addTo(m, l.m.delivered); r.if_delivered = margin(m) - ads; }
     for (const f of FIELDS) total[f] += o.m[f];
@@ -199,7 +256,7 @@ export function parcelStatement(p, s) {
     total.n++;
     if (group === "delivered") total[profit < 0 ? "lost_n" : "won"]++;
     groups[group].n++; groups[group].ads += ads; groups[group].profit += profit;
-    d.shown++; d[group]++; d.sale += o.m.sale; d.profit += profit;
+    d.shown++; d[group]++; if (!p.facts || o.settled) { d.sale += o.m.sale; d.profit += profit; } d.invested = (d.invested || 0) + (o.invested || 0);
     return r;
   });
   const order = s.basis === "order";
@@ -225,7 +282,7 @@ export function metrics(x, basis = "order") {
     breakeven_order: basis === "order" ? div(before, x.orders) : null,
     breakeven_delivered: div(n ? x.margin.now : 0, x.delivered),
     roas: div(n.sale, ads), aov: div(n.sale, x.delivered),
-    profit_delivered: div(x.profit.now, x.delivered), margin_pct: div(x.profit.now, n.sale),
+    profit_delivered: div(x.profit.real, x.real_delivered), margin_pct: div(x.profit.real, x.real.sale),
     courier_delivered: div(n.courier + n.tax, x.delivered), cost_delivered: div(n.cost + n.packing, x.delivered),
     return_total: n.return_courier + n.return_loss, return_each: div(n.return_courier + n.return_loss, x.returned),
     return_on_delivered: div(n.return_courier + n.return_loss, x.delivered),

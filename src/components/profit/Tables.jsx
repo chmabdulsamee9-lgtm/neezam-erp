@@ -1,15 +1,16 @@
 import { useState, useMemo, Fragment } from "react";
 import { metrics, cities, failReasons, cancelReasons } from "../../lib/profitCalc";
 import { rs, pct, dayName, periodName, Money, STAGES } from "./bits";
-import { vals, shownCols, useOpenCols, colCount, AllCols, MoneyHead, MoneyCells, Sequence } from "./money";
+import { vals, shownCols, useOpenCols, colCount, AllCols, MoneyHead, MoneyCells, Sequence, ResultCells, resultHead } from "./money";
 
 // The other tabs of Profit / Loss: periods side by side, every order, products with their costs, returns, ads, expenses.
 
-const rowVals = (x) => vals(x.now, { ads: x.ads, adsTax: x.ads_tax, other: x.other || 0, net: x.profit.now });
+const rowVals = (x) => { const all = x.ads + x.ads_tax, tax = all ? (x.ads_tax / all) * x.ads_real : 0; return vals(x.real, { ads: x.ads_real - tax, adsTax: tax, other: x.other || 0, net: x.profit.real }); };
 
 /** every week / month / statement in one table; a click opens it */
 export function Periods({ kind, rows, basis, onPick, L }) {
   const order = basis === "order", oc = useOpenCols();
+  const live = rows.some((s) => s.live);
   const v = useMemo(() => rows.map((s) => rowVals(s.total)), [rows]);
   const cols = useMemo(() => shownCols(v), [v]);
   const lead = [["p", L("Period", "Period")], ...(order ? [["o", "Orders", "hide-s"], ["cf", "Confirm", "hide-s"]] : []), ["d", "Delivered", "hide-s"], ["r", "Returned", "hide-s"], ["dr", "Delivery", "hide-s"], ...(order ? [["cpa", "CPA", "hide-s"]] : []), ["cpd", L("CPA delivered", "CPA delivered"), "hide-s"]];
@@ -17,7 +18,7 @@ export function Periods({ kind, rows, basis, onPick, L }) {
     <div className="pf-card">
       <div className="pf-tools"><p className="pf-sub">{L("Kisi bhi line pe click karein to us period ka poora hisab khulega. Column pe + dabayein to us ke hisse khulenge.", "Click a line to open that period. Press + on a column to open its parts.")}</p><AllCols cols={cols} oc={oc} L={L} /></div>
       <div className="pf-scroll"><table className="pf-state">
-        <MoneyHead lead={lead} tail={[["n", "Net profit"], ...(order ? [["e", "Expected", "hide-s"]] : [])]} cols={cols} oc={oc} L={L} />
+        <MoneyHead lead={lead} tail={[...(live ? [["inv", "Invested", "hide-s"], ["n", L("Asal profit", "Real profit")]] : [["n", "Net profit"]]), ...(order ? [["e", "Expected", "hide-s"]] : [])]} cols={cols} oc={oc} L={L} />
         <tbody>{rows.map((s, i) => {
           const t = s.total, m = metrics(t, basis);
           return (
@@ -27,7 +28,7 @@ export function Periods({ kind, rows, basis, onPick, L }) {
               <td className="hide-s">{t.delivered}</td><td className="hide-s">{t.returned}</td><td className="hide-s">{pct(m.delivery)}</td>
               {order && <td className="hide-s">{rs(m.cpa_order)}</td>}<td className="hide-s">{rs(m.cpa_delivered)}</td>
               <MoneyCells v={v[i]} cols={cols} oc={oc} />
-              <Money n={t.profit.now} />{order && <Money n={t.profit.expected} className="hide-s" />}
+              {live && <td className="hide-s">{rs(t.invested)}</td>}<Money n={t.profit.real} />{order && <Money n={t.profit.expected} className="hide-s" />}
             </tr>
           );
         })}</tbody>
@@ -61,7 +62,7 @@ export function Orders({ s, p, L }) {
   const v = useMemo(() => new Map(s.orders.map((o) => [o.id, vals(o.m, { adsIn: o.ads, taxPct, net: o.profit })])), [s, taxPct]);
   const cols = useMemo(() => shownCols([...v.values()]), [v]);
   const sum = useMemo(() => { const t = {}; for (const o of list) for (const [k, n] of Object.entries(v.get(o.id))) t[k] = (t[k] || 0) + n; return t; }, [list, v]);
-  const span = 3 + colCount(cols, oc.open) + 1;
+  const span = 3 + colCount(cols, oc.open) + (s.live ? 2 : 1);
   return (
     <div className="pf-card">
       <div className="pf-tools">
@@ -71,9 +72,9 @@ export function Orders({ s, p, L }) {
         <AllCols cols={cols} oc={oc} L={L} />
       </div>
       <div className="pf-scroll"><table className="pf-orders pf-state">
-        <MoneyHead lead={[["o", "Order"], ["st", "Status", "hide-s"], ["c", L("Sheher", "City"), "hide-s"]]} tail={[["n", "Profit / Loss"]]} cols={cols} oc={oc} L={L} />
+        <MoneyHead lead={[["o", "Order"], ["st", "Status", "hide-s"], ["c", L("Sheher", "City"), "hide-s"]]} tail={resultHead(s.live, L)} cols={cols} oc={oc} L={L} />
         <tbody>
-          <tr className="total"><td>{L("Kul", "Total")}<span className="only-s">, {list.length} orders</span></td><td className="hide-s">{list.length} orders</td><td className="hide-s" /><MoneyCells v={sum} cols={cols} oc={oc} /><Money n={sum.net || 0} /></tr>
+          <tr className="total"><td>{L("Kul", "Total")}<span className="only-s">, {list.length} orders</span></td><td className="hide-s">{list.length} orders</td><td className="hide-s" /><MoneyCells v={sum} cols={cols} oc={oc} />{s.live && <td className="hide-s">{rs(list.reduce((a, o) => a + (o.invested || 0), 0))}</td>}<Money n={s.live ? list.reduce((a, o) => a + (o.settled ? o.profit : 0), 0) : sum.net || 0} /></tr>
           {list.slice(at * SIZE, at * SIZE + SIZE).map((o) => {
             const settled = ["delivered", "returned", "lost"].includes(o.stage), x = v.get(o.id);
             const status = <span className="pf-st"><i style={{ background: STAGES[o.stage][2] }} />{L(STAGES[o.stage][0], STAGES[o.stage][1])}</span>;
@@ -84,7 +85,7 @@ export function Orders({ s, p, L }) {
                   <td className="hide-s">{status}</td>
                   <td className="hide-s">{o.city || "—"}</td>
                   <MoneyCells v={x} cols={cols} oc={oc} sale={settled ? rs(x.sale) : <span className="pf-small">({rs(o.cod)})</span>} />
-                  <Money n={o.profit} />
+                  <ResultCells o={o} live={s.live} L={L} />
                 </tr>
                 {open === o.id && (
                   <tr className="sub"><td colSpan={span}><div className="pf-detail">

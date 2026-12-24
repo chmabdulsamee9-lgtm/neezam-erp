@@ -1,11 +1,11 @@
 import { useState } from "react";
 import { metrics, simulator, findings } from "../../lib/profitCalc";
 import { rs, pct, tone, periodName, periodShort } from "./bits";
-import { moneyLines, useOpenCols } from "./money";
+import { moneyLines, useOpenCols, MoneyNow } from "./money";
 
 // The first tab of Profit / Loss: the result, how the orders moved, where the money went, what is wrong and what would help.
 
-const SCEN = [["now", "Ab tak", "So far"], ["expected", "Expected", "Expected"], ["best", "Baqi sab deliver", "Rest all delivered"], ["approved", "Sab confirm order deliver", "All confirmed delivered"]];
+const SCEN = [["real", "Settled", "Settled"], ["expected", "Expected", "Expected"], ["best", "Baqi sab deliver", "Rest all delivered"], ["approved", "Sab confirm order deliver", "All confirmed delivered"]];
 
 /** profit of the last periods: bars from a zero line, a click opens the period */
 function Trend({ kind, items, current, onPick, L }) {
@@ -53,10 +53,10 @@ function Counts({ t, L }) {
 }
 
 function Breakdown({ t, basis, L }) {
-  const [sc, setSc] = useState("now");
-  const s = basis === "statement" ? "now" : sc;
+  const [sc, setSc] = useState("real");
+  const s = basis === "statement" ? "real" : sc;
   const lines = moneyLines(t, s).filter(([id, , , n]) => id === "sale" || Math.round(n) !== 0);
-  const sale = lines[0][3], per = s === "now" ? t.delivered : 0, oc = useOpenCols();
+  const sale = lines[0][3], per = s === "real" ? t.real_delivered : 0, oc = useOpenCols();
   const line = (id, label, n, cls, btn) => (
     <tr key={id} className={cls}>
       <td>{btn || label}</td>
@@ -221,9 +221,11 @@ export default function Overview({ p, s, prev, kind, name, trend, onPick, onTab,
     <>
       <div className="pf-top">
         <div className="pf-card pf-hero">
-          <span className="k">{basis === "statement" ? L("Is statement ka net profit", "Net profit of this statement") : L("Net profit ab tak", "Net profit so far")}, {name}</span>
-          <span className={`v ${tone(t.profit.now)}`}>{rs(t.profit.now)}</span>
-          <span className="s">{basis === "statement"
+          <span className="k">{p.facts ? L("Asal profit (settled parcels)", "Real profit (settled parcels)") : basis === "statement" ? L("Is statement ka net profit", "Net profit of this statement") : L("Net profit ab tak", "Net profit so far")}, {name}</span>
+          <span className={`v ${tone(t.profit.real)}`}>{rs(t.profit.real)}</span>
+          <span className="s">{p.facts
+            ? L(`${t.real_n} parcel ki payment settle ho chuki. Baqi orders pe laga paisa nuqsan nahi, invested hai.`, `${t.real_n} parcels are paid and settled. Money in the other orders is not a loss, it is invested.`)
+            : basis === "statement"
             ? L(`${t.delivered} parcel deliver aur ${t.returned} return hue. Ads inhi dino ke hain.`, `${t.delivered} parcels delivered and ${t.returned} returned. Ads are those of the same days.`)
             : open ? L(`Is mein ${t.delivered + t.returned + t.lost} parcel ka hisab band hai, magar ads poore kat chuke hain. ${open} parcel ka faisla baqi hai.`, `${t.delivered + t.returned + t.lost} parcels are settled, but all the ads are already taken off. ${open} parcels are still open.`)
               : L("Sab parcel ka hisab band ho chuka hai, ye final hai.", "Every parcel is settled, this is final.")}</span>
@@ -238,7 +240,7 @@ export default function Overview({ p, s, prev, kind, name, trend, onPick, onTab,
               <>
                 <div><span>Expected</span><b className={tone(t.profit.expected)}>{rs(t.profit.expected)}</b></div>
                 <div><span>{L("Baqi sab deliver hon to", "If the rest deliver")}</span><b className={tone(t.profit.best)}>{rs(t.profit.best)}</b></div>
-                <div><span>{L("Pichla period", "Previous period")}</span><b className={prev ? tone(prev.total.profit.now) : ""}>{prev ? rs(prev.total.profit.now) : "—"}</b></div>
+                {p.facts ? <div><span>Invested</span><b>{rs(t.invested)}</b></div> : <div><span>{L("Pichla period", "Previous period")}</span><b className={prev ? tone(prev.total.profit.real) : ""}>{prev ? rs(prev.total.profit.real) : "—"}</b></div>}
               </>
             )}
           </div>
@@ -246,6 +248,7 @@ export default function Overview({ p, s, prev, kind, name, trend, onPick, onTab,
         {kind !== "custom" && <Trend kind={kind} items={trend} current={s.from} onPick={onPick} L={L} />}
       </div>
 
+      {p.facts && <MoneyNow t={t} L={L} />}
       {basis === "order" && <Counts t={t} L={L} />}
       <div className="pf-tiles">
         {basis === "order" && <div><span>{L("Confirmation", "Confirmation")}</span><b>{pct(m.confirm)}</b>{was(pm?.confirm)}</div>}

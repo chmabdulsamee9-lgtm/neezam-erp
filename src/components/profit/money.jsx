@@ -113,10 +113,46 @@ export function Sequence({ v, L, result, extra }) {
   );
 }
 
+/** where an order's money stands, in the last two cells of a row: profit only when it is settled; before that what is invested in it */
+export function ResultCells({ o, live, L }) {
+  if (!live) return <td className={tone(o.profit)}>{rs(o.profit)}</td>;
+  const wait = o.group === "due" || o.group === "open", then = o.group === "due" ? o.profit : o.if_delivered;
+  return (
+    <>
+      <td className="hide-s">{wait ? rs(o.invested) : "—"}</td>
+      <td className={o.settled ? tone(o.profit) : ""}>
+        {o.settled ? rs(o.profit) : o.group === "cancelled" ? (Math.round(o.profit) ? <span className="neg">{rs(o.profit)}</span> : "—") : <span className="pf-small">{L("baqi", "waiting")}</span>}
+        {wait && then != null && <div className="pf-small">{o.group === "due" ? L(`payment pe ${rs(then)}`, `${rs(then)} when paid`) : L(`deliver pe ${rs(then)}`, `${rs(then)} if delivered`)}</div>}
+      </td>
+    </>
+  );
+}
+export const resultHead = (live, L) => (live ? [["inv", L("Invested", "Invested"), "hide-s"], ["n", L("Asal profit", "Real profit")]] : [["n", "Profit / Loss"]]);
+
+/** the money that is not settled yet: invested in orders, waiting at the courier, gone on cancelled orders (t = a summary's total) */
+export function MoneyNow({ t, L }) {
+  const line = (k, v, note, cls = "", part) => Math.round(v) ? <div key={k} className={part ? "part" : ""}><dt>{k}{note && <small> {note}</small>}</dt><dd className={cls}>{rs(v)}</dd></div> : null;
+  return (
+    <div className="pf-card">
+      <h2 className="pf-h">{L("Paisa abhi kahan hai", "Where the money is now")}</h2>
+      <dl className="pf-list pf-seq">
+        <div className="main"><dt>{L("Invested (ghoom rahi raqam)", "Invested (still going round)")}</dt><dd>{rs(t.invested)}</dd></div>
+        {line("Ads", t.inv.ads, "", "", true)}
+        {line(L("Product + packing (bheja hua maal)", "Product + packing (goods sent out)"), t.inv.goods, "", "", true)}
+        {line("CS fee", t.inv.cs, "", "", true)}
+        {line(L("Courier se aana baqi", "Courier still has to pay"), t.due, L(`${t.due_n} parcel${t.due_fees ? `, is mein se services ke ${rs(t.due_fees)} katenge` : ""}`, `${t.due_n} parcels${t.due_fees ? `, ${rs(t.due_fees)} of it goes to services` : ""}`), "pos")}
+        {line(L("Cancel orders pe gaya", "Gone on cancelled orders"), -t.gone, L("wapas nahi aayega", "does not come back"), "neg")}
+        {line(L("Ads, jis din koi order nahi aaya", "Ads on days without any order"), -t.idle, "", "neg")}
+      </dl>
+    </div>
+  );
+}
+
 /** the money of a summary row for a scenario as groups: [id, Roman Urdu, English, amount (minus = cost), parts [id, ur, en, amount]] */
 export function moneyLines(x, scenario) {
   const m = scenario === "approved" ? x.approved_est : x[scenario];
-  const v = vals(m, { ads: x.ads, adsTax: x.ads_tax, other: x.other || 0 });
+  const all = x.ads + x.ads_tax, part = scenario === "real" && all > 0 ? x.ads_real / all : 1; // settled parcels carry only their own ads
+  const v = vals(m, { ads: x.ads * part, adsTax: x.ads_tax * part, other: x.other || 0 });
   return GROUPS.map((g) => {
     const sign = g[0] === "sale" ? 1 : -1;
     return [g[0], g[1], g[2], sign * groupSum(v, g), g[3].map(([k, ur, en]) => [k, ur, en, sign * v[k]]).filter(([, , , n]) => Math.round(n) !== 0)];

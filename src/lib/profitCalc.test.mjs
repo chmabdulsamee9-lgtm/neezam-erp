@@ -132,3 +132,27 @@ test("services: the Neezi Ads fee only on delivery, CS on every booked parcel, a
   const sim = simulator(s, p);
   near(sim.run({}), a.profit.expected);
 });
+
+test("profit only on paid parcels, the rest is invested, ads by campaign, none on an organic order", () => {
+  const d = "2026-12-02", sv = [100, 35, 35], o = (stage, src, more) => order(stage, d, { src, sv, ...more });
+  const list = [o("delivered", "Camp A", { paid: true }), o("delivered", "Camp+A", { paid: false }), o("returned", "Camp A", { paid: true }), o("transit", "Camp B"), o("pending", "Camp B", { sv: [100, 35, 0] }), o("cancelled", "Camp A", { sv: [0, 0, 0] }), o("delivered", null, { paid: true })];
+  const spend = { connected: true, total: 1000, rows: [["a", d, 400], ["b", d, 200], ["c", d, 70], ["a", "2026-12-09", 30]], list: { a: { campaign: "Camp A", product: "1" }, b: { campaign: "Camp B", product: "1" }, c: { campaign: "Camp C", product: null } }, foreign: {} };
+  const p = prepare(base(list, { ads: spend, facts: true })), s = summarize(p, { from: "2026-12-01", to: "2026-12-31" }), t = s.total;
+  const rest = 70 / 6; // campaign C has no order of its own: over the day's six ad orders
+  assert.deepEqual(p.orders.map((x) => x.group), ["delivered", "due", "returned", "open", "open", "cancelled", "delivered"]);
+  for (const [i, n] of [100 + rest, 100 + rest, 100 + rest, 100 + rest, 100 + rest, 100 + rest, 0].entries()) near(p.orders[i].ads_share, n, `order ${i}`);
+  const del = 1000 - 90 - 220 - 135, ret = -190 - 35;
+  near(t.profit.real, 2 * del + ret - 2 * (100 + rest));
+  near(t.inv.ads, 3 * (100 + rest)); near(t.inv.goods, 2 * 90); near(t.inv.cs, 2 * 35);
+  near(t.gone, 100 + rest); near(t.idle, 30);
+  near(t.due, 1000 - 220); near(t.due_fees, 135);
+  assert.deepEqual([t.real_n, t.real_delivered, t.due_n], [3, 2, 1]);
+  near(t.ads_real + t.inv.ads + t.gone + t.idle, t.ads + t.ads_tax, "all the ads are somewhere");
+  near(s.products.reduce((a, x) => a + x.profit.real, 0), t.profit.real);
+  near(s.orders.filter((x) => x.settled).reduce((a, x) => a + x.profit, 0), t.profit.real);
+  const st = parcelStatement(p, s);
+  near(st.rows[6].ads, 0); near(st.days.find((x) => x.day === d).profit, t.profit.real);
+  assert.deepEqual([st.days.find((x) => x.day === d).orders, st.days.find((x) => x.day === d).from], [7, 6]);
+  const old = summarize(prepare(base(list, { ads: spend })), { from: "2026-12-01", to: "2026-12-31" }).total;
+  near(old.profit.real, old.profit.now, "other stores as before");
+});

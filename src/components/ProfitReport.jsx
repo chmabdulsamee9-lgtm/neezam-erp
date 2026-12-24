@@ -74,7 +74,7 @@ export default function ProfitReport({ storeId, storeName, cfUrl, onAddExpense, 
   const prev = rows[idx + 1] || null;
   const trend = useMemo(() => {
     const end = Math.max(0, Math.min(idx, rows.length - 8));
-    return rows.slice(end, end + 8).map((r) => ({ from: r.from, to: r.to, profit: r.total.profit.now })).reverse();
+    return rows.slice(end, end + 8).map((r) => ({ from: r.from, to: r.to, profit: r.total.profit.real })).reverse();
   }, [rows, idx]);
 
   // the page starts with the last 7 months; older days load the whole history
