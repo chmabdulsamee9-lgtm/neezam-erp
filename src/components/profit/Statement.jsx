@@ -131,7 +131,7 @@ export default function Statement({ s, p, L }) {
                         <OrderItems o={o} p={p} L={L} />
                         <div>
                           <Sequence v={f} L={L} result={s.live && !o.counted ? L("Abhi asal profit mein nahi gina", "Not in the real profit yet") : undefined} extra={{ ads: s.live ? (o.src == null ? "" : `(${L(`${dayName(o.d)}, isi campaign ke orders pe`, `${dayName(o.d)}, over this campaign's orders`)})`) : `(${L(`${dayName(o.d)} ka ${rs(d.spend)} ÷ ${d.orders}`, `${rs(d.spend)} of ${dayName(o.d)} ÷ ${d.orders}`)})` }} />
-                          {payNote(o, L) && <small className="pf-small">{o.late ? "" : "Payment: "}{payNote(o, L)}</small>}
+                          {payNote(o, L) && <small className="pf-small">{o.late ? "" : "Payment: "}{payNote(o, L)}{" "}</small>}
                           {o.if_delivered != null && <small className="pf-small">{L(`Deliver ho gaya to ${rs(o.if_delivered)} bachega.`, `If it is delivered: ${rs(o.if_delivered)}.`)}</small>}
                         </div>
                       </div></td></tr>
