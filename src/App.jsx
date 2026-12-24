@@ -10,6 +10,8 @@ import { useNavigate, useLocation } from 'react-router-dom'
 import './theme.css'
 import './look.css'
 import { billingApi } from './lib/billingApi'
+import { IN_APP, stopPush } from './lib/appShell'
+import AppPushCard from './components/AppPushCard'
 import { isPartnerSite } from './lib/partnerApi'
 import { isSupplierSite, isResellerSite } from './lib/marketApi'
 import { supabase } from './supabase'
@@ -403,14 +405,17 @@ function SplashScreen() {
 
 
 
-function PendingApprovalScreen({ onSignOut, t }) {
+// the phone stops getting this account's order notifications first (Android app only)
+const signOutHere = async () => { await stopPush().catch(() => {}); return supabase.auth.signOut({ scope: 'local' }) }
+
+function PendingApprovalScreen({ onSignOut, t, body }) {
   return (
     <div className="ne-app-shell" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
       <div style={{ background: 'var(--ne-surface)', border: '1px solid var(--ne-border)', borderRadius: 18, padding: '2.5rem', maxWidth: 380, textAlign: 'center' }}>
         <div style={{ marginBottom: 12, display: 'flex', justifyContent: 'center' }}><Icon name="pending" size={36} /></div>
         <h2 style={{ color: '#fff', margin: '0 0 8px', fontSize: 18 }}>{t('pending.title')}</h2>
         <p style={{ color: 'var(--ne-muted)', fontSize: 13, lineHeight: 1.6 }}>
-          {t('pending.body')}
+          {body || t('pending.body')}
         </p>
         <button onClick={onSignOut}
           style={{ marginTop: 16, padding: '9px 20px', borderRadius: 10, border: '1px solid var(--ne-border)', background: 'transparent', color: 'var(--ne-muted)', fontSize: 13, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
@@ -2387,13 +2392,15 @@ function App() {
     return <Login />
   }
   if (!profileLoaded) return <SplashScreen />
-  if (!profile) return <PendingApprovalScreen onSignOut={() => supabase.auth.signOut({ scope: 'local' })} t={t} />
+  if (!profile) return <PendingApprovalScreen onSignOut={() => signOutHere()} t={t} />
   if (profile.role !== 'creator' && !profile.approved) {
-    if (profile.role !== 'admin') return <PendingApprovalScreen onSignOut={() => supabase.auth.signOut({ scope: 'local' })} t={t} />
-    return <PlanCheckout onSignOut={() => supabase.auth.signOut({ scope: 'local' })} onActivated={planActivated} />
+    if (profile.role !== 'admin') return <PendingApprovalScreen onSignOut={() => signOutHere()} t={t} />
+    if (IN_APP) return <PendingApprovalScreen body={t('appPlan.inactive')} onSignOut={() => signOutHere()} t={t} />
+    return <PlanCheckout onSignOut={() => signOutHere()} onActivated={planActivated} />
   }
   if (activeMenu === 'billing' || (profile.role !== 'creator' && billingAccess.state === 'locked')) {
-    return <PlanCheckout key={selectedStoreId} storeId={selectedStoreId} locked={billingAccess.state === 'locked'} onExit={() => navigate('/home')} onSignOut={() => supabase.auth.signOut({ scope: 'local' })} onActivated={planActivated} />
+    if (IN_APP) return <PendingApprovalScreen body={t('appPlan.inactive')} onSignOut={() => signOutHere()} t={t} />
+    return <PlanCheckout key={selectedStoreId} storeId={selectedStoreId} locked={billingAccess.state === 'locked'} onExit={() => navigate('/home')} onSignOut={() => signOutHere()} onActivated={planActivated} />
   }
   if (activeMenu === 'master-dashboard/billing' && profile.role === 'creator') return <BillingAdmin onExit={() => navigate('/master-dashboard')} />
   if (activeMenu === 'master-dashboard/partners' && profile.role === 'creator') return <PartnersAdmin onExit={() => navigate('/master-dashboard')} />
@@ -2426,7 +2433,7 @@ function App() {
         pendingProfiles={pendingProfiles}
         onApprove={handleApprove}
         onEnterStore={handleEnterStore}
-        onSignOut={() => supabase.auth.signOut({ scope: 'local' })}
+        onSignOut={() => signOutHere()}
         userEmail={session.user.email}
         cfUrl={CF_URL}
         onDataChanged={loadProfileAndStores}
@@ -2451,7 +2458,7 @@ function App() {
               style={{ padding: '6px 14px', borderRadius: 8, border: '1px solid var(--ne-border)', background: 'transparent', color: 'var(--ne-muted)', fontSize: 12, cursor: 'pointer' }}>
               {t('master.wapas')}
             </button>
-            <button onClick={() => supabase.auth.signOut({ scope: 'local' })}
+            <button onClick={() => signOutHere()}
               style={{ padding: '6px 14px', borderRadius: 8, border: '1px solid var(--ne-border)', background: 'transparent', color: '#F26D6D', fontSize: 12, cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
               <Icon name="logout" size={13} /> {t('action.logout')}
             </button>
@@ -2691,13 +2698,13 @@ function App() {
           </div>
         )}
 
-        {(billingAccess.state === 'ending' || billingAccess.state === 'grace') && profile?.role === 'admin' && (
+        {!IN_APP && (billingAccess.state === 'ending' || billingAccess.state === 'grace') && profile?.role === 'admin' && (
           <button onClick={() => navigate('/billing')} style={{ position: 'fixed', bottom: isMobile ? 76 : 16, left: '50%', transform: 'translateX(-50%)', zIndex: 2000000, maxWidth: '92vw', padding: '10px 16px', borderRadius: 10, background: 'var(--ne-warning-soft)', border: '1px solid var(--ne-warning)', color: 'var(--ne-warning)', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', boxShadow: '0 8px 24px rgba(0,0,0,.3)' }}>
             {billingAccess.state === 'grace' ? t('billing.ended') : t('billing.ending').replace('{days}', billingAccess.days)}
           </button>
         )}
 
-        {reminderPopupOpen && (
+        {reminderPopupOpen && !IN_APP && (
           <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.6)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 2000001 }}>
             <div style={{ background: 'var(--ne-surface-2)', border: '1px solid var(--ne-border)', borderRadius: 16, width: 380, maxWidth: '92vw', padding: '20px' }}>
               <p style={{ fontSize: 13.5, color: 'var(--ne-text)', margin: '0 0 16px', lineHeight: 1.6, whiteSpace: 'pre-wrap' }}>
@@ -2774,7 +2781,7 @@ function App() {
                   profile={profile}
                   userEmail={session.user.email}
                   onOpenMasterDashboard={() => { navigate('/master-dashboard'); setSelectedStoreId(null); setOrdersLoaded(false); hasStartedLoadRef.current = false; hasStartedBookedLoadRef.current = false; closeDrawer(); setBrandPopupOpen(false) }}
-                  onSignOut={() => supabase.auth.signOut({ scope: 'local' })}
+                  onSignOut={() => signOutHere()}
                   onClose={() => setBrandPopupOpen(false)}
                   anchorRef={brandBtnRef}
                   t={t}
@@ -2873,7 +2880,7 @@ function App() {
             settingsSections={[
               { id: 'accounts-profile', label: t('settings.myProfile'), menu: 'accounts' },
               { id: 'accounts-password', label: t('settings.changePassword'), menu: 'accounts' },
-              { id: 'plan-billing', label: t('billing.title'), menu: 'billing' },
+              ...(IN_APP ? [] : [{ id: 'plan-billing', label: t('billing.title'), menu: 'billing' }]),
               { id: 'whatsapp', label: t('nav.whatsapp'), menu: 'settings?section=whatsapp' },
               { id: 'courier-connect', label: t('nav.courier-connect'), menu: 'settings?section=courier-connect' },
               { id: 'meta-connect', label: t('nav.meta-connect'), menu: 'settings?section=meta-connect' },
@@ -2907,7 +2914,7 @@ function App() {
               profile={profile}
               userEmail={session.user.email}
               onOpenMasterDashboard={() => { navigate('/master-dashboard'); setSelectedStoreId(null); setOrdersLoaded(false); hasStartedLoadRef.current = false; hasStartedBookedLoadRef.current = false; setBrandPopupOpen(false) }}
-              onSignOut={() => supabase.auth.signOut({ scope: 'local' })}
+              onSignOut={() => signOutHere()}
               onClose={() => setBrandPopupOpen(false)}
               anchorRef={mobileBrandRef}
               t={t}
@@ -2932,6 +2939,7 @@ function App() {
             <button className="ne-hamburger" onClick={() => setMobileDrawerOpen(true)} style={{ position: 'absolute', top: 10, left: 10, zIndex: 50 }}>☰</button>
           )}
 
+          {IN_APP && (activeMenu === 'home' || activeMenu === 'orders') && <AppPushCard storeId={selectedStoreId} t={t} />}
           <div data-ne-page={navMenu} className={`ne-content${activeMenu === 'settings' ? ' ne-content-settings' : noCardModules.includes(navMenu) ? ' ne-content-fullscreen' : fullScreenModules.includes(navMenu) ? ' ne-content-notopbar' : ''}`}>
           <ErrorBoundary key={activeMenu}>
             {((ordersPending && ORDERS_DEPENDENT_PAGES.includes(activeMenu)) || (storePending && STORE_DEPENDENT_PAGES.includes(activeMenu))) && hasAccess(activeMenu) && <PageSkeletonFor menu={activeMenu} />}

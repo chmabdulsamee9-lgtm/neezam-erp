@@ -595,3 +595,11 @@
 .ne-adt-switch.on{background:#008060;}
 .ne-adt-switch.on span{left:15px;}
 .ne-adt-switch:disabled{opacity:.6;cursor:default;}
+
+/* Android app: the card that switches order notifications on (components/AppPushCard.jsx) */
+.ne-app-push { display: flex; align-items: center; gap: 10px; margin: 10px 12px 0; padding: 12px; border: 1px solid var(--ne-border); border-radius: 14px; background: var(--ne-surface); }
+.ne-app-push-ic { flex: none; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; color: #fff; background: var(--ne-grad); }
+.ne-app-push-tx { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; line-height: 1.4; color: var(--ne-muted); }
+.ne-app-push-tx strong { font-size: 13.5px; color: var(--ne-text); }
+.ne-app-push-on { flex: none; min-height: 40px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--ne-grad); color: #fff; font-size: 13px; font-weight: 700; }
+.ne-app-push-x { flex: none; width: 32px; height: 40px; border: 0; background: none; color: var(--ne-muted); font-size: 20px; }

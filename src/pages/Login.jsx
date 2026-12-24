@@ -4,6 +4,7 @@ import { supabase } from '../supabase'
 import Logo, { Monogram, Wordmark } from '../components/Logo'
 import { useLanguage, useTranslation } from '../i18n'
 import { rememberSignupChoice } from '../lib/billingApi'
+import { IN_APP } from '../lib/appShell'
 
 const CF_URL = 'https://neezam-erp.chmabdulsamee9.workers.dev'
 const isValidPhone = (p) => /^\d{11}$/.test(p.trim())
@@ -59,7 +60,7 @@ export default function Login() {
   // "login" | "signup" | "signup-otp" | "forgot" | "forgot-otp" | "forgot-reset" — initial
   // value URL se aata hai (/signup -> signup tab) taake Login/Signup ka apna sahi URL ho;
   // baaki sub-modes (forgot-password waghera) jaan-boojh kar sirf local state hain, URL-tracked nahi
-  const [mode, setMode] = useState(() => (location.pathname === '/signup' ? 'signup' : 'login'))
+  const [mode, setMode] = useState(() => (location.pathname === '/signup' && !IN_APP ? 'signup' : 'login'))
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
@@ -319,7 +320,7 @@ export default function Login() {
 
   return (
     <Shell isMobile={isMobile}>
-      {mode !== 'signup-otp' && mode !== 'forgot' && mode !== 'forgot-otp' && mode !== 'forgot-reset' && (
+      {!IN_APP && mode !== 'signup-otp' && mode !== 'forgot' && mode !== 'forgot-otp' && mode !== 'forgot-reset' && (
         <div style={{ display: 'flex', gap: 6, marginBottom: 20, background: 'var(--ne-bg)', border: '1px solid var(--ne-border)', borderRadius: 12, padding: 4 }}>
           <button
             onClick={() => switchMode('login')}
@@ -546,6 +547,7 @@ export default function Login() {
         </form>
       )}
 
+      {IN_APP && <p style={{ textAlign: 'center', margin: '1.25rem 0 0', fontSize: 12.5, color: 'var(--ne-muted)' }}>{tl('appLogin.note')}</p>}
       <p style={{ textAlign: 'center', margin: '1.5rem 0 0', fontSize: '11.5px', display: 'flex', justifyContent: 'center', gap: '14px', flexWrap: 'wrap' }}>
         <a href="/terms" style={{ color: 'var(--ne-muted-2)' }}>{tl('mkt.footer.terms')}</a>
         <a href="/privacy" style={{ color: 'var(--ne-muted-2)' }}>{tl('mkt.footer.privacy')}</a>

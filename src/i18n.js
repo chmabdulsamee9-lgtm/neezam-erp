@@ -157,6 +157,12 @@ export const translations = {
     'lang.switch': 'Zaban badlo',
 
     'pending.title': 'Approval ka wait hai',
+    'appPush.title': 'Order ki notification on karein',
+    'appPush.body': 'Naya order aane par aur order deliver hone par phone foran batayega.',
+    'appPush.blocked': 'Notification band hai. On karein dabayein aur phone ki setting mein ijazat dein.',
+    'appPush.on': 'On karein',
+    'appPlan.inactive': 'Ye account abhi active nahi hai. Madad ke liye support@eneezam.com par likhein.',
+    'appLogin.note': 'Ye app un ke liye hai jin ka eNeezam account bana hua hai.',
     'pending.body': 'Aapka account abhi approve nahi hua. Jaise hi admin approve karega, aap Neezam use kar sakenge.',
 
     'master.headerSuffix': '— Master Dashboard',
@@ -2875,6 +2881,12 @@ export const translations = {
     'lang.switch': 'Change language',
 
     'pending.title': 'Waiting for approval',
+    'appPush.title': 'Turn on order notifications',
+    'appPush.body': 'Your phone tells you at once about a new order and a delivered order.',
+    'appPush.blocked': 'Notifications are off. Tap Turn on and allow them in the phone settings.',
+    'appPush.on': 'Turn on',
+    'appPlan.inactive': 'This account is not active right now. Write to support@eneezam.com for help.',
+    'appLogin.note': 'This app is for people who already have an eNeezam account.',
     'pending.body': 'Your account has not been approved yet. As soon as an admin approves it, you will be able to use Neezam.',
 
     'master.headerSuffix': '— Master Dashboard',
