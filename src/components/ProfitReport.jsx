@@ -115,7 +115,7 @@ export default function ProfitReport({ storeId, storeName, cfUrl }) {
   if (s) {
     if (ads.error === "currency") notes.push(L(`Ad account ${ads.currency} mein hai, is liye ads ka kharcha shamil nahi.`, `The ad account is in ${ads.currency}, so ad spend is not included.`));
     else if (ads.error) notes.push(L(`Meta se naya kharcha nahi aa saka: ${ads.error}`, `New ad spend could not be read from Meta: ${ads.error}`));
-    if (!ads.connected && !ads.shared.length) notes.push(L("Is store ka Meta ad account connect nahi, is liye ads ka sirf wohi kharcha gina jata hai jo aap khud add karein.", "No Meta ad account is connected, so only ad spend you add by hand is counted."));
+    if (!ads.connected && !ads.shared.length) notes.push(L("Is store ka Meta ad account connect nahi, is liye ads ka kharcha khud nahi aata. Kharcha add karein mein \"Ek raqam\" chun kar likh dein.", "No Meta ad account is connected, so ad spend is not read. Enter it with Add expense as one amount."));
     for (const x of ads.shared) if (x.error) notes.push(L(`${x.store} ke ad account se is store ke ads ka kharcha nahi aa saka: ${x.error}`, `This store's ads in the ad account of ${x.store} could not be read: ${x.error}`));
     if (ads.hidden) notes.push(L("Is store ke kuch ads doosre store ke ad account se chalte hain jiska Profit/Loss aap nahi dekh sakte, wo kharcha shamil nahi.", "Some ads of this store run from another store's ad account that you cannot see, so that spend is not included."));
     if (s.typed > 0 && !s.typed_counted) notes.push(L(`Haath se likha ad spend ${rs(s.typed)} nahi gina, kyunke Meta ka asal kharcha lag raha hai.`, `Ad spend typed by hand (${rs(s.typed)}) is not counted because Meta's real spend is used.`));
