@@ -1260,14 +1260,14 @@ function ShopifyProductsPanel({ storeId, ordersStore, cfUrl = CF_URL }) {
                           onClick={() => setEditingTitleId(productId)} />
                       </div>
                     )}
-                    <div style={{ display: "flex", flexDirection: isMobile ? "column" : "row", gap: 8, flexWrap: "wrap", marginTop: 6, alignItems: isMobile ? "stretch" : "flex-end" }}>
-                      <div style={{ width: isMobile ? "100%" : "auto" }}>
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 6, alignItems: "flex-end" }}>
+                      <div style={{ width: isMobile ? "calc(50% - 4px)" : "auto" }}>
                         <span style={fieldLabelStyle}>{t("products.vendorLabel")}</span>
                         <EditableCell drafts={drafts} setFieldDraft={setFieldDraft} clearFieldDraft={clearFieldDraft} productId={productId} fieldKey="vendor" initialValue={pendingChanges[productId]?.fields?.vendor ?? p.raw_data?.vendor}
                           placeholder={t("products.vendorPlaceholder")}
                           onCommit={(val) => commitProductField(p, "vendor", val)} style={{ ...cellInputStyle, width: isMobile ? "100%" : 90 }} />
                       </div>
-                      <div style={{ width: isMobile ? "100%" : "auto" }}>
+                      <div style={{ width: isMobile ? "calc(50% - 4px)" : "auto" }}>
                         <span style={fieldLabelStyle}>{t("products.typeLabel")}</span>
                         <EditableCell drafts={drafts} setFieldDraft={setFieldDraft} clearFieldDraft={clearFieldDraft} productId={productId} fieldKey="product_type" initialValue={pendingChanges[productId]?.fields?.product_type ?? p.raw_data?.product_type}
                           placeholder={t("products.typePlaceholder")}
@@ -1299,7 +1299,7 @@ function ShopifyProductsPanel({ storeId, ordersStore, cfUrl = CF_URL }) {
                       <div key={variant.id} style={{ background: "var(--ne-surface)", border: "1px solid var(--ne-border)", borderRadius: 10, padding: "8px 10px" }}>
                         <div style={{ display: "flex", flexDirection: isMobile ? "column" : "row", gap: 8, alignItems: isMobile ? "stretch" : "flex-start" }}>
                           <div style={isMobile
-                            ? { display: "flex", flexDirection: "column", gap: 8, width: "100%" }
+                            ? { display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 8, width: "100%", alignItems: "end" }
                             : { display: "grid", gridTemplateColumns: VARIANT_ROW_GRID_COLUMNS, gap: 8, alignItems: "end", flex: 1 }}>
                             {!isMobile && (
                               <div style={{ fontSize: 10.5, color: "var(--ne-muted-2)", fontWeight: 600, whiteSpace: "normal", overflowWrap: "break-word", alignSelf: "center" }}>
@@ -1307,9 +1307,9 @@ function ShopifyProductsPanel({ storeId, ordersStore, cfUrl = CF_URL }) {
                               </div>
                             )}
                             {isMobile && variantTitle && (
-                              <div style={{ fontSize: 10.5, color: "var(--ne-muted-2)", fontWeight: 600, width: "100%" }}>{variantTitle}</div>
+                              <div style={{ fontSize: 10.5, color: "var(--ne-muted-2)", fontWeight: 600, gridColumn: "1 / -1" }}>{variantTitle}</div>
                             )}
-                            <div>
+                            <div style={isMobile ? { gridColumn: "1 / -1" } : undefined}>
                               <span style={fieldLabelStyle}>{t("products.skuLabel")}</span>
                               <EditableCell drafts={drafts} setFieldDraft={setFieldDraft} clearFieldDraft={clearFieldDraft} productId={productId} fieldKey={`sku-${variant.id}`} initialValue={pendingChanges[productId]?.variants?.[variant.id]?.sku ?? variant.sku}
                                 placeholder={t("products.skuEnterPlaceholder")}
@@ -1365,7 +1365,7 @@ function ShopifyProductsPanel({ storeId, ordersStore, cfUrl = CF_URL }) {
                                 </div>
                               </>
                             ) : (
-                              <div style={{ gridColumn: isMobile ? undefined : "5 / span 4", width: isMobile ? "100%" : undefined, display: "flex", alignItems: "center", gap: 6, background: "transparent", border: "1px solid var(--ne-border)", color: "var(--ne-muted)", borderRadius: 7, padding: "5px 9px", fontSize: 10.5, alignSelf: "stretch" }}>
+                              <div style={{ gridColumn: isMobile ? "1 / -1" : "5 / span 4", width: isMobile ? "100%" : undefined, display: "flex", alignItems: "center", gap: 6, background: "transparent", border: "1px solid var(--ne-border)", color: "var(--ne-muted)", borderRadius: 7, padding: "5px 9px", fontSize: 10.5, alignSelf: "stretch" }}>
                                 <Icon name="warning" size={11} style={{ flexShrink: 0, color: "var(--ne-warning)" }} />
                                 <span>{t("products.setSkuPrompt")}</span>
                                 <button type="button" title={t("products.generateSkuTooltip")}

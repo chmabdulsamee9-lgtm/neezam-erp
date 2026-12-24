@@ -235,7 +235,7 @@ function StatementRow({ period, t, cfUrl, storeId, ordersStore, courier }) {
             </div>
           )}
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))", gap: 14 }}>
             <div style={{ background: "var(--ne-surface)", borderRadius: 10, padding: "12px 14px" }}>
               <div style={{ fontSize: 10.5, color: "var(--ne-muted)", textTransform: "uppercase", letterSpacing: ".3px", marginBottom: 8, fontWeight: 700 }}>{t("finance.codBlockTitle")}</div>
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, marginBottom: 6 }}>

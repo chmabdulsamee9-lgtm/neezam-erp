@@ -6,7 +6,7 @@ import { hasSeenWhatsNew } from './lib/whatsNew'
 import { readSidebarOpen, writeSidebarOpen, clearSidebarOpen, createIdleCollapse } from './lib/sidebarState'
 import { placeTip } from './lib/popoverPosition'
 import { useCallback, useState, useEffect, useMemo, useRef, lazy, Suspense, Component } from 'react'
-import { useNavigate, useLocation } from 'react-router-dom'
+import { Navigate, useNavigate, useLocation } from 'react-router-dom'
 import './theme.css'
 import './look.css'
 import { billingApi } from './lib/billingApi'
@@ -413,7 +413,7 @@ function PendingApprovalScreen({ onSignOut, t, body }) {
     <div className="ne-app-shell" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
       <div style={{ background: 'var(--ne-surface)', border: '1px solid var(--ne-border)', borderRadius: 18, padding: '2.5rem', maxWidth: 380, textAlign: 'center' }}>
         <div style={{ marginBottom: 12, display: 'flex', justifyContent: 'center' }}><Icon name="pending" size={36} /></div>
-        <h2 style={{ color: '#fff', margin: '0 0 8px', fontSize: 18 }}>{t('pending.title')}</h2>
+        <h2 style={{ color: 'var(--ne-text)', margin: '0 0 8px', fontSize: 18 }}>{body ? 'eNeezam' : t('pending.title')}</h2>
         <p style={{ color: 'var(--ne-muted)', fontSize: 13, lineHeight: 1.6 }}>
           {body || t('pending.body')}
         </p>
@@ -2399,6 +2399,7 @@ function App() {
     return <PlanCheckout onSignOut={() => signOutHere()} onActivated={planActivated} />
   }
   if (activeMenu === 'billing' || (profile.role !== 'creator' && billingAccess.state === 'locked')) {
+    if (IN_APP && billingAccess.state !== 'locked') return <Navigate to="/home" replace />
     if (IN_APP) return <PendingApprovalScreen body={t('appPlan.inactive')} onSignOut={() => signOutHere()} t={t} />
     return <PlanCheckout key={selectedStoreId} storeId={selectedStoreId} locked={billingAccess.state === 'locked'} onExit={() => navigate('/home')} onSignOut={() => signOutHere()} onActivated={planActivated} />
   }
@@ -2939,8 +2940,8 @@ function App() {
             <button className="ne-hamburger" onClick={() => setMobileDrawerOpen(true)} style={{ position: 'absolute', top: 10, left: 10, zIndex: 50 }}>☰</button>
           )}
 
-          {IN_APP && (activeMenu === 'home' || activeMenu === 'orders') && <AppPushCard storeId={selectedStoreId} t={t} />}
           <div data-ne-page={navMenu} className={`ne-content${activeMenu === 'settings' ? ' ne-content-settings' : noCardModules.includes(navMenu) ? ' ne-content-fullscreen' : fullScreenModules.includes(navMenu) ? ' ne-content-notopbar' : ''}`}>
+          {IN_APP && activeMenu === 'home' && <AppPushCard storeId={selectedStoreId} t={t} />}
           <ErrorBoundary key={activeMenu}>
             {((ordersPending && ORDERS_DEPENDENT_PAGES.includes(activeMenu)) || (storePending && STORE_DEPENDENT_PAGES.includes(activeMenu))) && hasAccess(activeMenu) && <PageSkeletonFor menu={activeMenu} />}
             {activeMenu === 'orders' && hasAccess('orders') && !storePending && (
