@@ -619,3 +619,16 @@
   .ne-accounts-tab{min-height:40px;}
   .ne-settings-back{min-height:44px;}
 }
+
+/* Android app: "new data" button / "no connection" line over a page that is shown from the phone */
+.ne-instant{position:sticky; top:8px; z-index:40; display:flex; justify-content:center; height:0; overflow:visible; pointer-events:none;}
+.ne-instant > *{pointer-events:auto; height:36px; display:inline-flex; align-items:center; padding:0 16px; border-radius:999px; font-size:12.5px; font-weight:600; white-space:nowrap; box-shadow:0 6px 20px rgba(0,0,0,.18);}
+.ne-instant > button{border:none; background:var(--ne-accent); color:#fff;}
+.ne-instant > span{background:var(--ne-surface-2); color:var(--ne-text); border:1px solid var(--ne-border);}
+
+/* Android app (html.ne-app, lib/appShell.js): behaves like an app, not like a page in a browser */
+html.ne-app, html.ne-app body{overscroll-behavior:none; -webkit-tap-highlight-color:transparent; -webkit-text-size-adjust:100%; text-size-adjust:100%;}
+html.ne-app button, html.ne-app a, html.ne-app label, html.ne-app summary, html.ne-app [role="button"], html.ne-app [role="tab"], html.ne-app .ne-mtop, html.ne-app .ne-navitem{-webkit-user-select:none; user-select:none; -webkit-touch-callout:none; touch-action:manipulation;}
+html.ne-app img{-webkit-user-drag:none; -webkit-touch-callout:none;}
+html.ne-app button:active:not(:disabled), html.ne-app a:active, html.ne-app [role="button"]:active{opacity:.65; transition:none;}
+html.ne-app *::-webkit-scrollbar{width:0; height:0;}

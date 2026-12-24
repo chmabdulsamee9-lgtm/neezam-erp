@@ -26,6 +26,8 @@ import { COMPARE_ORDER } from './pages/public/landing/compare'
 import { fetchStoreRow, fetchStoreRows } from './lib/storeColumns'
 import { getCachedOrders, saveOrdersBulk, upsertOrder, getMeta, setMeta, clearCache, getCachedPeriod, setCachedPeriod, clearStoreOrders } from './ordersCache'
 import { clearViewCache } from './viewCache'
+import { clearInstant, onInstant, openPage, redraw, touchPage } from './lib/instantData'
+import InstantNote from './components/InstantNote'
 // import { syncBookedOrdersCache } from './bookedOrdersData' // DISABLED with the Fix 1F block below
 import { Monogram, Wordmark } from './components/Logo'
 import { SunIcon, MoonIcon, GlobeIcon } from './components/Icons'
@@ -92,11 +94,11 @@ function startIdlePrefetch() {
     const f = queue.shift()
     if (!f) return
     if (!document.hidden) f()
-    setTimeout(next, 350)
+    setTimeout(next, IN_APP ? 120 : 350)
   }
-  setTimeout(next, 5000)
+  setTimeout(next, IN_APP ? 300 : 5000) // the app has the files on the phone: every page is ready before the first tap
 }
-if (typeof window !== 'undefined') window.addEventListener('load', () => setTimeout(startIdlePrefetch, 2000))
+if (typeof window !== 'undefined') window.addEventListener('load', () => setTimeout(startIdlePrefetch, IN_APP ? 500 : 2000))
 
 // Shown in place of ONE page when its code could not be downloaded (the connection dropped): the rest of the app keeps working.
 class PageLoadBoundary extends Component {
@@ -1332,6 +1334,18 @@ function App() {
   useEffect(() => { writeSidebarOpen(sidebarOpen) }, [sidebarOpen])
   // a page change (also one made in code, e.g. after login) is something the user waits for: the loading bar may show
   useEffect(() => { armLoading(2000) }, [location.pathname])
+
+  // Android app: pages come from the phone first (lib/instantData.js); when the server has something newer the page is drawn again
+  const [pageTurn, setPageTurn] = useState(0)
+  const [instantNote, setInstantNote] = useState(null)
+  const bootAgainRef = useRef(() => {})
+  const showNewData = () => { redraw(); setInstantNote(null); setPageTurn((n) => n + 1) }
+  useEffect(() => { openPage(location.pathname); setInstantNote(null) }, [location.pathname])
+  useEffect(() => onInstant((news) => {
+    if (news.boot) bootAgainRef.current()
+    else if (news.changed && !news.touched) { redraw(); setInstantNote(null); setPageTurn((n) => n + 1) }
+    else setInstantNote(news)
+  }), [])
   // Settings opens with no loading state: its code is fetched while the app is idle after start-up
   useEffect(() => {
     const ric = window.requestIdleCallback || ((fn) => setTimeout(fn, 1500))
@@ -1665,6 +1679,7 @@ function App() {
     hasStartedBookedLoadRef.current = false
     clearCache()
     clearViewCache()
+    clearInstant()
   }
 
   useEffect(() => {
@@ -2195,6 +2210,22 @@ function App() {
     setOrdersStore(storeData)
     setupRealtime(storeId, storeData.eneezam_id)
   }
+
+  // the account, stores or look saved on the phone were old: read them again (the new answers are saved by now), at most once per start
+  const bootDoneRef = useRef(false)
+  useEffect(() => {
+    bootAgainRef.current = () => {
+      if (bootDoneRef.current || !session) return
+      bootDoneRef.current = true
+      setTimeout(async () => {
+        await loadProfileAndStores()
+        const id = selectedStoreIdRef.current
+        if (!id) return
+        const { data } = await fetchStoreRow(supabase, id)
+        if (data && selectedStoreIdRef.current === id) setOrdersStore(data)
+      }, 2500) // the other start-up answers are here too by then
+    }
+  })
 
   const autoLoadOrders = async (storeId, period = "30d") => {
     const fromDate = periodToFromDate(period)
@@ -2940,9 +2971,10 @@ function App() {
             <button className="ne-hamburger" onClick={() => setMobileDrawerOpen(true)} style={{ position: 'absolute', top: 10, left: 10, zIndex: 50 }}>☰</button>
           )}
 
-          <div data-ne-page={navMenu} className={`ne-content${activeMenu === 'settings' ? ' ne-content-settings' : noCardModules.includes(navMenu) ? ' ne-content-fullscreen' : fullScreenModules.includes(navMenu) ? ' ne-content-notopbar' : ''}`}>
+          <div data-ne-page={navMenu} onClickCapture={IN_APP ? touchPage : undefined} onInputCapture={IN_APP ? touchPage : undefined} className={`ne-content${activeMenu === 'settings' ? ' ne-content-settings' : noCardModules.includes(navMenu) ? ' ne-content-fullscreen' : fullScreenModules.includes(navMenu) ? ' ne-content-notopbar' : ''}`}>
           {IN_APP && activeMenu === 'home' && <AppPushCard storeId={selectedStoreId} t={t} />}
-          <ErrorBoundary key={activeMenu}>
+          {IN_APP && <InstantNote note={instantNote} onUse={showNewData} t={t} />}
+          <ErrorBoundary key={`${activeMenu}:${pageTurn}`}>
             {((ordersPending && ORDERS_DEPENDENT_PAGES.includes(activeMenu)) || (storePending && STORE_DEPENDENT_PAGES.includes(activeMenu))) && hasAccess(activeMenu) && <PageSkeletonFor menu={activeMenu} />}
             {activeMenu === 'orders' && hasAccess('orders') && !storePending && (
               <Orders

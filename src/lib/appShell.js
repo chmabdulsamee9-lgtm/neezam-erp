@@ -6,6 +6,7 @@ import { nexApi } from './nexApi'
 /** true inside the Android app (pure part, tested) */
 export const isAppAgent = (ua) => /\beNeezamApp\/\d/.test(String(ua || ''))
 export const IN_APP = typeof navigator !== 'undefined' && isAppAgent(navigator.userAgent)
+if (IN_APP && typeof document !== 'undefined') document.documentElement.classList.add('ne-app') // look.css
 
 const TOKEN_KEY = 'ne_push_token'
 const remembered = () => { try { return localStorage.getItem(TOKEN_KEY) || '' } catch { return '' } }
@@ -30,4 +31,19 @@ export async function stopPush() {
   if (!token) return
   try { localStorage.removeItem(TOKEN_KEY) } catch { /* nothing kept */ }
   await Promise.race([nexApi('unregister', { token }, 'push'), new Promise((r) => setTimeout(r, 3000))])
+}
+
+/** The app opens from the phone (public/sw.js) and fetches a new version of the portal behind it. The phone may keep the app
+ *  alive for days: after half an hour in the background it comes back on the new version, never while it is being used. */
+export async function keepAppFresh() {
+  const sw = navigator.serviceWorker
+  const ask = async () => { (await sw.ready).active?.postMessage('ne-app') }
+  let isNew = false, hiddenAt = 0
+  sw.addEventListener('message', (e) => { if (e.data?.neNewVersion) isNew = true })
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') { hiddenAt = Date.now(); return }
+    if (isNew && hiddenAt && Date.now() - hiddenAt > 30 * 60000) { window.location.reload(); return }
+    ask().catch(() => {})
+  })
+  await ask()
 }
