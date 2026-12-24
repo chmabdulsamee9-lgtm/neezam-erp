@@ -107,7 +107,7 @@ function shareAds(p) {
   for (const [d, x] of days) {
     let from = x.orders.filter((o) => o.src != null);
     if (!from.length) from = x.orders;
-    p.adDays.set(d, { spend: x.all, orders: x.orders.length, from: from.length });
+    p.adDays.set(d, { spend: x.all, orders: x.orders.length, from: x.orders.filter((o) => o.src != null).length });
     if (!from.length) { if (x.all) p.idle.set(d, x.all); continue; }
     const named = new Map(), rest = [];
     for (const o of from) { const k = nameKey(o.src); if (k && x.spend.has(k)) named.set(k, [...(named.get(k) || []), o]); else rest.push(o); }
@@ -210,6 +210,8 @@ export function summarize(p, { from, to, basis = "order" }) {
   };
   finish(total, other);
   total.idle = p.facts && basis === "order" ? [...p.idle].reduce((a, [d, n]) => a + (inDays(d) ? n : 0), 0) : 0;
+  total.gone_all = total.gone + total.idle; // ads (and CS) that brought nothing and will not come back
+  total.net = total.profit.real - total.gone_all;
   // each order's part of the ads: its product's spend over the orders of that product, the rest over all orders
   const part = new Map();
   for (const pr of products.values()) if (pr.ads && pr.orders) part.set(pr.id, pr.ads / pr.orders);
@@ -249,7 +251,7 @@ export function parcelStatement(p, s) {
 
   const total = { n: 0, ...money(), shipping: 0, fuel: 0, vat: 0, loss: 0, ads: 0, profit: 0, won: 0, lost_n: 0 };
   const groups = Object.fromEntries(["delivered", "returned", "lost", "cancelled", "open"].map((g) => [g, { n: 0, ads: 0, profit: 0 }]));
-  if (p.facts) for (const [d, x] of p.adDays) Object.assign(day(d), { spend: x.spend, from: x.from, per: x.from ? x.spend / x.from : 0 });
+  if (p.facts) for (const [d, x] of p.adDays) Object.assign(day(d), { spend: x.spend, from: x.from, per: x.orders ? x.spend / (x.from || x.orders) : 0 });
   const rows = s.orders.map((o) => {
     const d = day(o.d), group = groupOf(o.stage), ads = p.facts ? o.ads_share : d.per, profit = o.before_ads - ads;
     const r = { ...o, group, shipping: o.m.c_ship, fuel: o.m.c_fuel, vat: o.m.c_vat, loss: o.m.return_loss + o.m.lost_loss, ads, profit };

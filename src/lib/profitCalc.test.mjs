@@ -144,7 +144,7 @@ test("profit only on paid parcels, the rest is invested, ads by campaign, none o
   const del = 1000 - 90 - 220 - 135, ret = -190 - 35;
   near(t.profit.real, 2 * del + ret - 2 * (100 + rest));
   near(t.inv.ads, 3 * (100 + rest)); near(t.inv.goods, 2 * 90); near(t.inv.cs, 2 * 35);
-  near(t.gone, 100 + rest); near(t.idle, 30);
+  near(t.gone, 100 + rest); near(t.idle, 30); near(t.net, t.profit.real - 130 - rest);
   near(t.due, 1000 - 220); near(t.due_fees, 135);
   assert.deepEqual([t.real_n, t.real_delivered, t.due_n], [3, 2, 1]);
   near(t.ads_real + t.inv.ads + t.gone + t.idle, t.ads + t.ads_tax, "all the ads are somewhere");

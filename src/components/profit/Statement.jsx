@@ -26,7 +26,7 @@ function LiveTop({ s, L }) {
           <span className="k">{L("Asal profit (settled parcels)", "Real profit (settled parcels)")}</span>
           <span className={`v ${tone(t.profit.real)}`}>{rs(t.profit.real)}</span>
           <span className="s">{L(`${t.real_n} parcel ki payment settle ho chuki, har kharcha kaat ke. Baqi orders pe laga paisa invested hai, nuqsan nahi.`, `${t.real_n} parcels are paid and settled, after every cost. Money in the other orders is invested, not lost.`)}{t.other > 0 && ` ${L(`Salary aur baqi kharcha ${rs(t.other)} kat chuka.`, `Salary and other expenses of ${rs(t.other)} are taken off.`)}`}</span>
-          <div className="minis">{kinds.map(([k, l]) => <div key={k}><span>{k}</span><b className={tone(sum(l))}>{rs(sum(l) / l.length)}</b></div>)}</div>
+          <div className="minis">{kinds.map(([k, l]) => <div key={k}><span>{k}</span><b className={tone(sum(l))}>{rs(sum(l) / l.length)}</b></div>)}{Math.round(t.gone_all) > 0 && <div><span>{L("Cancel ke ads kaat ke", "After ads of cancelled orders")}</span><b className={tone(t.net)}>{rs(t.net)}</b></div>}</div>
         </div>
         <MoneyNow t={t} L={L} />
       </div>

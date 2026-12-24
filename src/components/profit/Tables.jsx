@@ -18,7 +18,7 @@ export function Periods({ kind, rows, basis, onPick, L }) {
     <div className="pf-card">
       <div className="pf-tools"><p className="pf-sub">{L("Kisi bhi line pe click karein to us period ka poora hisab khulega. Column pe + dabayein to us ke hisse khulenge.", "Click a line to open that period. Press + on a column to open its parts.")}</p><AllCols cols={cols} oc={oc} L={L} /></div>
       <div className="pf-scroll"><table className="pf-state">
-        <MoneyHead lead={lead} tail={[...(live ? [["inv", "Invested", "hide-s"], ["n", L("Asal profit", "Real profit")]] : [["n", "Net profit"]]), ...(order ? [["e", "Expected", "hide-s"]] : [])]} cols={cols} oc={oc} L={L} />
+        <MoneyHead lead={lead} tail={[...(live ? [["inv", "Invested", "hide-s"], ["n", L("Asal profit", "Real profit")], ["net", L("Cancel ke ads kaat ke", "After cancelled ads"), "hide-s"]] : [["n", "Net profit"]]), ...(order ? [["e", "Expected", "hide-s"]] : [])]} cols={cols} oc={oc} L={L} />
         <tbody>{rows.map((s, i) => {
           const t = s.total, m = metrics(t, basis);
           return (
@@ -28,7 +28,7 @@ export function Periods({ kind, rows, basis, onPick, L }) {
               <td className="hide-s">{t.delivered}</td><td className="hide-s">{t.returned}</td><td className="hide-s">{pct(m.delivery)}</td>
               {order && <td className="hide-s">{rs(m.cpa_order)}</td>}<td className="hide-s">{rs(m.cpa_delivered)}</td>
               <MoneyCells v={v[i]} cols={cols} oc={oc} />
-              {live && <td className="hide-s">{rs(t.invested)}</td>}<Money n={t.profit.real} />{order && <Money n={t.profit.expected} className="hide-s" />}
+              {live && <td className="hide-s">{rs(t.invested)}</td>}<Money n={t.profit.real} />{live && <Money n={t.net} className="hide-s" />}{order && <Money n={t.profit.expected} className="hide-s" />}
             </tr>
           );
         })}</tbody>
@@ -137,7 +137,7 @@ export function Products({ s, p, L, onSave, startMissing }) {
   const pv = useMemo(() => new Map([...s.products.map((x) => [x.id, rowVals(x)]), ...s.variants.map((x) => [`v ${x.key}`, { ...rowVals(x), ad_spend: null, ad_tax: null }])]), [s]);
   const cols = useMemo(() => shownCols([...pv.values()]), [pv]);
   const span = 6 + colCount(cols, oc.open) + 1;
-  const cells = (x, k, variant) => { const m = metrics(x, s.basis); return <><td className="hide-s">{x.orders}</td><td className="hide-s">{x.delivered}</td><td className="hide-s">{x.returned}</td><td className="hide-s">{pct(m.delivery)}</td><td className="hide-s">{variant ? "" : rs(m.cpa_delivered)}</td><MoneyCells v={pv.get(k)} cols={cols} oc={oc} /><Money n={x.profit.now} /></>; };
+  const cells = (x, k, variant) => { const m = metrics(x, s.basis); return <><td className="hide-s">{x.orders}</td><td className="hide-s">{x.delivered}</td><td className="hide-s">{x.returned}</td><td className="hide-s">{pct(m.delivery)}</td><td className="hide-s">{variant ? "" : rs(m.cpa_delivered)}</td><MoneyCells v={pv.get(k)} cols={cols} oc={oc} /><Money n={variant ? x.margin.real : x.profit.real} /></>; };
   return (
     <div className="pf-card">
       <div className="pf-tools"><p className="pf-sub">{L("Product pe click karein to uske variants aur unki cost khulegi. Variant ka profit ads se pehle ka hai.", "Click a product to see its variants and their costs. A variant's profit is before ads.")}</p><AllCols cols={cols} oc={oc} L={L} /></div>

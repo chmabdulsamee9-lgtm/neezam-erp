@@ -240,7 +240,7 @@ export default function Overview({ p, s, prev, kind, name, trend, onPick, onTab,
               <>
                 <div><span>Expected</span><b className={tone(t.profit.expected)}>{rs(t.profit.expected)}</b></div>
                 <div><span>{L("Baqi sab deliver hon to", "If the rest deliver")}</span><b className={tone(t.profit.best)}>{rs(t.profit.best)}</b></div>
-                {p.facts ? <div><span>Invested</span><b>{rs(t.invested)}</b></div> : <div><span>{L("Pichla period", "Previous period")}</span><b className={prev ? tone(prev.total.profit.real) : ""}>{prev ? rs(prev.total.profit.real) : "—"}</b></div>}
+                {p.facts ? <><div><span>Invested</span><b>{rs(t.invested)}</b></div><div><span>{L("Cancel ke ads kaat ke", "After ads of cancelled orders")}</span><b className={tone(t.net)}>{rs(t.net)}</b></div></> : <div><span>{L("Pichla period", "Previous period")}</span><b className={prev ? tone(prev.total.profit.real) : ""}>{prev ? rs(prev.total.profit.real) : "—"}</b></div>}
               </>
             )}
           </div>
