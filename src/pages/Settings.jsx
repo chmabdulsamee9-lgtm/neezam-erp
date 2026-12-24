@@ -64,9 +64,9 @@ export default function Settings({ profile, onBack, hasAccess, currentStoreInfo,
   const localSections = useMemo(() => {
     const items = [];
     // the user, 2026-12-24: not on portal.eneezam.com, only on dev. Rendering below follows this list (activeSection).
-    if (isDevEnv() && profile?.role === "admin") items.push({ id: "brand", label: t("settings.addNewBrand"), icon: "store" });
+    if (isDevEnv() && isPrivileged) items.push({ id: "brand", label: t("settings.addNewBrand"), icon: "store" });
     return items;
-  }, [profile?.role, t]);
+  }, [isPrivileged, t]);
 
   // Rendered inline below; each entry only exists if it passes the same hasAccess/role check
   // App.jsx applies to the standalone route, and rendering is keyed off this list.
@@ -219,7 +219,7 @@ export default function Settings({ profile, onBack, hasAccess, currentStoreInfo,
           </SettingsCard>
         )}
 
-        {activeSection === "brand" && profile?.role === "admin" && (
+        {activeSection === "brand" && isPrivileged && (
           <SettingsCard>
             <h2 style={{ margin: "0 0 1rem", fontSize: 15, color: "var(--ne-text)", fontWeight: 700 }}>{t("settings.addNewBrand")}</h2>
             <p style={{ fontSize: 12, color: "var(--ne-muted)", margin: "0 0 10px" }}>{t("settings.addBrandHint")}</p>
