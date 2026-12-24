@@ -5,6 +5,7 @@ import Logo, { Monogram, Wordmark } from '../components/Logo'
 import { useLanguage, useTranslation } from '../i18n'
 import { rememberSignupChoice } from '../lib/billingApi'
 import { IN_APP } from '../lib/appShell'
+import { loginErrorText } from '../lib/loginError'
 
 const CF_URL = 'https://neezam-erp.chmabdulsamee9.workers.dev'
 const isValidPhone = (p) => /^\d{11}$/.test(p.trim())
@@ -123,7 +124,7 @@ export default function Login() {
     }
 
     const { error } = await supabase.auth.signInWithPassword({ email, password })
-    if (error) setError('Email ya password galat hai!')
+    if (error) setError(loginErrorText(error, lang))
     setLoading(false)
   }
 

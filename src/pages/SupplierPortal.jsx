@@ -5,6 +5,7 @@ import { supabase } from "../supabase";
 import Icon from "../components/Icon";
 import { Monogram, Wordmark } from "../components/Logo";
 import { mkApi, rs, ORDER_STEPS, PAY_STATUS, STEP_COLOR } from "../lib/marketApi";
+import { loginErrorText } from "../lib/loginError";
 
 const card = { background: "var(--ne-surface)", border: "1px solid var(--ne-border)", borderRadius: 16, padding: 18 };
 const input = { width: "100%", padding: "10px 12px", borderRadius: 9, border: "1px solid var(--ne-border)", background: "var(--ne-bg)", color: "var(--ne-text)", fontSize: 14, boxSizing: "border-box" };
@@ -44,7 +45,7 @@ function Welcome({ setPending, onReady, notice }) {
     const fail = async (msg, signOut) => { if (signOut) await supabase.auth.signOut({ scope: 'local' }); setPending(false); setBusy(false); setError(msg); };
     if (mode === "login") {
       const { error: err } = await signIn();
-      if (err) return fail("Account nahi mila: email ya password galat hai");
+      if (err) return fail(loginErrorText(err));
       const me = await mkApi("supplier/me");
       if (me.not_supplier) return fail("Account nahi mila. Supplier banne ke liye 'Naya supplier account' chunein.", true);
       setPending(false); setBusy(false); onReady();

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { otherAddress, isRepeatable, FRIENDLY_NETWORK_ERROR, installFetchRetry } from "./fetchResilience.js";
+import { otherAddress, directDatabase, isRepeatable, FRIENDLY_NETWORK_ERROR, installFetchRetry } from "./fetchResilience.js";
 
 const API = "https://api.eneezam.com";
 const WORKER = "https://neezam-erp.chmabdulsamee9.workers.dev";
@@ -79,4 +79,24 @@ test("a save POST is retried; an aborted request is not", async () => {
   const b = install(() => { ctl.abort(); return down(); });
   await assert.rejects(() => b.fetch(`${API}/get-x`, { signal: ctl.signal }));
   assert.equal(b.calls.length, 1);
+});
+
+test("when the worker is down the login and the database go to Supabase itself, other calls do not", async () => {
+  const DB = "https://zrdmzmhogykhtrvjdqko.supabase.co";
+  assert.equal(directDatabase(`${API}/sb/auth/v1/token?grant_type=password`), `${DB}/auth/v1/token?grant_type=password`);
+  assert.equal(directDatabase(`${API}/get-x`), null);
+  const a = install((u) => (u.startsWith(DB) ? Promise.resolve({ ok: true }) : down()));
+  assert.equal((await a.fetch(`${API}/sb/auth/v1/token?grant_type=password`, { method: "POST", body: "{}" })).ok, true);
+  const before = a.calls.length;
+  await a.fetch(`${API}/sb/rest/v1/profiles?select=*`); // straight there now
+  assert.deepEqual(a.calls.slice(before), [`${DB}/rest/v1/profiles?select=*`]);
+  await assert.rejects(() => a.fetch(`${API}/dex-book-order`, { method: "POST", body: "{}" }));
+  // a write is sent once, and only because no address of the worker answered
+  const b = install((u) => (u.startsWith(DB) ? Promise.resolve({ ok: true }) : down()));
+  await b.fetch(`${API}/sb/rest/v1/orders`, { method: "POST", body: "{}" });
+  assert.equal(b.calls.filter((u) => u.endsWith("/rest/v1/orders")).length, 1);
+  // a write that failed while the worker was answering is not repeated
+  const c = install((u) => (u.endsWith("/orders") ? down() : Promise.resolve({ ok: true })));
+  await assert.rejects(() => c.fetch(`${API}/sb/rest/v1/orders`, { method: "POST", body: "{}" }));
+  assert.equal(c.calls.filter((u) => u.endsWith("/orders")).length, 1);
 });

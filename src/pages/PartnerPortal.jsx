@@ -5,6 +5,7 @@ import { supabase } from "../supabase";
 import Icon from "../components/Icon";
 import { Monogram, Wordmark } from "../components/Logo";
 import { partnerApi } from "../lib/partnerApi";
+import { loginErrorText } from "../lib/loginError";
 import { rs, dayText } from "../lib/billingApi";
 
 const card = { background: "var(--ne-surface)", border: "1px solid var(--ne-border)", borderRadius: 16, padding: 18 };
@@ -38,7 +39,7 @@ function SignIn() {
     setBusy(true); setError("");
     const { error: err } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
     setBusy(false);
-    if (err) setError("Email ya password galat hai");
+    if (err) setError(loginErrorText(err));
   };
   return (
     <Shell>

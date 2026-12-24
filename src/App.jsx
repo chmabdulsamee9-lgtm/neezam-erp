@@ -1466,7 +1466,8 @@ function App() {
   // badal sakta hai, is live session ko bhi uska pata turant chalna chahiye bina reload ke.
   useEffect(() => {
     if (!ordersStore?.eneezam_id) return
-    const iv = setInterval(() => refreshStoreSubscription(ordersStore.eneezam_id), 90000)
+    // every 10 minutes, and not in a tab nobody looks at (every request counts against Cloudflare's daily limit)
+    const iv = setInterval(() => { if (!document.hidden) refreshStoreSubscription(ordersStore.eneezam_id) }, 600000)
     return () => clearInterval(iv)
   }, [ordersStore?.eneezam_id])
 

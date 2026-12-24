@@ -14,6 +14,12 @@ const WORKER = "https://neezam-erp.chmabdulsamee9.workers.dev";
 // POSTs that only read (or save the same thing again): safe to repeat after a dropped connection
 // (billing/bank-submit: the server keeps one transfer waiting per store, a repeat is refused)
 const SAFE_POST = /^\/(?:(?:save|update|get|list|check|preview|quote|home)-[a-z0-9-]+|dashboard-stats|booked-page|orders-page|orders-filter-options|finance-statement(?:-orders)?|returns-list|supplier-ledger-entries|meta-(?:insights|ads-tree|status|campaigns|ad-accounts|businesses|pixels|catalogs|catalog-status|account-balance)|order-tracking-history|rate-card|dex-track-shipment|dex-finance-transactions|store-extras|copy-candidates|nex\/(?:state|kyc-get|kyc-file|admin\/(?:overview|kyc-file))|partners\/(?:me|agreement|admin\/(?:overview|agreement-view|settings))|billing\/(?:state|quote|payment-status|bank-submit|guest\/(?:info|status)|admin\/(?:overview|settings|proof)))$/;
+// Supabase through our worker (/sb/...): signing in again and reading counts change nothing twice
+const SAFE_DB_POST = /^\/sb\/(?:auth\/v1\/token|rest\/v1\/rpc\/get_[a-z0-9_]+)$/;
+// When neither address of the worker answers (over Cloudflare's daily limit on 2026-12-25), the login and the database are
+// asked at Supabase itself. Some networks reset *.supabase.co, so this is the last way, never the first.
+const SUPABASE = "https://zrdmzmhogykhtrvjdqko.supabase.co";
+const DIRECT_MS = 120000; // then the worker is tried again
 const WAITS = [0, 300, 900, 1800];
 // A request that must not be repeated (sign-up, booking...) often failed because the browser sent it on a connection that had
 // died while the page was idle. So after a quiet time a tiny GET first finds a live address; that one is safe to repeat.
@@ -34,13 +40,20 @@ export function preferredAddress(url) {
   return url;
 }
 
+/** the same database / login call at Supabase itself, or null for any other call */
+export function directDatabase(url) {
+  if (typeof url !== "string") return null;
+  for (const base of [API, WORKER]) if (url.startsWith(`${base}/sb/`)) return SUPABASE + url.slice(base.length + 3);
+  return null;
+}
+
 /** is this request safe to repeat after a network error? */
 export function isRepeatable(method, url) {
   if (method === "GET" || method === "HEAD") return true;
   if (method !== "POST") return false;
   try {
     const u = new URL(url);
-    return (u.origin === API || u.origin === WORKER) && SAFE_POST.test(u.pathname);
+    return (u.origin === API || u.origin === WORKER) && (SAFE_POST.test(u.pathname) || SAFE_DB_POST.test(u.pathname));
   } catch {
     return false;
   }
@@ -77,6 +90,7 @@ export function installFetchRetry() {
   window.__neFetchRetry = true;
   const original = window.fetch.bind(window);
   let lastAnswer = 0; // when our worker last answered this page
+  let directUntil = 0; // the worker is down: database calls go to Supabase itself until then
   let workerAnswered = false; // the last answer came from workers.dev (api.eneezam.com was down): stay there
   window.fetch = async (input, init) => {
     const isReq = typeof Request !== "undefined" && input instanceof Request;
@@ -86,12 +100,25 @@ export function installFetchRetry() {
       const want = workerAnswered ? (url.startsWith(API) ? otherAddress(url) : url) : preferredAddress(url);
       if (want !== url) { url = want; input = url; }
     }
+    const direct = isReq ? null : directDatabase(url);
+    if (direct && Date.now() < directUntil) {
+      try { return await original(direct, init); } catch (err) {
+        if (!(err instanceof TypeError)) throw err;
+        directUntil = 0; // not reachable either: the usual way again
+      }
+    }
+    const goDirect = async () => { const res = await original(direct, init); directUntil = Date.now() + DIRECT_MS; return res; };
     const method = String(init?.method || (isReq && input.method) || "GET").toUpperCase();
     const signal = init?.signal || (isReq ? input.signal : undefined);
     const repeatable = isRepeatable(method, url);
     const alt = repeatable && !isReq ? otherAddress(url) : null;
     const ours = !isReq && otherAddress(url) !== null;
-    if (ours && !repeatable && Date.now() - lastAnswer > IDLE_MS) input = await liveAddress(original, url, signal);
+    if (ours && !repeatable && Date.now() - lastAnswer > IDLE_MS) {
+      try { input = await liveAddress(original, url, signal); } catch (err) {
+        if (!direct) throw err;
+        return goDirect(); // nothing was sent yet, so this is the first and only time
+      }
+    }
     let lastErr = null;
     for (let attempt = 0; attempt < (repeatable ? WAITS.length : 1); attempt++) {
       if (attempt) await new Promise((r) => setTimeout(r, WAITS[attempt]));
@@ -105,6 +132,9 @@ export function installFetchRetry() {
         lastErr = err;
         if (!(err instanceof TypeError) || signal?.aborted) throw err;
       }
+    }
+    if (direct && repeatable && lastErr instanceof TypeError) {
+      try { return await goDirect(); } catch { /* the first error says it */ }
     }
     if (lastErr instanceof TypeError) {
       const e = new TypeError(FRIENDLY_NETWORK_ERROR);
