@@ -1,6 +1,6 @@
 import { useState, useMemo, Fragment } from "react";
 import { metrics, cities, campaigns, failReasons, cancelReasons } from "../../lib/profitCalc";
-import { rs, num, pct, dayName, periodName, Money, STAGES } from "./bits";
+import { rs, num, pct, dayName, periodName, Money, Share, STAGES } from "./bits";
 import { vals, shownCols, useOpenCols, colCount, AllCols, MoneyHead, MoneyCells } from "./money";
 import { PER, whenText, amountText } from "./ExpenseForm";
 
@@ -8,28 +8,32 @@ import { PER, whenText, amountText } from "./ExpenseForm";
 
 const rowVals = (x) => { const all = x.ads + x.ads_tax, tax = all ? (x.ads_tax / all) * x.ads_real : 0; return vals(x.real, { ads: x.ads_real - tax, adsTax: tax, other: x.other || 0, net: x.profit.real }); };
 
-/** every week / month / statement in one table; a click opens it */
-export function Periods({ kind, rows, basis, onPick, L }) {
-  const order = basis === "order", oc = useOpenCols();
+/** what became of the parcels, as a count and a part of those that were sent: the same three columns everywhere */
+const wentHead = (L) => [["d", "Delivered", "hide-s"], ["r", L("Return, wapas, 7+ din", "Returned, coming back, 7+ days"), "hide-s"], ["w", L("Raste mein", "On the way"), "hide-s"]];
+const Went = ({ x, m }) => <><Share n={x.delivered} of={x.dispatched} title={`${x.delivered} of ${x.dispatched} dispatched`} /><Share n={m.returned_n} of={x.dispatched} title={`${x.returned} returned, ${x.back - x.returned} coming back, ${x.late} on the way for 7+ days`} /><Share n={m.way_n} of={x.dispatched} /></>;
+
+/** every week / month / statement in one table with all of them together on top; a click opens one */
+export function Periods({ kind, rows, all, onPick, L }) {
+  const oc = useOpenCols();
   const live = rows.some((s) => s.live);
-  const v = useMemo(() => rows.map((s) => rowVals(s.total)), [rows]);
+  const lines = useMemo(() => (all ? [all, ...rows] : rows), [all, rows]);
+  const v = useMemo(() => lines.map((s) => rowVals(s.total)), [lines]);
   const cols = useMemo(() => shownCols(v), [v]);
-  const lead = [["p", L("Period", "Period")], ...(order ? [["o", "Orders", "hide-s"], ["cf", "Confirm", "hide-s"]] : []), ["d", "Delivered", "hide-s"], ["r", L("Return, wapas", "Returned, coming back"), "hide-s"], ["dr", "Delivery", "hide-s"], ...(order ? [["cpa", "CPA", "hide-s"]] : []), ["cpd", L("CPA delivered", "CPA delivered"), "hide-s"]];
+  const lead = [["p", L("Period", "Period")], ["o", "Orders", "hide-s"], ["cf", "Confirm", "hide-s"], ...wentHead(L), ["cpa", "CPA", "hide-s"], ["cpd", L("CPA delivered", "CPA delivered"), "hide-s"]];
   return (
     <div className="pf-card">
       <div className="pf-tools"><p className="pf-sub">{L("Kisi bhi line pe click karein to us period ka poora hisab khulega. Column pe + dabayein to us ke hisse khulenge.", "Click a line to open that period. Press + on a column to open its parts.")}</p><AllCols cols={cols} oc={oc} L={L} /></div>
       <div className="pf-scroll"><table className="pf-state">
-        <MoneyHead lead={lead} tail={[...(live ? [["inv", "Invested", "hide-s"], ["n", L("Asal profit", "Real profit")]] : [["n", "Net profit"]]), ...(order ? [["e", "Expected", "hide-s"]] : [])]} cols={cols} oc={oc} L={L} />
-        <tbody>{rows.map((s, i) => {
-          const t = s.total, m = metrics(t, basis);
+        <MoneyHead lead={lead} tail={[...(live ? [["inv", "Invested", "hide-s"], ["n", L("Asal profit", "Real profit")]] : [["n", "Net profit"]]), ["e", "Expected", "hide-s"]]} cols={cols} oc={oc} L={L} />
+        <tbody>{lines.map((s, i) => {
+          const t = s.total, m = metrics(t, s.basis);
           return (
-            <tr key={s.from}>
-              <td><button type="button" className="pf-link" onClick={() => onPick(s)}>{periodName(kind, s)}</button></td>
-              {order && <><td className="hide-s">{t.orders}</td><td className="hide-s">{pct(m.confirm)}</td></>}
-              <td className="hide-s">{t.delivered}</td><td className="hide-s">{t.back}</td><td className="hide-s" title={`${t.delivered} ÷ ${t.dispatched} dispatched`}>{pct(m.delivery)}</td>
-              {order && <td className="hide-s">{num(m.cpa_order)}</td>}<td className="hide-s">{num(m.cpa_delivered)}</td>
+            <tr key={s === all ? "all" : s.from} className={s === all ? "total" : ""}>
+              <td>{s === all ? L("Kul", "Total") : <button type="button" className="pf-link" onClick={() => onPick(s)}>{periodName(kind, s)}</button>}</td>
+              <td className="hide-s">{t.orders.toLocaleString("en-PK")}</td><Share n={t.confirmed} of={t.orders} /><Went x={t} m={m} />
+              <td className="hide-s">{num(m.cpa_order)}</td><td className="hide-s">{num(m.cpa_delivered)}</td>
               <MoneyCells v={v[i]} cols={cols} oc={oc} />
-              {live && <td className="hide-s">{num(t.invested)}</td>}<Money n={t.profit.real} />{order && <Money n={t.profit.expected} className="hide-s" />}
+              {live && <td className="hide-s">{num(t.invested)}</td>}<Money n={t.profit.real} /><Money n={t.profit.expected} className="hide-s" />
             </tr>
           );
         })}</tbody>
@@ -79,12 +83,12 @@ export function Products({ s, p, L, onSave, startMissing }) {
   const pv = useMemo(() => new Map([...s.products.map((x) => [x.id, rowVals(x)]), ...s.variants.map((x) => [`v ${x.key}`, { ...rowVals(x), ad_spend: null, ad_tax: null }])]), [s]);
   const cols = useMemo(() => shownCols([...pv.values()]), [pv]);
   const span = 6 + colCount(cols, oc.open) + 2;
-  const cells = (x, k, variant) => { const m = metrics(x, s.basis); return <><td className="hide-s">{x.orders}</td><td className="hide-s">{x.delivered}</td><td className="hide-s">{x.back}</td><td className="hide-s">{pct(m.delivery)}</td><td className="hide-s">{variant ? "" : num(m.cpa_delivered)}</td><MoneyCells v={pv.get(k)} cols={cols} oc={oc} /><td className="hide-s">{num(x.invested)}</td><Money n={variant ? x.margin.real : x.profit.real} /></>; };
+  const cells = (x, k, variant) => { const m = metrics(x, s.basis); return <><td className="hide-s">{x.orders}</td><Went x={x} m={m} /><td className="hide-s">{variant ? "" : num(m.cpa_delivered)}</td><MoneyCells v={pv.get(k)} cols={cols} oc={oc} /><td className="hide-s">{num(x.invested)}</td><Money n={variant ? x.margin.real : x.profit.real} /></>; };
   return (
     <div className="pf-card">
       <div className="pf-tools"><p className="pf-sub">{L("Product pe click karein to uske variants aur unki cost khulegi. Variant ka profit ads se pehle ka hai.", "Click a product to see its variants and their costs. A variant's profit is before ads.")}</p><AllCols cols={cols} oc={oc} L={L} /></div>
       <div className="pf-scroll"><table className="pf-state">
-        <MoneyHead lead={[["p", "Product"], ["o", "Orders", "hide-s"], ["d", "Delivered", "hide-s"], ["r", L("Return, wapas", "Returned, coming back"), "hide-s"], ["dr", "Delivery", "hide-s"], ["cpd", "CPA delivered", "hide-s"]]} tail={[["inv", "Invested", "hide-s"], ["n", L("Asal profit", "Real profit")]]} cols={cols} oc={oc} L={L} />
+        <MoneyHead lead={[["p", "Product"], ["o", "Orders", "hide-s"], ...wentHead(L), ["cpd", "CPA delivered", "hide-s"]]} tail={[["inv", "Invested", "hide-s"], ["n", L("Asal profit", "Real profit")]]} cols={cols} oc={oc} L={L} />
         <tbody>{s.products.map((x) => (
           <Fragment key={x.id}>
             <tr><td><button type="button" className="pf-link pf-title" title={x.title} aria-expanded={!!open[x.id]} onClick={() => setOpen((o) => ({ ...o, [x.id]: !o[x.id] }))}>{open[x.id] ? "▾" : "▸"} {x.title}</button>{lacks(x.id) && <span className="pf-small neg">{L("cost baqi hai", "cost missing")}</span>}</td>{cells(x, x.id)}</tr>
@@ -116,10 +120,10 @@ export function Returns({ s, L }) {
       </div>
       <div className="pf-card">
         <h2 className="pf-h">{L("Sheher ke hisab se", "By city")}</h2>
-        <p className="pf-sub">{L(`Delivery = delivered ÷ dispatched, store ki ${pct(m.delivery)}. Laal: jin shehron mein band hue parcels ka deliver hona store se bohat kam hai (kam az kam 10 parcel). Return mein wapas aane wale bhi hain.`, `Delivery = delivered ÷ dispatched, ${pct(m.delivery)} for the store. Red: of the parcels that are over, far fewer are delivered than in the whole store (10 parcels or more). Returned includes those coming back.`)}</p>
+        <p className="pf-sub">{L(`Delivery = delivered ÷ dispatched, store ki ${pct(m.delivery)}. Laal: jin shehron mein band hue parcels ka deliver hona store se bohat kam hai (kam az kam 10 parcel). Return mein wapas aane wale aur 7 din se zyada raste wale bhi hain.`, `Delivery = delivered ÷ dispatched, ${pct(m.delivery)} for the store. Red: of the parcels that are over, far fewer are delivered than in the whole store (10 parcels or more). Returned includes those coming back or on the way for more than 7 days.`)}</p>
         <div className="pf-scroll"><table>
-          <thead><tr><th>{L("Sheher", "City")}</th><th>Dispatched</th><th>Delivered</th><th>Returned</th><th>Delivery</th><th>{L("Returns pe gaye", "Lost on returns")}</th><th>{L("Profit, ads ke baad", "Profit after ads")}</th></tr></thead>
-          <tbody>{(all ? list : list.slice(0, 20)).map((c) => <tr key={c.city}><td>{c.city}</td><td>{c.sent}</td><td>{c.delivered}</td><td>{c.returned}</td><td className={c.delivered + c.returned >= 10 && c.ratio <= m.settled - 0.15 ? "neg" : ""}>{pct(c.rate)}</td><td>{num(c.lost)}</td><Money n={c.profit} /></tr>)}</tbody>
+          <thead><tr><th>{L("Sheher", "City")}</th><th>Dispatched</th><th>Delivered</th><th>{L("Return, wapas, 7+ din", "Returned, coming back, 7+ days")}</th><th>{L("Raste mein", "On the way")}</th><th>{L("Returns pe gaye", "Lost on returns")}</th><th>{L("Profit, ads ke baad", "Profit after ads")}</th></tr></thead>
+          <tbody>{(all ? list : list.slice(0, 20)).map((c) => <tr key={c.city}><td>{c.city}</td><td>{c.sent}</td><Share n={c.delivered} of={c.sent} low={c.delivered + c.returned >= 10 && c.ratio <= m.settled - 0.15} /><Share n={c.returned + c.late} of={c.sent} /><Share n={c.sent - c.delivered - c.returned - c.late - c.gone} of={c.sent} /><td>{num(c.lost)}</td><Money n={c.profit} /></tr>)}</tbody>
         </table></div>
         {list.length > 20 && <button type="button" className="pf-btn" onClick={() => setAll(!all)}>{all ? L("Sirf pehle 20", "First 20 only") : L(`Sab ${list.length} sheher`, `All ${list.length} cities`)}</button>}
       </div>
@@ -128,19 +132,19 @@ export function Returns({ s, L }) {
 }
 
 export function Ads({ s, p, L }) {
-  const total = s.total.ads, list = useMemo(() => campaigns(p, s), [p, s]);
+  const total = s.ads.reduce((a, x) => a + x.spend, 0), list = useMemo(() => campaigns(p, s), [p, s]);
   const name = (c) => (c.key === null ? "Organic" : c.name || L("Campaign maloom nahi", "Campaign not known"));
   return (
     <>
-      {s.basis === "order" && <div className="pf-card">
+      <div className="pf-card">
         <h2 className="pf-h">{L("Har campaign ne kya kamaya", "What each campaign earned")}</h2>
         <div className="pf-scroll"><table className="pf-state">
-          <thead><tr><th>Campaign</th><th>Ads</th><th>Orders</th><th>CPA</th><th className="hide-s">Confirmed</th><th className="hide-s">Dispatched</th><th className="hide-s">Delivered</th><th className="hide-s">{L("Return, wapas aa rahe", "Returned, coming back")}</th><th className="hide-s">Delivery</th><th className="hide-s">Invested</th><th>{L("Asal profit", "Real profit")}</th></tr></thead>
-          <tbody>{list.map((c) => <tr key={String(c.key)}><td>{name(c)}</td><td>{num(c.spend)}</td><td>{c.orders}</td><td>{c.key === null || !c.orders ? "—" : num(c.spend / c.orders)}</td><td className="hide-s">{c.confirmed}</td><td className="hide-s">{c.dispatched}</td><td className="hide-s">{c.delivered}</td><td className="hide-s">{c.back}</td><td className="hide-s">{pct(c.dispatched ? c.delivered / c.dispatched : null)}</td><td className="hide-s">{num(c.invested)}</td><Money n={c.profit} /></tr>)}
+          <thead><tr><th>Campaign</th><th>Ads</th><th>Orders</th><th>CPA</th><th className="hide-s">Confirmed</th><th className="hide-s">Dispatched</th><th className="hide-s">Delivered</th><th className="hide-s">{L("Return, wapas, 7+ din", "Returned, coming back, 7+ days")}</th><th className="hide-s">{L("Raste mein", "On the way")}</th><th className="hide-s">Invested</th><th>{L("Asal profit", "Real profit")}</th></tr></thead>
+          <tbody>{list.map((c) => <tr key={String(c.key)}><td>{name(c)}</td><td>{num(c.spend)}</td><td>{c.orders}</td><td>{c.key === null || !c.orders ? "—" : num(c.spend / c.orders)}</td><Share n={c.confirmed} of={c.orders} /><Share n={c.dispatched} of={c.confirmed} /><Share n={c.delivered} of={c.dispatched} /><Share n={c.back} of={c.dispatched} /><Share n={c.way} of={c.dispatched} /><td className="hide-s">{num(c.invested)}</td><Money n={c.profit} /></tr>)}
             {!list.length && <tr><td colSpan={11}>{L("In dino mein koi order ya ads nahi.", "No orders or ads on these days.")}</td></tr>}</tbody>
         </table></div>
         <p className="pf-sub">{L("Asal profit: sab kharche kaat ke, sirf un orders ka jin ka faisla ho chuka. Jis campaign ka us din koi order nahi mila, us ka kharcha us din ke baqi orders pe banta hai.", "Real profit: after every cost, only of the orders that are decided. Spend of a campaign without an order that day is carried by the other orders of the day.")}</p>
-      </div>}
+      </div>
       <div className="pf-card">
         <h2 className="pf-h">{L("Har ad ka kharcha", "Spend of each ad")}</h2>
         <div className="pf-scroll"><table>

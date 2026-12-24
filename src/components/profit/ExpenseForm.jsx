@@ -55,7 +55,7 @@ export default function ExpenseForm({ p, s, name: period, rule, onSave, onClose,
     return { name: f.name.trim(), per: f.per, unit: f.per === "ads" ? "pct" : f.per === "total" ? "rs" : f.unit, amount: Number(f.amount) || 0, ...days };
   }, [f]);
   const ready = body.amount > 0 && (f.when === "always" || (f.when === "orders" ? body.from_no != null && body.to_no != null && body.from_no <= body.to_no : (body.from_day || (f.when === "dates" && f.per !== "total" && body.to_day)) && (f.when !== "dates" || f.per !== "total" || body.to_day) && !(body.from_day && body.to_day && body.from_day > body.to_day)));
-  const now = ready ? ruleAmount(p, body, s.orders, s.from, s.to) : null;
+  const now = ready ? ruleAmount(p, body, s.orders, s.from, s.to, s.by) : null;
   const save = async (e) => {
     e.preventDefault();
     if (!body.name) return setErr(L("Kharche ka naam likhein", "Give the expense a name"));

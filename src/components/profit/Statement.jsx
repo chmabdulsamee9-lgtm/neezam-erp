@@ -63,7 +63,6 @@ const SIZE = 100;
 export default function Statement({ s, p, L }) {
   const t = useMemo(() => parcelStatement(p, s), [p, s]);
   const [view, setView] = useState("parcels"), [q, setQ] = useState(""), [stage, setStage] = useState(""), [day, setDay] = useState(""), [sort, setSort] = useState("new"), [page, setPage] = useState(0), [open, setOpen] = useState(null);
-  const order = s.basis === "order";
   const need = q.trim().toLowerCase();
   const list = useMemo(() => {
     const l = t.rows.filter((o) => (!stage || (stage === "late" ? o.late : o.stage === stage)) && (!day || o.d === day) && (!need || `${o.no} ${o.tr || ""} ${o.city} ${o.lines.map((x) => `${x.key} ${p.names[x.product] || ""}`).join(" ")}`.toLowerCase().includes(need)));
@@ -74,13 +73,13 @@ export default function Statement({ s, p, L }) {
   const oc = useOpenCols();
   const v = useMemo(() => new Map(t.rows.map((o) => [o.id, vals(o.m, { adsIn: o.ads, taxPct: p.adTax(o.d) * 100, net: o.profit })])), [t, p]);
   const cols = useMemo(() => shownCols([...v.values()]), [v]);
-  const sums = useMemo(() => { const x = {}; for (const r of list) for (const [k, n] of Object.entries(v.get(r.id))) x[k] = (x[k] || 0) + n; return x; }, [list, v]);
+  const sums = useMemo(() => { const x = {}; for (const r of list) if (!s.live || r.counted) for (const [k, n] of Object.entries(v.get(r.id))) x[k] = (x[k] || 0) + n; return x; }, [list, v, s.live]);
   const daySums = useMemo(() => {
     const m = new Map();
     for (const o of list) {
       if (!m.has(o.d)) m.set(o.d, { v: {}, n: 0, invested: 0, real: 0, counted: 0, stages: {} });
       const x = m.get(o.d), g = o.late ? "late" : o.stage === "returning" ? o.stage : groupOf(o.stage);
-      for (const [k, n] of Object.entries(v.get(o.id))) x.v[k] = (x.v[k] || 0) + n;
+      if (!s.live || o.counted) for (const [k, n] of Object.entries(v.get(o.id))) x.v[k] = (x.v[k] || 0) + n;
       x.n++; x.invested += o.invested || 0; x.stages[g] = (x.stages[g] || 0) + 1;
       if (!s.live || o.counted) { x.real += o.profit; x.counted++; }
     }
@@ -123,7 +122,7 @@ export default function Statement({ s, p, L }) {
                       <td><button type="button" className="pf-link" aria-expanded={open === o.id} onClick={() => setOpen(open === o.id ? null : o.id)}>{o.no}</button> <span className="pf-small">{sort === "new" ? o.tr || "" : `${dayName(o.d)}${o.tr ? `, ${o.tr}` : ""}`}</span><div className="only-s pf-small">{status}</div></td>
                       <td className="hide-s">{status}</td>
                       <td className="hide-s" title={o.city}><div className="city">{o.city || "—"}</div></td>
-                      <MoneyCells v={f} cols={cols} oc={oc} sale={o.stage === "delivered" ? num(f.sale) : <span className="pf-small">({num(o.cod)})</span>} />
+                      <MoneyCells v={f} cols={cols} oc={oc} wait={s.live && !o.counted} sale={o.stage === "delivered" ? num(f.sale) : <span className="pf-small">({num(o.cod)})</span>} />
                       <ResultCells o={o} live={s.live} L={L} />
                     </tr>
                     {open === o.id && (
@@ -145,7 +144,7 @@ export default function Statement({ s, p, L }) {
           {pages > 1 && <div className="pf-pages"><button type="button" className="pf-btn" disabled={at === 0} onClick={() => setPage(at - 1)}>{L("Pichla", "Back")}</button><span className="pf-small">{at + 1} / {pages}</span><button type="button" className="pf-btn" disabled={at >= pages - 1} onClick={() => setPage(at + 1)}>{L("Agla", "Next")}</button></div>}
         </div>
       )}
-      <p className="pf-sub">{s.live ? L("Ads: us din ek campaign ka kharcha usi campaign se aaye orders pe barabar banta hai, cancel wale bhi. Organic order pe ads cost nahi lagti, aur isi ad account ke doosri website wale ads shamil nahi. Delivered, return aur wapas aane wala parcel foran ginta hai, aur jo parcel 7 din se zyada raste mein ho wo return ginta hai jab tak deliver na ho; courier ki statement aate hi andaze ki jagah us ki exact raqam lagti hai. Raqam rupay mein hai. Upar wali Kul line mein har dikhaye gaye order ka kharcha hai, asal profit mein raste wale orders ke siwa sab, aur un 7 din purane orders ka nuqsan jo cancel hue ya bheje nahi gaye.", "Ads: what a campaign spent on a day is split evenly over the orders it brought that day, cancelled ones too. An organic order carries no ad cost, and ads of this account for another website are left out. A delivered, returned or coming back parcel counts at once, and one on the way for more than 7 days counts as a return until it is delivered; when the courier's statement comes its exact amounts replace the estimate. Amounts are in rupees. The Total line has the costs of every order shown, its real profit all but the orders still open, and the ads of orders 7 days old that were cancelled or never sent.") : L("Ads: jis din order aaya, us din ka poora ad spend us din ke sab orders pe barabar banta hai, cancel wale bhi. Bracket wali COD abhi mili nahi.", "Ads: the whole ad spend of the day an order came in is split evenly over that day's orders, cancelled ones too. COD in brackets was not received.")}{!order && ` ${L("Yahan ads parcel ke order wale din ke hain, is liye kul Khulasa se alag ho sakta hai (wahan statement ke dinon ka ad spend lagta hai).", "Here the ads are those of the day the order came in, so the total can differ from the Overview, which uses the ad spend of the statement's own days.")}`}</p>
+      <p className="pf-sub">{s.live ? L("Ads: us din ek campaign ka kharcha usi campaign se aaye orders pe barabar banta hai, cancel wale bhi. Organic order pe ads cost nahi lagti, aur isi ad account ke doosri website wale ads shamil nahi. Delivered, return aur wapas aane wala parcel foran ginta hai, aur jo parcel 7 din se zyada raste mein ho wo return ginta hai jab tak deliver na ho; courier ki statement aate hi andaze ki jagah us ki exact raqam lagti hai. Raqam rupay mein hai. Bracket wali raqam abhi asal profit mein nahi gini, is liye Kul aur din ki line mein bhi nahi: un orders ka faisla baqi hai. 7 din purane orders jo cancel hue ya bheje nahi gaye, loss mein gine hain. Khulasa, mahine, hafte, statement aur products sab inhi lines ka jorh hain.", "Ads: what a campaign spent on a day is split evenly over the orders it brought that day, cancelled ones too. An organic order carries no ad cost, and ads of this account for another website are left out. A delivered, returned or coming back parcel counts at once, and one on the way for more than 7 days counts as a return until it is delivered; when the courier's statement comes its exact amounts replace the estimate. Amounts are in rupees. Amounts in brackets are not in the real profit yet, so not in the Total and day lines either: those orders are still open. Orders 7 days old that were cancelled or never sent are counted as a loss. The Overview, months, weeks, statements and products are all made of these lines.") : L("Ads: jis din order aaya, us din ka poora ad spend us din ke sab orders pe barabar banta hai, cancel wale bhi. Bracket wali COD abhi mili nahi.", "Ads: the whole ad spend of the day an order came in is split evenly over that day's orders, cancelled ones too. COD in brackets was not received.")}</p>
     </>
   );
 }

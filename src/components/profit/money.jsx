@@ -24,6 +24,7 @@ const PARTS = GROUPS.flatMap(([, , , parts]) => parts.map(([id]) => id));
 export function vals(m, { ads = 0, adsTax = 0, adsIn = null, taxPct = 0, other = 0, net }) {
   const v = Object.fromEntries(PARTS.map((k) => [k, Number(m[k]) || 0]));
   if (adsIn != null) { v.ad_spend = adsIn / (1 + taxPct / 100); v.ad_tax = adsIn - v.ad_spend; } else { v.ad_spend = ads; v.ad_tax = adsTax; }
+  v.c_del = Number(m.c_del) || 0; v.c_ret = Number(m.c_ret) || 0; // the two halves of the shipping fee
   v.other = other;
   v.net = net;
   return v;
@@ -77,20 +78,24 @@ export function MoneyHead({ lead, tail, cols, oc, L, hide = "hide-s" }) {
         })}
         {tail.map(th)}
       </tr>
-      {two && <tr className="pf-parts">{cols.filter((g) => wide(g, oc.open)).flatMap((g) => g[3].map(([k, ur, en]) => <th key={k} className={hide}>{L(ur, en)}</th>))}</tr>}
+      {two && <tr className="pf-parts">{cols.filter((g) => wide(g, oc.open)).flatMap((g) => g[3].map(([k, ur, en]) => <th key={k} className={hide}>{L(ur, en)}{k === "c_ship" && <small>delivered + return</small>}</th>))}</tr>}
     </thead>
   );
 }
 
 const minus = (n) => (n == null ? "—" : Math.round(n) ? num(-n) : "—");
+/** shipping of delivered + of returned parcels when a row has both */
+const shipping = (v) => (Math.round(v.c_del) && Math.round(v.c_ret) ? `${num(v.c_del)} + ${num(v.c_ret)}` : minus(v.c_ship));
 /** the money cells of a row; sale can be drawn by the caller */
-export function MoneyCells({ v, cols, oc, sale, hide = "hide-s" }) {
+// wait = not in the real profit yet: its costs in brackets, like a COD that was not received
+export function MoneyCells({ v, cols, oc, sale, wait, hide = "hide-s" }) {
+  const cell = (n) => (wait && Math.round(n || 0) ? <span className="pf-small">({num(n)})</span> : minus(n));
   return cols.map((g) => {
     const [id, , , parts] = g;
     if (id === "sale") return <td key={id}>{sale ?? num(v.sale)}</td>;
-    if (wide(g, oc.open)) return parts.map(([k]) => <td key={k} className={`${hide} pf-part`}>{v[k] == null ? "—" : minus(v[k])}</td>);
+    if (wide(g, oc.open)) return parts.map(([k]) => <td key={k} className={`${hide} pf-part`} title={k === "c_ship" && v.c_ret ? `Delivered ${num(v.c_del)} + return ${num(v.c_ret)} = ${num(v.c_ship)}` : undefined}>{v[k] == null ? "—" : k === "c_ship" && !wait ? shipping(v) : cell(v[k])}</td>);
     const n = parts.some(([k]) => v[k] == null) ? null : groupSum(v, g);
-    return <td key={id} className={hide}>{minus(n)}</td>;
+    return <td key={id} className={hide}>{cell(n)}</td>;
   });
 }
 
@@ -186,6 +191,6 @@ export function moneyLines(x, scenario) {
   const v = vals(m, { ads: x.ads * part, adsTax: x.ads_tax * part, other: x.other || 0 });
   return GROUPS.map((g) => {
     const sign = g[0] === "sale" ? 1 : -1;
-    return [g[0], g[1], g[2], sign * groupSum(v, g), g[3].map(([k, ur, en]) => [k, ur, en, sign * v[k]]).filter(([, , , n]) => Math.round(n) !== 0)];
+    return [g[0], g[1], g[2], sign * groupSum(v, g), g[3].flatMap((x) => (x[0] === "c_ship" ? [["c_del", "Shipping fee, delivered", "Shipping fee, delivered"], ["c_ret", "Shipping fee, return", "Shipping fee, returned"]] : [x])).map(([k, ur, en]) => [k, ur, en, sign * v[k]]).filter(([, , , n]) => Math.round(n) !== 0)];
   });
 }

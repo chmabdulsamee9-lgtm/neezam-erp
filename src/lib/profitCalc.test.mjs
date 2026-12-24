@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { periodOf, periodsOf, prepare, summarize, metrics, simulator, findings, parcelStatement, campaigns, cities, ruleAmount, orderNo } from "./profitCalc.js";
+import { shift, periodOf, periodsOf, prepare, summarize, metrics, simulator, findings, parcelStatement, campaigns, cities, ruleAmount, orderNo } from "./profitCalc.js";
 
 const near = (a, b, m) => assert.ok(Math.abs(a - b) < 1e-6, `${m || ""} ${a} != ${b}`);
 // toothpaste: 80 + 10 packing, loses the packing when it comes back
@@ -257,4 +257,43 @@ test("an order of 7 days ago that never went out is a loss, not invested; sent a
   const ready = run({ stage: "transit", status: "Ready to ship", booked: "2026-12-10" }, "2026-12-09");
   near(ready.profit.real, -335, "ads and the CS fee, the goods are still here"); near(ready.invested, 0);
   near(run({ stage: "transit", status: "Shipping", booked: "2026-12-15" }, "2026-12-05").invested, 300 + 90 + 35, "an old order sent four days ago is still open");
+});
+
+test("months, weeks and statements are the same orders: every total is the sum of the order statement's lines", () => {
+  // 60 orders of every kind over 7 weeks, so they cross weeks, months and statements
+  const kinds = ["delivered", "returned", "returning", "transit", "transit", "pending", "approved", "cancelled", "lost", "courier_cancelled", "delivered", "transit"], today = "2026-12-19";
+  const list = Array.from({ length: 60 }, (_, i) => {
+    const stage = kinds[i % kinds.length], d = shift("2026-11-02", i % 48), sent = !["pending", "approved", "cancelled"].includes(stage), done = ["delivered", "returned", "lost"].includes(stage);
+    return order(stage, d, { booked: sent ? shift(d, 1) : null, closed: done && i !== 10 ? [shift(d, 6), today].sort()[0] : null, status: i % 24 === 4 ? "Ready to ship" : "Shipping", src: i % 5 ? "A" : null, cod: 1000 + i, ship: 180, f: [130, 20, 30, 25, 15], sv: [100, 35, sent ? 35 : 0], paid: i % 2 === 0, courier: "NeX", stated: i % 2 === 0, lines: [[i % 3 ? "TP" : "CL", 1, 1000 + i, 90, 10, 10]] });
+  });
+  const days = Array.from({ length: 50 }, (_, i) => ["a", shift("2026-10-31", i), 100 + i]); // also days without any order
+  const p = prepare(base(list, { facts: true, from: "2026-10-31", today, rules: [{ per: "ads", unit: "pct", amount: 6 }, { per: "delivered", unit: "rs", amount: 80 }, { per: "booked", unit: "rs", amount: 5 }], ads: { connected: true, total: 1, rows: days, list: { a: { campaign: "A", product: "1" } }, foreign: {} } }));
+  const flat = (t) => ({ ...Object.fromEntries(Object.entries(t).filter(([, n]) => typeof n === "number")), ...Object.fromEntries(Object.entries(t.real).map(([k, n]) => [`real.${k}`, n])), ...Object.fromEntries(Object.entries(t.inv).map(([k, n]) => [`inv.${k}`, n])), ...Object.fromEntries(Object.entries(t.profit).map(([k, n]) => [`profit.${k}`, n])) });
+  const add = (xs) => xs.reduce((a, x) => { for (const [k, n] of Object.entries(x)) a[k] = (a[k] || 0) + n; return a; }, {});
+  const totals = {};
+  for (const kind of ["month", "week", "statement"]) {
+    const basis = kind === "statement" ? "statement" : "order", ps = periodsOf(kind, p.from, today), seen = [];
+    const rows = ps.map((x) => {
+      const s = summarize(p, { ...x, basis }), t = s.total, name = `${kind} ${x.from}`, on = s.orders.filter((o) => o.counted), m = metrics(t);
+      seen.push(...s.orders.map((o) => o.id));
+      near(t.profit.real, on.reduce((a, o) => a + o.profit, 0) - t.idle, `${name}: real profit`);
+      near(t.ads_real, on.reduce((a, o) => a + o.ads, 0) + t.idle, `${name}: ads`);
+      for (const f of ["sale", "cost", "packing", "c_ship", "c_del", "c_ret", "c_fuel", "c_vat", "t_inc", "t_sales", "svc_ads", "svc_cs", "fee", "fee_b"]) near(t.real[f], on.reduce((a, o) => a + o.m[f], 0), `${name}: ${f}`);
+      near(t.real.c_ship, t.real.c_del + t.real.c_ret);
+      near(t.invested, s.orders.reduce((a, o) => a + o.invested, 0), `${name}: invested`);
+      near(s.products.reduce((a, r) => a + r.profit.real, 0) - t.idle, kind === "statement" ? t.profit.real : s.products.reduce((a, r) => a + r.profit.real, 0) - t.idle, `${name}: products`);
+      assert.equal(t.delivered + m.returned_n + m.way_n + t.lost, t.dispatched, `${name}: every parcel is in one column`);
+      const c = campaigns(p, s); near(c.reduce((a, r) => a + r.profit, 0), t.profit.real + t.idle, `${name}: campaigns`); assert.equal(c.reduce((a, r) => a + r.back, 0), m.returned_n); assert.equal(c.reduce((a, r) => a + r.way, 0), m.way_n);
+      if (kind === "statement") near(parcelStatement(p, s).net, s.orders.reduce((a, o) => a + o.profit, 0) - t.idle);
+      return flat(t);
+    });
+    assert.deepEqual([...seen].sort(), list.map((o) => o.id).sort(), `${kind}: every order once`);
+    const all = flat(summarize(p, { from: ps.at(-1).from, to: ps[0].to, basis }).total), sum = add(rows);
+    for (const k of Object.keys(all)) if (k !== "other") near(sum[k], all[k], `${kind}: total line ${k}`);
+    totals[kind] = all;
+  }
+  for (const k of Object.keys(totals.month)) for (const kind of ["week", "statement"]) near(totals[kind][k], totals.month[k], `${kind} against month: ${k}`);
+  const run = summarize(p, { ...periodOf("statement", today), basis: "statement" }).total;
+  assert.deepEqual([run.returning, run.late > 0, run.invested > 0], [5, true, true], "all that is not closed is in the running statement");
+  near(summarize(p, { ...periodsOf("statement", p.from, today)[3], basis: "statement" }).total.invested, 0);
 });

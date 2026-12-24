@@ -162,6 +162,8 @@
 .pf-scroll .pf-state td:first-child{min-width:110px;padding-left:6px}
 .pf-scroll .pf-state th:first-child{padding-left:6px}
 .pf-state .pf-colbtn{white-space:normal;text-align:inherit}
+.pf-of{font-size:11px;color:var(--ne-muted);margin-left:5px}
+.pf-state th small{display:block;font-size:10.5px;font-weight:500}
 .pf-state .pf-res{padding:2px 7px}
 .pf-scroll .one-line td:first-child{white-space:nowrap}
 .pf-orders .pf-small{font-size:11.5px}

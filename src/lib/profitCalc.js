@@ -4,7 +4,9 @@
 // Two ways to look at a period:
 //   by order      the orders that CAME IN on those days and what became of them (week, month, custom). Ads of the same days, so
 //                 CPA, confirmation and delivery all speak about the same orders.
-//   by statement  the parcels that were delivered or came back on those days: what the courier's statement of the period pays.
+//   by statement  the parcels that were delivered or came back on those days: what the courier's statement of the period pays. With
+//                 the payment facts (data.facts) every order is in exactly one statement (o.sday, user 2026-12-24): one that is not
+//                 closed yet in the running one, so all statements together are the same numbers as all months or weeks.
 // Three answers for an order period: now (settled parcels only), expected (open orders as the store's record says, see RECORD), best
 // (all of them delivered). "approved" = every confirmed order counted as delivered, before any return.
 
@@ -34,8 +36,9 @@ export function periodsOf(kind, first, today) {
   return out;
 }
 
+// c_del + c_ret = c_ship: shipping of delivered and of returned parcels
 // c_ship + c_fuel + c_vat = courier + return_courier and t_inc + t_sales = tax: the courier's charges one by one, only to show them
-const FIELDS = ["sale", "cost", "packing", "courier", "tax", "return_loss", "return_courier", "lost_loss", "fee", "fee_b", "svc_ads", "svc_cs", "c_ship", "c_fuel", "c_vat", "t_inc", "t_sales"];
+const FIELDS = ["sale", "cost", "packing", "courier", "tax", "return_loss", "return_courier", "lost_loss", "fee", "fee_b", "svc_ads", "svc_cs", "c_ship", "c_del", "c_ret", "c_fuel", "c_vat", "t_inc", "t_sales"];
 const money = () => Object.fromEntries(FIELDS.map((f) => [f, 0]));
 const addTo = (t, o, w = 1) => { for (const f of FIELDS) t[f] += o[f] * w; };
 /** money in, less everything that depends on the parcel (before ads and other expenses) */
@@ -50,9 +53,12 @@ const onDay = (r, d) => (!r.from_day || d >= r.from_day) && (!r.to_day || d <= r
 const onOrder = (r, o) => { if (r.from_no == null) return onDay(r, o.d); const n = orderNo(o.no); return n != null && n >= r.from_no && n <= r.to_no; };
 const each = (r, o) => (r.unit === "pct" ? (o.cod * r.amount) / 100 : Number(r.amount));
 const feesOf = (rules, o) => { const f = { delivered: 0, booked: 0 }; for (const r of rules) if (r.per in f && onOrder(r, o)) f[r.per] += each(r, o); return f; };
+/** an order's part of the ads without the tax on them */
+const netAds = (p, o) => o.ads_share / (1 + p.adTax(o.d));
 const monthDays = (d) => { const m = periodOf("month", d); return daysBetween(m.from, m.to) + 1; };
-/** what a rule costs in a period (list = its orders) */
-export function ruleAmount(p, r, list, from, to) {
+/** what a rule costs in a period (list = its orders; by "statement" = also their ads, not the spend of those days) */
+export function ruleAmount(p, r, list, from, to, by) {
+  if (r.per === "ads" && by === "statement") return list.reduce((a, o) => a + (onDay(r, o.d) ? (netAds(p, o) * r.amount) / 100 : 0), 0);
   if (r.per === "ads") return p.adRows.reduce((a, x) => a + (x.day >= from && x.day <= to && onDay(r, x.day) ? (x.spend * r.amount) / 100 : 0), 0);
   const of = (o) => (r.per === "booked" ? !!o.booked : o.stage === "delivered");
   if (r.per !== "total") return list.reduce((a, o) => a + (of(o) && onOrder(r, o) ? each(r, o) : 0), 0);
@@ -82,8 +88,8 @@ function lineMoney(o, i, s, fees) {
   const [, fuel = 0, vat = 0, inc = o.tax] = o.f || [];
   const parts = { c_ship: (o.ship - fuel - vat) * s, c_fuel: fuel * s, c_vat: vat * s };
   return {
-    delivered: { ...money(), sale: o.cod * s, cost: full - packing, packing, courier: o.ship * s, tax: o.tax * s, fee: fees.delivered * s, fee_b, svc_ads: sAds * s, svc_cs, ...parts, t_inc: inc * s, t_sales: (o.tax - inc) * s },
-    returned: { ...money(), return_loss: loss * qty, return_courier: o.ship * s, fee_b, svc_cs, ...parts },
+    delivered: { ...money(), sale: o.cod * s, cost: full - packing, packing, courier: o.ship * s, tax: o.tax * s, fee: fees.delivered * s, fee_b, svc_ads: sAds * s, svc_cs, ...parts, c_del: parts.c_ship, t_inc: inc * s, t_sales: (o.tax - inc) * s },
+    returned: { ...money(), return_loss: loss * qty, return_courier: o.ship * s, fee_b, svc_cs, ...parts, c_ret: parts.c_ship },
     lost: { ...money(), lost_loss: full, fee_b, svc_cs },
     open: { ...money(), fee_b: o.booked ? fee_b : 0, svc_cs: csNow * s },
   };
@@ -145,6 +151,14 @@ export function prepare(data) {
   return p;
 }
 
+/** the day whose statement an order belongs to: the day the courier closed it; one that is over without a parcel the day it is taken
+ *  off (7 days old); every open one, also late or coming back, today: it goes to the running statement until it is closed */
+function statementDay(o, today) {
+  if (CLOSED.has(o.stage)) return o.closed || o.booked || o.d;
+  if (o.settled || !o.counted) return today;
+  const day = notTaken(o) ? shift(o.booked, LATE_AFTER + 1) : shift(o.d, CUT_AFTER);
+  return day < today ? day : today;
+}
 const nameKey = (s) => String(s || "").replace(/\+/g, " ").slice(0, 100).trim().replace(/\s+/g, " ").toLowerCase();
 /** every order's part of the ads (with their tax), and what it stands for now. Spend of campaigns that no order names
  *  goes over the day's orders whose campaign is not known, or else over all its ad orders. A day without any known ad order: over
@@ -165,6 +179,7 @@ function shareAds(p) {
     o.group = o.end || (o.stale ? "cancelled" : groupOf(o.stage));
     o.hold = o.group === "cancelled" && o.d > shift(p.today, -CUT_AFTER);
     o.counted = o.settled || (o.group === "cancelled" && !o.hold); // is in the real profit
+    o.sday = statementDay(o, p.today);
     day(o.d).orders.push(o);
   }
   p.idle = new Map(); p.adDays = new Map();
@@ -240,12 +255,14 @@ function addLine(x, o, l, r, go) {
 
 /**
  * The whole report of one period. basis "order" or "statement" (see the top).
- * Returns { from, to, basis, total, products, variants, orders, ads, expenses, unlinked, foreign }; every row has the counts, ads and
+ * With data.facts a statement has the same facts as any period, so basis is "order" then and by says which it is.
+ * Returns { from, to, basis, by, total, products, variants, orders, ads, expenses, unlinked, foreign }; every row has the counts, ads and
  * the money per scenario, plus profit per scenario (after ads, tax on ads and, for the total, the other expenses).
  */
-export function summarize(p, { from, to, basis = "order" }) {
+export function summarize(p, { from, to, basis: by = "order" }) {
+  const live = !!p.facts && by === "statement", basis = p.facts ? "order" : by;
   const inDays = (d) => !!d && d >= from && d <= to;
-  const list = p.orders.filter((o) => (basis === "statement" ? inDays(o.closed) : inDays(o.d)));
+  const list = p.orders.filter((o) => inDays(live ? o.sday : by === "statement" ? o.closed : o.d));
   const total = row(), products = new Map(), variants = new Map();
   const get = (m, k, extra) => { if (!m.has(k)) m.set(k, { ...row(), ...extra }); return m.get(k); };
   for (const o of list) {
@@ -268,17 +285,35 @@ export function summarize(p, { from, to, basis = "order" }) {
   const perAd = new Map();
   let spend = useTyped ? typed : 0, unlinked = useTyped ? typed : 0;
   if (useTyped) for (const e of typedRows) total.ads_tax += (Number(e.amount) || 0) * p.adTax(e.expense_date);
+  if (live) {
+    // a statement carries the ads of its own orders, whenever they were spent
+    spend = 0; unlinked = 0; total.ads_tax = 0;
+    for (const o of list) {
+      const net = netAds(p, o), tax = o.ads_share - net;
+      spend += net; total.ads_tax += tax;
+      for (const l of o.lines) { const x = products.get(l.product); x.ads += net * l.share; x.ads_tax += tax * l.share; }
+    }
+  }
   for (const a of p.adRows) {
     if (!inDays(a.day)) continue;
     const tax = a.spend * p.adTax(a.day);
-    spend += a.spend; total.ads_tax += tax;
+    if (!live) { spend += a.spend; total.ads_tax += tax; }
     if (!perAd.has(a.ad)) perAd.set(a.ad, { ad: a.ad, ...p.ads.list[a.ad], spend: 0 });
     perAd.get(a.ad).spend += a.spend;
+    if (live) continue;
     if (a.product) { const x = get(products, a.product, { id: a.product, title: p.names[a.product] || a.product }); x.ads += a.spend; x.ads_tax += tax; }
     else unlinked += a.spend;
   }
+  // days with ads but without any order: taken off after 7 days, in a statement on that day
+  total.idle = 0;
+  if (p.facts) for (const [d, n] of p.idle) {
+    const over = d <= shift(p.today, -CUT_AFTER);
+    if (!inDays(!live ? d : over ? shift(d, CUT_AFTER) : p.today)) continue;
+    total[over ? "idle" : "hold"] += n;
+    if (live) { const net = n / (1 + p.adTax(d)); spend += net; total.ads_tax += n - net; }
+  }
   total.ads = spend;
-  const costs = p.rules.map((r) => ({ ...r, cost: ruleAmount(p, r, list, from, to) }));
+  const costs = p.rules.map((r) => ({ ...r, cost: ruleAmount(p, r, list, from, to, by) }));
   const other = exp.filter((e) => ["salary", "misc"].includes(e.category)).reduce((a, e) => a + (Number(e.amount) || 0), 0) + costs.reduce((a, r) => a + (r.per === "total" ? r.cost : 0), 0);
   const finish = (x, rest = 0) => {
     const { ads_tax } = x;
@@ -289,8 +324,6 @@ export function summarize(p, { from, to, basis = "order" }) {
     x.profit = Object.fromEntries(SCENARIOS.map((s) => [s, x.margin[s] - (s === "real" ? x.ads_real : x.ads + ads_tax) - rest]));
     return x;
   };
-  total.idle = 0;
-  if (p.facts && basis === "order") for (const [d, n] of p.idle) if (inDays(d)) total[d > shift(p.today, -CUT_AFTER) ? "hold" : "idle"] += n;
   total.ads_real += total.idle; // ads of a day without any order are gone too
   finish(total, other);
   // each order's part of the ads: its product's spend over the orders of that product, the rest over all orders
@@ -305,7 +338,7 @@ export function summarize(p, { from, to, basis = "order" }) {
   });
   const foreign = Object.entries(p.ads.foreign || {}).reduce((a, [d, n]) => a + (inDays(d) ? n : 0), 0);
   return {
-    from, to, basis, live: !!p.facts, total, orders, unlinked, foreign, typed, typed_counted: useTyped && typed > 0, expenses: exp, rules: costs,
+    from, to, basis, by, live: !!p.facts, total, orders, unlinked, foreign, typed, typed_counted: useTyped && typed > 0, expenses: exp, rules: costs,
     products: [...products.values()].map((x) => finish(x)).sort((a, b) => b.orders - a.orders || b.ads - a.ads),
     variants: [...variants.values()].map((x) => finish(x)).sort((a, b) => b.orders - a.orders),
     ads: [...perAd.values()].sort((a, b) => b.spend - a.spend),
@@ -345,8 +378,8 @@ export function parcelStatement(p, s) {
     d.shown++; d[group]++; if (!p.facts || o.counted) { d.sale += o.m.sale; d.profit += profit; } d.invested = (d.invested || 0) + (o.invested || 0);
     return r;
   });
-  const order = s.basis === "order";
-  const idle = order ? [...days.values()].reduce((a, d) => a + (!d.orders && inDays(d.day) ? d.spend : 0), 0) : 0;
+  const order = s.by === "order";
+  const idle = p.facts && !order ? s.total.idle : order ? [...days.values()].reduce((a, d) => a + (!d.orders && inDays(d.day) ? d.spend : 0), 0) : 0;
   const other = s.total.other;
   return { rows, days: [...days.values()].filter((d) => d.shown || (order && inDays(d.day) && d.spend)).sort((a, b) => b.day.localeCompare(a.day)), groups, total, idle, other, net: total.profit - idle - other };
 }
@@ -361,7 +394,8 @@ export function metrics(x, basis = "order") {
     cancel: basis === "order" ? div(x.cancelled, x.orders) : null,
     dispatch: basis === "order" ? div(x.dispatched, x.confirmed) : null,
     // user 2026-12-24: delivered of all the parcels that were sent, also those still on the way; settled = of those that are over
-    delivery: div(x.delivered, x.dispatched), returned: div(x.back, x.dispatched), settled: div(x.delivered, x.delivered + x.back),
+    // one that is late counts with the returned, like its money; delivered + returned + lost + on the way = dispatched
+    delivery: div(x.delivered, x.dispatched), returned_n: x.back + x.late, returned: div(x.back + x.late, x.dispatched), way_n: x.transit - x.late, way: div(x.transit - x.late, x.dispatched), settled: div(x.delivered, x.delivered + x.back),
     cpa_order: basis === "order" ? div(ads, x.orders) : null,
     cpa_confirmed: basis === "order" ? div(ads, x.confirmed) : null,
     cpa_delivered: div(done, x.delivered),
@@ -402,15 +436,16 @@ const top = (list, by) => {
 
 /** each campaign's orders in the period and what they came to; "" = ad orders whose campaign is not known, null = organic */
 export function campaigns(p, s) {
-  const m = new Map(), get = (k, name) => { if (!m.has(k)) m.set(k, { key: k, name, spend: 0, orders: 0, confirmed: 0, dispatched: 0, delivered: 0, back: 0, invested: 0, profit: 0 }); return m.get(k); };
+  const m = new Map(), get = (k, name) => { if (!m.has(k)) m.set(k, { key: k, name, spend: 0, orders: 0, confirmed: 0, dispatched: 0, delivered: 0, back: 0, way: 0, invested: 0, profit: 0 }); return m.get(k); };
   const known = new Map();
-  for (const a of p.adRows) if (a.day >= s.from && a.day <= s.to) { const n = p.ads.list[a.ad]?.campaign || "", k = nameKey(n); known.set(k, n); get(k, n).spend += a.spend * (1 + p.adTax(a.day)); }
+  for (const a of p.adRows) if (s.by === "statement" || (a.day >= s.from && a.day <= s.to)) { const n = p.ads.list[a.ad]?.campaign || "", k = nameKey(n); known.set(k, n); if (s.by !== "statement") get(k, n).spend += a.spend * (1 + p.adTax(a.day)); }
   for (const o of s.orders) {
     const k = o.src == null ? null : nameKey(o.src), x = known.has(k) || k === null ? get(k, known.get(k) ?? null) : get("", "");
     x.orders++; x.invested += o.invested || 0;
+    if (s.by === "statement") x.spend += o.ads_share || 0;
     if (o.stage !== "pending" && o.stage !== "cancelled") { x.confirmed++; if (o.stage !== "approved" && o.stage !== "courier_cancelled") x.dispatched++; }
     if (o.stage === "delivered") x.delivered++;
-    if (cameBack(o)) x.back++;
+    if (o.late || cameBack(o)) x.back++; else if (o.stage === "transit") x.way++;
     if (o.counted) x.profit += o.profit;
   }
   return [...m.values()].sort((a, b) => b.spend - a.spend || b.orders - a.orders);
@@ -423,11 +458,12 @@ export function cities(s) {
     const end = o.end || o.stage;
     if (!WENT.has(o.stage)) continue;
     const k = (o.city || "-").toLowerCase();
-    if (!m.has(k)) m.set(k, { city: o.city || "-", sent: 0, delivered: 0, returned: 0, profit: 0, lost: 0 });
+    if (!m.has(k)) m.set(k, { city: o.city || "-", sent: 0, delivered: 0, returned: 0, late: 0, gone: 0, profit: 0, lost: 0 });
     const c = m.get(k);
     c.sent++;
+    if (end === "lost") c.gone++;
     if (end !== "delivered" && end !== "returned") continue;
-    if (!o.late) c[end]++;
+    c[o.late ? "late" : end]++;
     c.profit += o.profit;
     if (end === "returned") c.lost += o.m.return_courier + o.m.return_loss;
   }

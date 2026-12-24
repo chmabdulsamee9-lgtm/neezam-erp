@@ -58,6 +58,7 @@ export default function ProfitReport({ storeId, storeName, cfUrl }) {
   const basis = kind === "statement" ? "statement" : "order";
   const list = useMemo(() => (p && kind !== "custom" ? periodsOf(kind, p.from, p.today) : []), [p, kind]);
   const rows = useMemo(() => (p ? list.map((x) => summarize(p, { ...x, basis })) : []), [p, list, basis]);
+  const all = useMemo(() => (p && list.length > 1 ? summarize(p, { from: list.at(-1).from, to: list[0].to, basis }) : null), [p, list, basis]);
   // without a choice: the newest period with anything in it (a store that stopped selling does not open on an empty page)
   const chosen = list.findIndex((x) => x.from === picked[kind]);
   const idx = chosen >= 0 ? chosen : Math.max(0, rows.findIndex((r) => r.total.orders || r.total.ads || r.total.other));
@@ -159,13 +160,13 @@ export default function ProfitReport({ storeId, storeName, cfUrl }) {
           <div className="pf-tabs" role="tablist">{tabs.map(([k, n]) => <button key={k} type="button" role="tab" aria-selected={on === k} onClick={() => { setTab(k); setMissingFirst(0); }}>{n}</button>)}</div>
           {on === "overview" && <Overview p={p} s={s} prev={prev} kind={kind} name={name} trend={trend} onPick={pick} onTab={setTab} onCosts={() => { setMissingFirst(missingFirst + 1); setTab("products"); }} L={L} />}
           {on === "statement" && <Statement key={`${s.from}${s.to}${basis}`} s={s} p={p} L={L} />}
-          {on === "periods" && <Periods kind={kind} rows={rows} basis={basis} onPick={pick} L={L} />}
+          {on === "periods" && <Periods kind={kind} rows={rows} all={all} onPick={pick} L={L} />}
           {on === "products" && <Products key={`${s.from}${missingFirst}`} s={s} p={p} L={L} onSave={saveCost} startMissing={missingFirst > 0} />}
           {on === "returns" && <Returns s={s} L={L} />}
           {on === "ads" && <Ads s={s} p={p} L={L} />}
           {on === "expenses" && <Expenses s={s} L={L} name={name} onAdd={() => setForm({})} onEdit={(rule) => setForm({ rule })} onDelete={removeExpense} />}
           <div className="pf-foot">
-            <p>{basis === "statement" ? L("Statement: jo parcel in dino mein deliver ya return hue (peer se budh, jumerat se itwar), chahe order kabhi bhi aaya ho.", "Statement: parcels delivered or returned on these days (Monday to Wednesday, Thursday to Sunday), whenever the order came in.") : L("Yahan wo orders hain jo in dino mein aaye, aur unka jo bhi bana.", "These are the orders that came in on these days, and what became of them.")}</p>
+            <p>{basis === "statement" ? L("Har order sirf ek statement mein hai, is liye sab statements ka total mahinon ke total jitna hai. Deliver ya return hua parcel: us din ki statement (peer se budh, jumerat se itwar). Raste wale, wapas aane wale aur 7 din se zyada wale: chalti hui statement mein, jab tak courier band na kare. Cancel ya na bheje orders: order ke 7 din baad wali statement.", "Every order is in one statement only, so all statements together make the same total as the months. A delivered or returned parcel: the statement of that day (Monday to Wednesday, Thursday to Sunday). Parcels on the way, coming back or over 7 days: the running statement, until the courier closes them. Orders cancelled or never sent: the statement 7 days after they came in.") : L("Yahan wo orders hain jo in dino mein aaye, aur unka jo bhi bana.", "These are the orders that came in on these days, and what became of them.")}</p>
             {notes.map((n) => <p key={n}>{n}</p>)}
           </div>
         </div>

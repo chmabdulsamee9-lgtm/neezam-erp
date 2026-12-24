@@ -38,15 +38,15 @@ function Trend({ kind, items, current, onPick, L }) {
 
 /** how the orders moved, with their rates and those of the period before */
 function Counts({ t, m, pm, L }) {
-  const of = (n, all) => (all ? pct(n / all) : "—"), open = t.pending + t.approved + t.transit;
+  const open = t.pending + t.approved + m.way_n;
   const cells = [
     [L("Orders aaye", "Orders received"), t.orders, ""],
     [L("Confirm hue", "Confirmed"), t.confirmed, L(`${pct(m.confirm)} orders ka`, `${pct(m.confirm)} of orders`), "", pm?.confirm],
     [L("Cancel hue", "Cancelled"), t.cancelled, L(`${pct(m.cancel)} orders ka`, `${pct(m.cancel)} of orders`), "", pm?.cancel],
     [L("Dispatch hue", "Dispatched"), t.dispatched, L(`${pct(m.dispatch)} confirm ka`, `${pct(m.dispatch)} of confirmed`), "", pm?.dispatch],
     [L("Deliver hue", "Delivered"), t.delivered, L(`${pct(m.delivery)} dispatch ka`, `${pct(m.delivery)} of dispatched`), "var(--ne-success)", pm?.delivery],
-    [L("Return, wapas aa rahe", "Returned, coming back"), t.back, L(`${pct(m.returned)} dispatch ka`, `${pct(m.returned)} of dispatched`), "var(--ne-danger)", pm?.returned],
-    [L("Raste mein", "On the way"), t.transit, <>{L(`${of(t.transit, t.dispatched)} dispatch ka`, `${of(t.transit, t.dispatched)} of dispatched`)}{t.late > 0 && <><br />{L(`${t.late} ko 7+ din, return gina`, `${t.late} late, as returns`)}</>}</>, "var(--ne-accent)"],
+    [L("Return, wapas, 7+ din", "Returned, coming back"), m.returned_n, <>{L(`${pct(m.returned)} dispatch ka`, `${pct(m.returned)} of dispatched`)}{t.late > 0 && <><br />{L(`${t.late} ko 7+ din ho gaye`, `${t.late} on the way 7+ days`)}</>}</>, "var(--ne-danger)", pm?.returned],
+    [L("Raste mein", "On the way"), m.way_n, L(`${pct(m.way)} dispatch ka`, `${pct(m.way)} of dispatched`), "var(--ne-accent)"],
     [L("Faisla baqi", "Still open"), open, L(`${t.pending} confirm hona, ${t.approved} book hona baqi`, `${t.pending} to confirm, ${t.approved} to book`)],
   ];
   return <div className="pf-tiles pf-counts">{cells.map(([k, n, note, dot, was]) => <div key={k}><span>{dot && <i style={{ background: dot }} />}{k}</span><b>{n.toLocaleString()}</b><small>{note}{was != null && <><br />{L("pichla", "before")} {pct(was)}</>}</small></div>)}</div>;
@@ -218,49 +218,29 @@ const recordText = (e, L) => (e.own
 
 export default function Overview({ p, s, prev, kind, name, trend, onPick, onTab, onCosts, L }) {
   const t = s.total, basis = s.basis, m = metrics(t, basis), pm = prev ? metrics(prev.total, basis) : null;
-  const payable = t.now.sale - t.now.courier - t.now.tax - t.now.return_courier;
   const open = t.transit + t.returning + t.approved;
   if (!t.orders && !t.ads && !t.other) return <div className="pf-card pf-empty">{L("Is period mein koi order ya kharcha nahi.", "No orders or expenses in this period.")}</div>;
-  const was = (v, f = pct) => (v == null ? null : <small>{L("pichla", "before")} {f(v)}</small>);
   return (
     <>
       <div className="pf-top">
         <div className="pf-card pf-hero">
-          <span className="k">{p.facts ? L("Asal profit", "Real profit") : basis === "statement" ? L("Is statement ka net profit", "Net profit of this statement") : L("Net profit ab tak", "Net profit so far")}, {name}</span>
+          <span className="k">{p.facts ? L("Asal profit", "Real profit") : L("Net profit ab tak", "Net profit so far")}, {name}</span>
           <span className={`v ${tone(t.profit.real)}`}>{rs(t.profit.real)}</span>
           <span className="s">{p.facts
             ? L(`${t.real_n - t.late} parcel deliver ya return hue (wapas aane wale bhi)${t.late ? `, aur ${t.late} parcel 7 din se zyada raste mein hain, unhein return gina hai` : ""}. 7 din purane orders jo cancel hue ya bheje nahi gaye, unke ads bhi kat chuke. ${t.got_n} ki payment courier se aa chuki. Raste wale orders ka paisa invested hai.`, `${t.real_n - t.late} parcels delivered or returned (also those coming back)${t.late ? `, ${t.late} on the way for more than 7 days counted as returns` : ""}, less the ads of orders older than 7 days that were cancelled or never sent. The courier has paid ${t.got_n} of them. Money in orders still on the way is invested.`)
-            : basis === "statement"
-            ? L(`${t.delivered} parcel deliver aur ${t.returned} return hue. Ads inhi dino ke hain.`, `${t.delivered} parcels delivered and ${t.returned} returned. Ads are those of the same days.`)
             : open ? L(`Is mein ${t.delivered + t.returned + t.lost} parcel ka hisab band hai, magar ads poore kat chuke hain. ${open} parcel ka faisla baqi hai.`, `${t.delivered + t.returned + t.lost} parcels are settled, but all the ads are already taken off. ${open} parcels are still open.`)
               : L("Sab parcel ka hisab band ho chuka hai, ye final hai.", "Every parcel is settled, this is final.")}</span>
           <div className="minis">
-            {basis === "statement" ? (
-              <>
-                <div><span>{L("Courier se milna chahiye", "Courier should pay")}</span><b>{rs(payable)}</b></div>
-                <div><span>{L("Delivered COD", "Delivered COD")}</span><b>{rs(t.now.sale)}</b></div>
-                <div><span>{L("Courier ne kaata", "Courier deducted")}</span><b>{rs(t.now.sale - payable)}</b></div>
-              </>
-            ) : (
-              <>
                 <div><span>Expected</span><b className={tone(t.profit.expected)}>{rs(t.profit.expected)}</b></div>
                 <div><span>{L("Baqi sab deliver hon to", "If the rest deliver")}</span><b className={tone(t.profit.best)}>{rs(t.profit.best)}</b></div>
                 {p.facts ? <><div><span>Invested</span><b>{rs(t.invested)}</b></div><div><span>{L("Paid parcels ka profit", "Profit of paid parcels")}</span><b className={tone(t.firm)}>{rs(t.firm)}</b></div></> : <div><span>{L("Pichla period", "Previous period")}</span><b className={prev ? tone(prev.total.profit.real) : ""}>{prev ? rs(prev.total.profit.real) : "—"}</b></div>}
-              </>
-            )}
           </div>
-          {basis === "order" && t.pending + t.approved + t.transit > 0 && <span className="s">{recordText(p.exp, L)}</span>}
+          {t.pending + t.approved + t.transit > 0 && <span className="s">{recordText(p.exp, L)}</span>}
         </div>
         {kind !== "custom" && <Trend kind={kind} items={trend} current={s.from} onPick={onPick} L={L} />}
       </div>
 
-      {basis === "order" ? <Counts t={t} m={m} pm={pm} L={L} /> : (
-        <div className="pf-tiles">
-          <div><span>Delivered</span><b>{t.delivered}</b><small>{pct(m.delivery)} {L("band hue parcels ka", "of the closed parcels")}</small></div>
-          <div><span>Returned</span><b>{t.returned}</b><small>{pct(m.returned)} {L("band hue parcels ka", "of the closed parcels")}</small></div>
-          <div><span>{L("Profit, har delivered", "Profit per delivered")}</span><b className={tone(m.profit_delivered ?? 0)}>{rs(m.profit_delivered)}</b>{was(pm?.profit_delivered, rs)}</div>
-        </div>
-      )}
+      <Counts t={t} m={m} pm={pm} L={L} />
       {p.facts && <div className="pf-two even"><MoneyNow t={t} L={L} /><CourierMoney t={t} L={L} /></div>}
       <div className="pf-two wide"><Breakdown t={t} basis={basis} exp={p.exp} L={L} /><PerOrder t={t} m={m} pm={pm} basis={basis} L={L} /></div>
       <Findings key={`${s.from}${s.to}${basis}`} list={findings(p, s)} L={L} onCosts={onCosts} />
