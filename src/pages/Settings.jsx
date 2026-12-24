@@ -6,6 +6,7 @@ import InitialsAvatar from "../components/InitialsAvatar";
 import { SettingsCard, settingsInputStyle, settingsLabelStyle } from "../components/SettingsUI";
 import { useLanguage, useTranslation } from "../i18n";
 import { workerFetch } from "../lib/storeApi";
+import { isDevEnv } from "../App";
 import useIsMobile from "../hooks/useIsMobile";
 
 // Admin UI overhaul, Part C — Settings is now a Shopify-style shell: a client-side-filtered
@@ -62,7 +63,8 @@ export default function Settings({ profile, onBack, hasAccess, currentStoreInfo,
 
   const localSections = useMemo(() => {
     const items = [];
-    if (profile?.role === "admin") items.push({ id: "brand", label: t("settings.addNewBrand"), icon: "store" });
+    // the user, 2026-12-24: not on portal.eneezam.com, only on dev. Rendering below follows this list (activeSection).
+    if (isDevEnv() && profile?.role === "admin") items.push({ id: "brand", label: t("settings.addNewBrand"), icon: "store" });
     return items;
   }, [profile?.role, t]);
 
