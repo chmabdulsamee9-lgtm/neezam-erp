@@ -51,6 +51,9 @@ export function useOpenCols() {
 const wide = (g, open) => open[g[0]] && g[3].length > 1;
 export const colCount = (cols, open) => cols.reduce((a, g) => a + (wide(g, open) ? g[3].length : 1), 0);
 
+/** the class of a money table: many open columns get smaller cells, so it still fits without scrolling sideways */
+export const tableClass = (n, cols, open) => `pf-state${n + colCount(cols, open) > 23 ? " tight" : ""}`;
+
 /** a button that opens or closes every group */
 export function AllCols({ cols, oc, L }) {
   const can = cols.filter((g) => g[3].length > 1);
@@ -93,7 +96,7 @@ export function MoneyCells({ v, cols, oc, sale, wait, one, hide = "hide-s" }) {
   return cols.map((g) => {
     const [id, , , parts] = g;
     if (id === "sale") return <td key={id}>{sale ?? num(v.sale)}</td>;
-    if (wide(g, oc.open)) return parts.map(([k]) => <td key={k} className={`${hide} pf-part`} title={k === "c_ship" && v.c_ret ? `Delivered ${num(v.c_del)} + return ${num(v.c_ret)} = ${num(v.c_ship)}` : undefined}>{v[k] == null ? "—" : k === "c_ship" && !wait ? shipping(v, one) : cell(v[k])}</td>);
+    if (wide(g, oc.open)) return parts.map(([k]) => <td key={k} className={`${hide} pf-part ${k === "c_ship" ? "pf-ship" : ""}`} title={k === "c_ship" && v.c_ret ? `Delivered ${num(v.c_del)} + return ${num(v.c_ret)} = ${num(v.c_ship)}` : undefined}>{v[k] == null ? "—" : k === "c_ship" && !wait ? shipping(v, one) : cell(v[k])}</td>);
     const n = parts.some(([k]) => v[k] == null) ? null : groupSum(v, g);
     return <td key={id} className={hide}>{cell(n)}</td>;
   });

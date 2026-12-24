@@ -1,7 +1,7 @@
 import { useState, useMemo, Fragment } from "react";
 import { metrics, cities, campaigns, failReasons, cancelReasons } from "../../lib/profitCalc";
 import { rs, num, pct, dayName, periodName, Money, Share, STAGES } from "./bits";
-import { vals, shownCols, useOpenCols, colCount, AllCols, MoneyHead, MoneyCells } from "./money";
+import { vals, shownCols, useOpenCols, colCount, tableClass, AllCols, MoneyHead, MoneyCells } from "./money";
 import { PER, whenText, amountText } from "./ExpenseForm";
 
 // The other tabs of Profit / Loss: periods side by side, products with their costs, returns, ads, expenses.
@@ -24,7 +24,7 @@ export function Periods({ kind, rows, all, onPick, L }) {
   return (
     <div className="pf-card">
       <div className="pf-tools"><p className="pf-sub">{L("Kisi bhi line pe click karein to us period ka poora hisab khulega. Column pe + dabayein to us ke hisse khulenge.", "Click a line to open that period. Press + on a column to open its parts.")}</p><AllCols cols={cols} oc={oc} L={L} /></div>
-      <div className="pf-scroll"><table className="pf-state">
+      <div className="pf-scroll"><table className={tableClass(lead.length + 3, cols, oc.open)}>
         <MoneyHead lead={lead} tail={[...(live ? [["inv", "Invested", "hide-s"], ["n", L("Asal profit", "Real profit")]] : [["n", "Net profit"]]), ["e", "Expected", "hide-s"]]} cols={cols} oc={oc} L={L} />
         <tbody>{lines.map((s, i) => {
           const t = s.total, m = metrics(t, s.basis);
@@ -88,7 +88,7 @@ export function Products({ s, p, L, onSave, startMissing }) {
   return (
     <div className="pf-card">
       <div className="pf-tools"><p className="pf-sub">{L("Product pe click karein to uske variants aur unki cost khulegi. Variant ka profit ads se pehle ka hai.", "Click a product to see its variants and their costs. A variant's profit is before ads.")}</p><AllCols cols={cols} oc={oc} L={L} /></div>
-      <div className="pf-scroll"><table className="pf-state">
+      <div className="pf-scroll"><table className={tableClass(9, cols, oc.open)}>
         <MoneyHead lead={[["p", "Product"], ["o", "Orders", "hide-s"], ...wentHead(L), ["cpd", "CPA delivered", "hide-s"]]} tail={[["inv", "Invested", "hide-s"], ["n", L("Asal profit", "Real profit")]]} cols={cols} oc={oc} L={L} />
         <tbody>{s.products.map((x) => (
           <Fragment key={x.id}>

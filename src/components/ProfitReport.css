@@ -162,6 +162,15 @@
 .pf-scroll .pf-state td:first-child{min-width:110px;padding-left:6px}
 .pf-scroll .pf-state th:first-child{padding-left:6px}
 .pf-state .pf-colbtn{white-space:normal;text-align:inherit}
+.pf-scroll table.tight{font-size:11.5px}
+.pf-scroll .tight :is(td,th){padding:7px 3px}
+.pf-scroll .tight th,.pf-scroll .tight tr.pf-parts th{font-size:10.5px;overflow-wrap:break-word}
+.pf-scroll .tight tr.total td{font-size:11px}
+.pf-scroll .tight td:first-child{min-width:78px}
+.tight .pf-of{display:block;margin:0}
+.pf-scroll .tight .pf-ship{white-space:normal}
+.tight .pf-colbtn{gap:3px}
+.tight .pf-title{max-width:170px}
 .pf-of{font-size:11px;color:var(--ne-muted);margin-left:5px}
 .pf-state th small{display:block;font-size:10.5px;font-weight:500}
 .pf-state .pf-res{padding:2px 7px}

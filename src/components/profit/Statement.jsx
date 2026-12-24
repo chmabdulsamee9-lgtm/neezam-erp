@@ -2,7 +2,7 @@ import { useMemo, useState, Fragment } from "react";
 import { parcelStatement, dayLines, metrics } from "../../lib/profitCalc";
 import { rs, num, tone, dayName, Money, Share, STAGES } from "./bits";
 import { OrderItems, SORTS, Went, wentHead } from "./Tables";
-import { vals, shownCols, useOpenCols, colCount, AllCols, MoneyHead, MoneyCells, Sequence, ResultCells, ResultKey, resultHead, payNote } from "./money";
+import { vals, shownCols, useOpenCols, colCount, tableClass, AllCols, MoneyHead, MoneyCells, Sequence, ResultCells, ResultKey, resultHead, payNote } from "./money";
 
 // The order statement: order by order, like the courier's statement (user 2026-12-19): every order with its own charges, the ads of the day it came in
 // split over that day's orders, and its profit or loss at the end. On top: what all of them made together.
@@ -64,7 +64,7 @@ function Days({ s, days, sums, loose, cols, oc, onDay, L }) {
   return (
     <div className="pf-card">
       <div className="pf-tools"><p className="pf-sub">{L("Tareekh pe click karein to us din ke orders khulenge.", "Click a date to open the orders of that day.")}</p><AllCols cols={cols} oc={oc} L={L} /></div>
-      <div className="pf-scroll"><table className="pf-state">
+      <div className="pf-scroll"><table className={tableClass(lead.length + 2, cols, oc.open)}>
         <MoneyHead lead={lead} tail={resultHead(s.live, L)} cols={cols} oc={oc} L={L} />
         <tbody>
           <tr className="total"><td>{L("Kul", "Total")}</td>{cells(s.total)}<MoneyCells v={sums} cols={cols} oc={oc} />{s.live && <td className="hide-s">{num(s.total.invested)}</td>}<Money n={sums.net || 0} /></tr>
