@@ -29,6 +29,7 @@ const TaxSettings = lazy(() => import("./TaxSettings"));
 const ServiceSettings = lazy(() => import("./ServiceSettings"));
 // Domains: the native store, its subdomain and custom domains (moved here from Store Connect, which now only connects Shopify)
 const StoreConnect = lazy(() => import("./StoreConnect"));
+const NotifySettings = lazy(() => import("./NotifySettings"));
 
 export default function Settings({ profile, onBack, hasAccess, currentStoreInfo, userEmail, storeId, storeName, eneezamId, cfUrl, onOpenOnlineStore, onStoreNameChanged, onOpenAds, onAdsService }) {
   const [lang] = useLanguage();
@@ -73,6 +74,7 @@ export default function Settings({ profile, onBack, hasAccess, currentStoreInfo,
   const embeddedSections = useMemo(() => {
     const items = [];
     items.push({ id: "general", label: t("settings.general"), icon: "settings" }); // every store member; editing is admin/creator only
+    items.push({ id: "notifications", label: t("settings.notifications"), icon: "bell" }); // the person's own; which kinds is decided by the worker
     if (hasAccess?.("store-connect")) items.push({ id: "domains", label: t("settings.domains"), icon: "link" });
     if (hasAccess?.("whatsapp")) items.push({ id: "whatsapp", label: t("nav.whatsapp"), icon: "comment" });
     if (hasAccess?.("courier-connect")) items.push({ id: "courier-connect", label: t("nav.courier-connect"), icon: "truck" });
@@ -208,6 +210,7 @@ export default function Settings({ profile, onBack, hasAccess, currentStoreInfo,
             {activeSection === "tax-settings" && <TaxSettings storeId={storeId} cfUrl={cfUrl} />}
             {activeSection === "checkout-settings" && <CheckoutSettings storeId={storeId} cfUrl={cfUrl} />}
             {activeSection === "shipping-settings" && <ShippingSettings storeId={storeId} cfUrl={cfUrl} />}
+            {activeSection === "notifications" && <NotifySettings userId={profile?.id} />}
             {activeSection === "team" && <Team storeId={storeId} storeName={storeName} eneezamId={eneezamId} cfUrl={cfUrl} />}
             {activeSection === "activity-log" && <ActivityLog storeId={storeId} />}
           </Suspense>
