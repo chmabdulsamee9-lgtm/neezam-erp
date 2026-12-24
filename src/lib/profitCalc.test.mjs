@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { periodOf, periodsOf, prepare, summarize, metrics, simulator, findings, parcelStatement } from "./profitCalc.js";
+import { periodOf, periodsOf, prepare, summarize, metrics, simulator, findings, parcelStatement, campaigns, cities, ruleAmount, orderNo } from "./profitCalc.js";
 
 const near = (a, b, m) => assert.ok(Math.abs(a - b) < 1e-6, `${m || ""} ${a} != ${b}`);
 // toothpaste: 80 + 10 packing, loses the packing when it comes back
@@ -34,7 +34,7 @@ test("an order period: funnel, money and scenarios", () => {
   near(s.orders.reduce((a, o) => a + o.profit, 0), t.profit.now + 50, "the orders add up to the period");
   near(s.unlinked, 100);
   const m = metrics(t);
-  near(m.cpa_order, 60); near(m.cpa_confirmed, 75); near(m.cpa_delivered, 300); near(m.confirm, 0.8); near(m.delivery, 2 / 3); near(m.return_each, 190);
+  near(m.cpa_order, 60); near(m.cpa_confirmed, 75); near(m.cpa_delivered, 300); near(m.confirm, 0.8); near(m.delivery, 2 / 6); near(m.settled, 2 / 3); near(m.return_each, 190);
 });
 
 test("a statement period holds the parcels that were delivered or came back in it", () => {
@@ -199,4 +199,31 @@ test("the example agreed with the user: 12 orders, 4,000 ads, 8 sent, 5 delivere
   near(dex.unknown, 6560); assert.equal(dex.got, 0, "no payment record of another courier");
   const half = run(rows.map((o) => (o.stage === "returned" ? { ...o, stage: "returning", closed: null, paid: false } : o))).total;
   near(half.profit.real, 560); near(half.firm, 3710); near(half.invested, 0);
+});
+
+test("expenses with a rule: per delivered, per booked, % of ads, an amount for days, months or order numbers", () => {
+  const dec = { from: "2026-12-01", to: "2026-12-31" }, all = { from_day: null, to_day: null, from_no: null, to_no: null, monthly: false };
+  const o = (stage, d, no) => order(stage, d, { no: `#${no}`, src: "Camp A" });
+  const list = [o("delivered", "2026-12-02", 101), o("delivered", "2026-12-05", 102), o("returned", "2026-12-05", 103), o("transit", "2026-12-05", 104), o("pending", "2026-12-05", 105)];
+  const spend = { connected: true, total: 500, rows: [["a", "2026-12-02", 100], ["a", "2026-12-05", 400]], list: { a: { campaign: "Camp A", product: "1" } }, foreign: {} };
+  const run = (rules, x = dec) => { const p = prepare(base(list, { ads: spend, facts: true, rules })); return [p, summarize(p, x)]; };
+  const [, plain] = run([]), diff = (rules, k = "real", x = dec) => summarize(prepare(base(list, { ads: spend, facts: true })), x).total.profit[k] - run(rules, x)[1].total.profit[k];
+  near(diff([{ ...all, per: "delivered", unit: "rs", amount: 80 }]), 160);
+  near(diff([{ ...all, per: "delivered", unit: "pct", amount: 5 }]), 100, "5% of the COD");
+  near(diff([{ ...all, per: "delivered", unit: "rs", amount: 80, from_day: "2026-12-05" }]), 80);
+  near(diff([{ ...all, per: "delivered", unit: "rs", amount: 80, from_no: 101, to_no: 101 }]), 80);
+  { const [, s] = run([{ ...all, per: "booked", unit: "rs", amount: 10 }]); near(plain.total.profit.real - s.total.profit.real, 30, "two delivered and one returned"); near(s.total.invested - plain.total.invested, 10, "the one on the way is invested"); near(s.rules[0].cost, 40); near(s.orders.reduce((a, x) => a + x.m.fee_b, 0), 40); }
+  near(diff([{ ...all, per: "ads", unit: "pct", amount: 10, from_day: "2026-12-03" }]), 20, "10% of the 200 on two closed orders of 5 Dec");
+  near(diff([{ ...all, per: "ads", unit: "pct", amount: 10 }], "now"), 50);
+  near(diff([{ ...all, per: "total", unit: "rs", amount: 3100, from_day: "2026-12-01", to_day: "2026-12-31" }]), 3100);
+  near(diff([{ ...all, per: "total", unit: "rs", amount: 3100, from_day: "2026-12-01", to_day: "2026-12-31" }], "real", { from: "2026-12-01", to: "2026-12-07" }), 700, "a week carries its days");
+  near(diff([{ ...all, per: "total", unit: "rs", amount: 900, from_no: 101, to_no: 103 }], "real", { from: "2026-12-05", to: "2026-12-05" }), 600);
+  const p = run([])[0], rent = { ...all, per: "total", unit: "rs", amount: 3100, from_day: "2026-11-15", monthly: true };
+  near(ruleAmount(p, rent, [], "2026-10-01", "2026-12-31"), 6200); near(ruleAmount(p, rent, [], "2026-11-28", "2026-12-02"), 3 * 3100 / 30 + 200);
+  near(ruleAmount(p, { ...rent, to_day: "2026-11-30" }, [], "2026-10-01", "2026-12-31"), 3100);
+  assert.deepEqual([orderNo("#1278"), orderNo("DR-2-55"), orderNo("x"), orderNo(null)], [1278, 55, null, null]);
+  const c = campaigns(p, plain);
+  assert.deepEqual([c.length, c[0].orders, c[0].confirmed, c[0].dispatched, c[0].delivered, c[0].back], [1, 5, 4, 4, 2, 1]);
+  near(c[0].spend, 500); near(c[0].profit, plain.total.profit.real);
+  assert.deepEqual(cities(plain).map((x) => [x.sent, x.delivered, x.returned, x.rate]), [[4, 2, 1, 0.5]]);
 });

@@ -6,6 +6,8 @@ export const rs = (n) => {
   const v = Math.round(Number(n));
   return `${v < 0 ? "-" : ""}Rs ${Math.abs(v).toLocaleString("en-PK")}`;
 };
+/** a number in a table (the page is in rupees): no "Rs", so the columns stay narrow */
+export const num = (n) => rs(n).replace("Rs ", "");
 export const pct = (n) => (n == null || !Number.isFinite(n) ? "—" : `${Math.round(n * 100)}%`);
 export const tone = (n) => (Math.round(n) < 0 ? "neg" : Math.round(n) > 0 ? "pos" : "");
 const fmt = (d, o) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { timeZone: "UTC", ...o });
@@ -16,7 +18,7 @@ export function periodName(kind, p) {
 }
 export const periodShort = (kind, p) => (kind === "month" ? fmt(p.from, { month: "short" }) : dayName(p.from));
 
-export const Money = ({ n, className = "" }) => <td className={`${tone(n ?? 0)} ${className}`}>{rs(n)}</td>;
+export const Money = ({ n, className = "" }) => <td className={`${tone(n ?? 0)} ${className}`}>{num(n)}</td>;
 
 /** status -> name and colour, the same everywhere on the page */
 export const STAGES = {

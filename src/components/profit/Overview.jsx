@@ -36,20 +36,20 @@ function Trend({ kind, items, current, onPick, L }) {
   );
 }
 
-/** how many orders stand where, as plain counts */
-function Counts({ t, L }) {
-  const mid = t.transit + t.returning, of = (n, all) => (all ? pct(n / all) : "—");
+/** how the orders moved, with their rates and those of the period before */
+function Counts({ t, m, pm, L }) {
+  const of = (n, all) => (all ? pct(n / all) : "—"), open = t.pending + t.approved + t.transit;
   const cells = [
     [L("Orders aaye", "Orders received"), t.orders, ""],
-    [L("Confirm hue", "Confirmed"), t.confirmed, L(`${of(t.confirmed, t.orders)} orders ka`, `${of(t.confirmed, t.orders)} of orders`)],
-    [L("Cancel hue", "Cancelled"), t.cancelled, L(`${of(t.cancelled, t.orders)} orders ka`, `${of(t.cancelled, t.orders)} of orders`)],
-    [L("Confirm hona baqi", "Not confirmed yet"), t.pending, L(`${of(t.pending, t.orders)} orders ka`, `${of(t.pending, t.orders)} of orders`)],
-    [L("Dispatch hue", "Dispatched"), t.dispatched, L(`${of(t.dispatched, t.confirmed)} confirm ka`, `${of(t.dispatched, t.confirmed)} of confirmed`)],
-    [L("Deliver hue", "Delivered"), t.delivered, L(`${of(t.delivered, t.dispatched)} dispatch ka`, `${of(t.delivered, t.dispatched)} of dispatched`), "var(--ne-success)"],
-    [L("Return hue", "Returned"), t.returned, L(`${of(t.returned, t.dispatched)} dispatch ka`, `${of(t.returned, t.dispatched)} of dispatched`), "var(--ne-danger)"],
-    [L("Beech mein hain", "Still in between"), mid, t.returning ? L(`${t.transit} raste mein, ${t.returning} wapas aa rahe`, `${t.transit} on the way, ${t.returning} coming back`) : L(`${of(mid, t.dispatched)} dispatch ka`, `${of(mid, t.dispatched)} of dispatched`), "var(--ne-accent)"],
+    [L("Confirm hue", "Confirmed"), t.confirmed, L(`${pct(m.confirm)} orders ka`, `${pct(m.confirm)} of orders`), "", pm?.confirm],
+    [L("Cancel hue", "Cancelled"), t.cancelled, L(`${pct(m.cancel)} orders ka`, `${pct(m.cancel)} of orders`), "", pm?.cancel],
+    [L("Dispatch hue", "Dispatched"), t.dispatched, L(`${pct(m.dispatch)} confirm ka`, `${pct(m.dispatch)} of confirmed`), "", pm?.dispatch],
+    [L("Deliver hue", "Delivered"), t.delivered, L(`${pct(m.delivery)} dispatch ka`, `${pct(m.delivery)} of dispatched`), "var(--ne-success)", pm?.delivery],
+    [L("Return, wapas aa rahe", "Returned, coming back"), t.back, L(`${pct(m.returned)} dispatch ka`, `${pct(m.returned)} of dispatched`), "var(--ne-danger)", pm?.returned],
+    [L("Raste mein", "On the way"), t.transit, L(`${of(t.transit, t.dispatched)} dispatch ka`, `${of(t.transit, t.dispatched)} of dispatched`), "var(--ne-accent)"],
+    [L("Faisla baqi", "Still open"), open, L(`${t.pending} confirm hona, ${t.approved} book hona baqi`, `${t.pending} to confirm, ${t.approved} to book`)],
   ];
-  return <div className="pf-tiles pf-counts">{cells.map(([k, n, note, dot]) => <div key={k}><span>{dot && <i style={{ background: dot }} />}{k}</span><b>{n.toLocaleString()}</b><small>{note}</small></div>)}</div>;
+  return <div className="pf-tiles pf-counts">{cells.map(([k, n, note, dot, was]) => <div key={k}><span>{dot && <i style={{ background: dot }} />}{k}</span><b>{n.toLocaleString()}</b><small>{note}{was != null && <><br />{L("pichla", "before")} {pct(was)}</>}</small></div>)}</div>;
 }
 
 function Breakdown({ t, basis, exp, L }) {
@@ -87,39 +87,39 @@ function Breakdown({ t, basis, exp, L }) {
   );
 }
 
-function PerOrder({ t, m, basis, L }) {
+function PerOrder({ t, m, pm, basis, L }) {
   const bad = basis === "order" && m.breakeven_order != null && m.cpa_order > m.breakeven_order;
   const rows = basis === "order" ? [
-    [L("CPA, har aane wale order pe", "CPA per order received"), rs(m.cpa_order)],
+    [L("CPA, har aane wale order pe", "CPA per order received"), rs(m.cpa_order), "", pm?.cpa_order],
     [L("CPA, har confirm order pe", "CPA per confirmed order"), rs(m.cpa_confirmed)],
-    [L("CPA, har delivered order pe", "CPA per delivered order"), rs(m.cpa_delivered)],
+    [L("CPA, har delivered order pe", "CPA per delivered order"), rs(m.cpa_delivered), "", pm?.cpa_delivered],
     [L("Break-even CPA (is se upar nuqsan)", "Break-even CPA (a loss above this)"), rs(m.breakeven_order), bad ? "neg" : "pos"],
   ] : [[L("Ads, har delivered order pe", "Ads per delivered order"), rs(m.cpa_delivered)]];
   rows.push(
     [L("Average sale, har delivered order", "Average sale per delivered order"), rs(m.aov)],
-    [L("ROAS (delivered sale / ads)", "ROAS (delivered sales / ads)"), m.roas == null ? "—" : m.roas.toFixed(2)],
+    [L("ROAS (delivered sale / in ke ads)", "ROAS (delivered sales / their ads)"), m.roas == null ? "—" : m.roas.toFixed(2)],
     [L("Courier fee aur tax, har delivered", "Courier fee and tax per delivered"), rs(m.courier_delivered)],
-    [L("Profit, har delivered order", "Profit per delivered order"), rs(m.profit_delivered), tone(m.profit_delivered ?? 0)],
+    [L("Profit, har delivered order", "Profit per delivered order"), rs(m.profit_delivered), tone(m.profit_delivered ?? 0), pm?.profit_delivered],
   );
   return (
     <div className="pf-card">
       <h2 className="pf-h">{L("Har order ka average", "Average per order")}</h2>
-      <dl className="pf-list">{rows.map(([k, v, c]) => <div key={k}><dt>{k}</dt><dd className={c || ""}>{v}</dd></div>)}</dl>
+      <dl className="pf-list">{rows.map(([k, v, c, before]) => <div key={k}><dt>{k}{before != null && <small> {L("pichla", "before")} {rs(before)}</small>}</dt><dd className={c || ""}>{v}</dd></div>)}</dl>
       {basis === "order" && t.ads > 0 && m.breakeven_order != null && <p className={`pf-verdict ${bad ? "bad" : "ok"}`}>{bad ? L(`Ek order ${rs(m.cpa_order)} ka par raha hai, magar ${rs(m.breakeven_order)} se zyada pe nuqsan hai.`, `An order costs ${rs(m.cpa_order)} in ads, but above ${rs(m.breakeven_order)} you lose money.`) : L(`Ek order pe ${rs(m.breakeven_order - m.cpa_order)} ki gunjaish hai.`, `You have ${rs(m.breakeven_order - m.cpa_order)} of room per order.`)}</p>}
     </div>
   );
 }
 
 function Returns({ s, m, L, onOpen }) {
-  const t = s.total, ads = s.orders.filter((o) => o.stage === "returned").reduce((a, o) => a + o.ads, 0);
+  const t = s.total, ads = s.orders.filter((o) => (o.end || o.stage) === "returned").reduce((a, o) => a + o.ads, 0);
   return (
     <div className="pf-card pf-loss">
       <h2 className="pf-h">{L("Returns ka seedha nuqsan", "Straight loss on returns")}</h2>
       <span className="big neg">{rs(-m.return_total)}</span>
-      <span className="s">{L(`${t.returned} parcel wapas aaye, har ek pe ${rs(m.return_each)} gaye`, `${t.returned} parcels came back, ${rs(m.return_each)} lost on each`)}</span>
+      <span className="s">{L(`${t.back} parcel wapas aaye ya aa rahe hain, har ek pe ${rs(m.return_each)} gaye`, `${t.back} parcels came back or are on their way back, ${rs(m.return_each)} lost on each`)}</span>
       <dl className="pf-list">
-        <div><dt>{L("Courier charges", "Courier charges")}</dt><dd>{rs(t.now.return_courier)}</dd></div>
-        <div><dt>{L("Packing / product ka nuqsan", "Packing and product loss")}</dt><dd>{rs(t.now.return_loss)}</dd></div>
+        <div><dt>{L("Courier charges", "Courier charges")}</dt><dd>{rs(t.real.return_courier)}</dd></div>
+        <div><dt>{L("Packing / product ka nuqsan", "Packing and product loss")}</dt><dd>{rs(t.real.return_loss)}</dd></div>
         <div><dt>{L("Har delivered order pe iska bojh", "Added to each delivered order")}</dt><dd>{rs(m.return_on_delivered)}</dd></div>
         <div><dt>{L("In orders pe lage ads (ads mein gine hain)", "Ads spent on them (already in ads)")}</dt><dd>{rs(ads)}</dd></div>
       </dl>
@@ -139,7 +139,7 @@ function findingText(f, L) {
     lost: () => [L(`${v.n} parcel gum ya damage`, `${v.n} parcels lost or damaged`), L("Courier se claim karein. Raqam inka COD hai.", "Claim them from the courier. The amount is their COD.")],
     below_cost: () => [L(`${v.n} order nuqsan pe bike`, `${v.n} orders sold at a loss`), L(`Ads se pehle hi nuqsan hai, yani price ya discount ghalat hai: ${v.list.join(", ")}`, `They lose money even before ads, so check the price or discount: ${v.list.join(", ")}`)],
     unlinked_ads: () => [L(`${rs(v.spend)} ke ads ka product maloom nahi`, `${rs(v.spend)} of ads have no product`), L("Ye kharcha store ke total se kata hai. Ads page pe product chun lein to product ka hisab bhi theek ho jayega.", "It is taken off the store's total. Pick the product on the Ads page and the product's numbers become right too.")],
-    delivery: () => [L(`Delivery ${pct(v.ratio)} hai, ${v.n} return pe ${rs(v.lost)} gaye`, `Delivery is ${pct(v.ratio)}, ${v.n} returns cost ${rs(v.lost)}`), L("Dispatch se pehle call ya WhatsApp pe pakka karein, aur deliver fail hote hi usi din customer se baat karein. Delivery 5% barhe to itna faida:", "Confirm by call or WhatsApp before dispatch, and speak to the customer the same day a delivery fails. Worth, if delivery rises by 5 points:")],
+    delivery: () => [L(`Band hue parcels mein se ${pct(v.ratio)} deliver hue, ${v.n} return pe ${rs(v.lost)} gaye`, `${pct(v.ratio)} of the closed parcels were delivered, ${v.n} returns cost ${rs(v.lost)}`), L("Dispatch se pehle call ya WhatsApp pe pakka karein, aur deliver fail hote hi usi din customer se baat karein. Delivery 5% barhe to itna faida:", "Confirm by call or WhatsApp before dispatch, and speak to the customer the same day a delivery fails. Worth, if delivery rises by 5 points:")],
     cpa_high: () => [L("Ads mehnge par rahe hain", "Ads cost too much per order"), L(`CPA ${rs(v.cpa)} hai, break-even ${rs(v.be)} hai. Jin ad sets ka CPA is se upar hai unhe band ya kam karein.`, `CPA is ${rs(v.cpa)} and break-even is ${rs(v.be)}. Stop or cut the ad sets above that.`)],
     cpa_ok: () => [L("CPA theek hai", "CPA is fine"), L(`CPA ${rs(v.cpa)} hai aur ${rs(v.be)} tak profit rehta hai. Budget barhate waqt is had ka khayal rakhein.`, `CPA is ${rs(v.cpa)} and you stay in profit up to ${rs(v.be)}. Keep below it when you raise the budget.`)],
     pending: () => [L(`${v.n} order abhi confirm nahi hue`, `${v.n} orders are not confirmed yet`), L("Dobara call karein ya WhatsApp message bhejein. Ads ka kharcha in pe ho chuka hai, confirm hue to lagbhag itna faida:", "Call again or send a WhatsApp message. Their ads are already paid. Roughly worth, if they confirm as usual:")],
@@ -254,21 +254,16 @@ export default function Overview({ p, s, prev, kind, name, trend, onPick, onTab,
         {kind !== "custom" && <Trend kind={kind} items={trend} current={s.from} onPick={onPick} L={L} />}
       </div>
 
-      {p.facts && <CourierMoney t={t} L={L} />}
-      {p.facts && <MoneyNow t={t} L={L} />}
-      {basis === "order" && <Counts t={t} L={L} />}
-      <div className="pf-tiles">
-        {basis === "order" && <div><span>{L("Confirmation", "Confirmation")}</span><b>{pct(m.confirm)}</b>{was(pm?.confirm)}</div>}
-        {basis === "order" && <div><span>Dispatch</span><b>{pct(m.dispatch)}</b>{was(pm?.dispatch)}</div>}
-        <div><span>Delivery</span><b>{pct(m.delivery)}</b>{was(pm?.delivery)}</div>
-        <div><span>{L("Return", "Returns")}</span><b>{pct(m.returned)}</b>{was(pm?.returned)}</div>
-        {basis === "order" && <div><span>{L("CPA, aane wale pe", "CPA per order")}</span><b>{rs(m.cpa_order)}</b>{was(pm?.cpa_order, rs)}</div>}
-        <div><span>{L("CPA, delivered pe", "CPA per delivered")}</span><b>{rs(m.cpa_delivered)}</b>{was(pm?.cpa_delivered, rs)}</div>
-        <div><span>{L("Profit, har delivered", "Profit per delivered")}</span><b className={tone(m.profit_delivered ?? 0)}>{rs(m.profit_delivered)}</b>{was(pm?.profit_delivered, rs)}</div>
-      </div>
-
+      {basis === "order" ? <Counts t={t} m={m} pm={pm} L={L} /> : (
+        <div className="pf-tiles">
+          <div><span>Delivered</span><b>{t.delivered}</b><small>{pct(m.delivery)} {L("band hue parcels ka", "of the closed parcels")}</small></div>
+          <div><span>Returned</span><b>{t.returned}</b><small>{pct(m.returned)} {L("band hue parcels ka", "of the closed parcels")}</small></div>
+          <div><span>{L("Profit, har delivered", "Profit per delivered")}</span><b className={tone(m.profit_delivered ?? 0)}>{rs(m.profit_delivered)}</b>{was(pm?.profit_delivered, rs)}</div>
+        </div>
+      )}
+      {p.facts && <div className="pf-two even"><MoneyNow t={t} L={L} /><CourierMoney t={t} L={L} /></div>}
+      <div className="pf-two wide"><Breakdown t={t} basis={basis} exp={p.exp} L={L} /><PerOrder t={t} m={m} pm={pm} basis={basis} L={L} /></div>
       <Findings key={`${s.from}${s.to}${basis}`} list={findings(p, s)} L={L} onCosts={onCosts} />
-      <div className="pf-two wide"><Breakdown t={t} basis={basis} exp={p.exp} L={L} /><PerOrder t={t} m={m} basis={basis} L={L} /></div>
       <div className="pf-two"><Returns s={s} m={m} L={L} onOpen={() => onTab("returns")} /><WhatIf key={`${s.from}${s.to}`} s={s} p={p} L={L} /></div>
     </>
   );

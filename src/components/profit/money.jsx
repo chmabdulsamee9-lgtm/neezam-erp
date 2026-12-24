@@ -1,10 +1,10 @@
 /* eslint-disable react-refresh/only-export-components */
 import { useState } from "react";
-import { rs, tone, dayName, periodName } from "./bits";
+import { rs, num, tone, dayName, periodName } from "./bits";
 import { periodOf, shift, CUT_AFTER } from "../../lib/profitCalc";
 
 // The money of an order, a product or a period in one fixed order, the same on every tab (user 2026-12-21):
-// sale -> product -> courier -> return / lost -> advertiser fee -> services (eNeezam) -> ads -> other -> profit or loss.
+// sale -> product -> courier -> return / lost -> extra costs per order -> services (eNeezam) -> ads -> other -> profit or loss.
 // A group with more than one part opens and closes; open ones stay open on every tab (localStorage).
 
 /** [id, Roman Urdu, English, parts: [id, Roman Urdu, English]] */
@@ -13,7 +13,7 @@ export const GROUPS = [
   ["product", "Product", "Product", [["cost", "Product cost", "Product cost"], ["packing", "Packing", "Packing"]]],
   ["courier", "Courier", "Courier", [["c_ship", "Shipping fee", "Shipping fee"], ["c_fuel", "Fuel", "Fuel"], ["c_vat", "VAT", "VAT"], ["t_inc", "Income tax", "Income tax"], ["t_sales", "Sales tax", "Sales tax"]]],
   ["loss", "Return / gum nuqsan", "Return / lost loss", [["return_loss", "Return pe samaan, packing", "Goods, packing lost on returns"], ["lost_loss", "Gum / damage parcel", "Lost / damaged parcel"]]],
-  ["fee", "Advertiser fee", "Advertiser fee", [["fee", "Advertiser fee", "Advertiser fee"]]],
+  ["fee", "Extra kharche", "Extra costs", [["fee", "Har delivered pe", "Per delivered"], ["fee_b", "Har booked pe", "Per booked"]]],
   ["services", "Services", "Services", [["svc_ads", "Neezi Ads fee", "Neezi Ads fee"], ["svc_cs", "CS fee", "CS fee"]]],
   ["ads", "Ads", "Ads", [["ad_spend", "Ad spend", "Ad spend"], ["ad_tax", "Ads pe tax", "Tax on ads"]]],
   ["other", "Salary / baqi kharcha", "Salary / other", [["other", "Salary aur baqi kharcha", "Salary and other expenses"]]],
@@ -82,12 +82,12 @@ export function MoneyHead({ lead, tail, cols, oc, L, hide = "hide-s" }) {
   );
 }
 
-const minus = (n) => (n == null ? "—" : Math.round(n) ? rs(-n) : "—");
+const minus = (n) => (n == null ? "—" : Math.round(n) ? num(-n) : "—");
 /** the money cells of a row; sale can be drawn by the caller */
 export function MoneyCells({ v, cols, oc, sale, hide = "hide-s" }) {
   return cols.map((g) => {
     const [id, , , parts] = g;
-    if (id === "sale") return <td key={id}>{sale ?? rs(v.sale)}</td>;
+    if (id === "sale") return <td key={id}>{sale ?? num(v.sale)}</td>;
     if (wide(g, oc.open)) return parts.map(([k]) => <td key={k} className={`${hide} pf-part`}>{v[k] == null ? "—" : minus(v[k])}</td>);
     const n = parts.some(([k]) => v[k] == null) ? null : groupSum(v, g);
     return <td key={id} className={hide}>{minus(n)}</td>;
@@ -114,22 +114,23 @@ export function Sequence({ v, L, result, extra }) {
   );
 }
 
+/** which statement of the courier the parcel is in, or will be */
+export function payNote(o, L) {
+  const st = o.settled && !o.firm && o.courier === "NeX" && o.closed ? periodName("statement", periodOf("statement", o.closed)) : "";
+  return !o.settled ? "" : o.firm ? (o.courier === "NeX" ? L("courier ne pay kar diya", "paid by the courier") : "") : o.stage === "returning" ? L("wapas aa raha hai", "on its way back") : o.stage === "lost" ? "" : o.stated ? L(`${st} statement, payment baqi`, `statement ${st}, not paid`) : L(`${st} statement baqi`, `statement ${st} pending`);
+}
 /** where an order's money stands, in the last two cells of a row. Delivered, coming back and returned count at once: pale until the
  *  courier has paid, solid after that. An open order shows what is invested in it */
 export function ResultCells({ o, live, L }) {
-  if (!live) return <td className={tone(o.profit)}>{rs(o.profit)}</td>;
-  const open = o.group === "open", nex = o.courier === "NeX";
-  const st = o.settled && !o.firm && nex && o.closed ? periodName("statement", periodOf("statement", o.closed)) : "";
-  const note = !o.settled || o.firm ? "" : o.stage === "returning" ? L("wapas aa raha hai", "on its way back") : o.stage === "lost" ? "" : o.stated ? L(`${st} statement, payment baqi`, `statement ${st}, not paid`) : L(`${st} statement baqi`, `statement ${st} pending`);
+  if (!live) return <td className={tone(o.profit)}>{num(o.profit)}</td>;
+  const open = o.group === "open", note = payNote(o, L);
   return (
     <>
-      <td className="hide-s">{open ? rs(o.invested) : "—"}</td>
-      <td>
-        {o.settled ? <span className={`pf-res ${o.profit < 0 ? "loss" : "gain"}${o.firm ? " firm" : ""}`}>{rs(o.profit)}</span>
-          : open ? <span className="pf-small">{L("baqi", "waiting")}</span>
-          : !Math.round(o.profit) ? "—" : o.hold ? <span className="pf-small">{L(`${rs(o.profit)}, ${dayName(shift(o.d, CUT_AFTER))} ko katega`, `${rs(o.profit)}, taken off on ${dayName(shift(o.d, CUT_AFTER))}`)}</span> : <span className="neg">{rs(o.profit)}</span>}
-        {note && <div className="pf-small">{note}</div>}
-        {open && o.if_delivered != null && <div className="pf-small">{L(`deliver pe ${rs(o.if_delivered)}`, `${rs(o.if_delivered)} if delivered`)}</div>}
+      <td className="hide-s">{open ? num(o.invested) : "—"}</td>
+      <td title={note || undefined}>
+        {o.settled ? <span className={`pf-res ${o.profit < 0 ? "loss" : "gain"}${o.firm ? " firm" : ""}`}>{num(o.profit)}</span>
+          : open ? <span className="pf-small">{o.if_delivered != null ? L(`deliver pe ${num(o.if_delivered)}`, `${num(o.if_delivered)} if delivered`) : L("baqi", "waiting")}</span>
+          : !Math.round(o.profit) ? "—" : o.hold ? <span className="pf-small">{L(`${num(o.profit)}, ${dayName(shift(o.d, CUT_AFTER))} ko`, `${num(o.profit)} on ${dayName(shift(o.d, CUT_AFTER))}`)}</span> : <span className="neg">{num(o.profit)}</span>}
       </td>
     </>
   );
@@ -142,17 +143,19 @@ export const resultHead = (live, L) => (live ? [["inv", L("Invested", "Invested"
 
 /** the courier's money of a period: what is due for its closed parcels, what has come and what is still to come */
 export function CourierMoney({ t, L }) {
-  if (!t.got_n && !t.due_n && !t.unknown_n) return null;
-  const tile = (k, v, note, cls = "") => <div key={k}><span>{k}</span><b className={cls}>{rs(v)}</b><small>{note}</small></div>;
-  const parcels = (n) => L(`${n} parcel`, `${n} parcels`), made = t.due_n - t.due_stated_n;
+  const line = (k, v, note, cls = "", type = "part") => <div key={k} className={type}><dt>{k}{note && <small> {note}</small>}</dt><dd className={cls}>{rs(v)}</dd></div>;
+  const parcels = (n) => L(`(${n} parcel)`, `(${n} ${n === 1 ? "parcel" : "parcels"})`), made = t.due_n - t.due_stated_n;
   return (
-    <div className="pf-tiles">
-      {tile(L("Courier se kul banta hai", "Courier owes in all"), t.got + t.due + t.unknown, `${parcels(t.got_n + t.due_n + t.unknown_n)}, ${L("COD se fee aur tax kaat ke", "COD less its fees and tax")}`)}
-      {t.got_n + t.due_n > 0 && tile(L("Aa chuka", "Received"), t.got, `${parcels(t.got_n)}, ${L("services fee katne se pehle", "before the services fee")}`, "pos")}
-      {t.got_n + t.due_n > 0 && tile(L("Aana baqi", "Still to come"), t.due, `${parcels(t.due_n)}${Math.round(t.due_fees) ? L(`, services ke ${rs(t.due_fees)} katenge`, `, ${rs(t.due_fees)} of it for services`) : ""}`)}
-      {t.due_stated_n > 0 && tile(L("Statement bani, payment baqi", "In a statement, not paid"), t.due_stated, parcels(t.due_stated_n))}
-      {t.due_stated_n > 0 && made > 0 && tile(L("Statement banni baqi", "Statement not made yet"), t.due - t.due_stated, parcels(made))}
-      {t.unknown_n > 0 && tile(L("NeX ke ilawa courier", "Other couriers"), t.unknown, `${parcels(t.unknown_n)}, ${L("payment ka record nahi", "no record of the payment")}`)}
+    <div className="pf-card">
+      <h2 className="pf-h">{L("Courier ka hisab", "The courier's money")}</h2>
+      <dl className="pf-list pf-seq">
+        {line(L("Courier se kul banta hai", "Courier owes in all"), t.got + t.due + t.unknown, `${parcels(t.got_n + t.due_n + t.unknown_n)}, ${L("COD se fee aur tax kaat ke", "COD less its fees and tax")}`, "", "main")}
+        {t.got_n + t.due_n > 0 && line(L("Aa chuka", "Received"), t.got, `${parcels(t.got_n)}, ${L("services fee katne se pehle", "before the services fee")}`, "pos", "")}
+        {t.got_n + t.due_n > 0 && line(L("Aana baqi", "Still to come"), t.due, `${parcels(t.due_n)}${Math.round(t.due_fees) ? L(`, services ke ${rs(t.due_fees)} katenge`, `, ${rs(t.due_fees)} of it for services`) : ""}`, "", "")}
+        {t.due_stated_n > 0 && line(L("Statement bani, payment baqi", "In a statement, not paid"), t.due_stated, parcels(t.due_stated_n))}
+        {t.due_stated_n > 0 && made > 0 && line(L("Statement banni baqi", "Statement not made yet"), t.due - t.due_stated, parcels(made))}
+        {t.unknown_n > 0 && line(L("NeX ke ilawa courier", "Other couriers"), t.unknown, `${parcels(t.unknown_n)}, ${L("payment ka record nahi", "no record of the payment")}`, "", "")}
+      </dl>
     </div>
   );
 }
@@ -167,7 +170,7 @@ export function MoneyNow({ t, L }) {
         <div className="main"><dt>{L("Invested (ghoom rahi raqam)", "Invested (still going round)")}</dt><dd>{rs(t.invested)}</dd></div>
         {line("Ads", t.inv.ads, "", "", true)}
         {line(L("Product + packing (bheja hua maal)", "Product + packing (goods sent out)"), t.inv.goods, "", "", true)}
-        {line("CS fee", t.inv.cs, "", "", true)}
+        {line(L("CS aur booking ke kharche", "CS and per-booking costs"), t.inv.cs, "", "", true)}
         {line(L("Cancel orders pe gaya", "Gone on cancelled orders"), -t.gone, L("wapas nahi aayega, asal profit se kat chuka", "does not come back, already taken off the real profit"), "neg")}
         {line(L("Cancel orders pe, abhi kata nahi", "On cancelled orders, not taken off yet"), -t.hold, L(`order ke ${CUT_AFTER} din baad asal profit se katega`, `comes off the real profit ${CUT_AFTER} days after the order`))}
         {line(L("Ads, jis din koi order nahi aaya", "Ads on days without any order"), -t.idle, "", "neg")}

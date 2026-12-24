@@ -2,7 +2,7 @@
 .pf{display:flex;flex-direction:column;gap:14px;font-variant-numeric:tabular-nums;color:var(--ne-text)}
 .pf-body{display:flex;flex-direction:column;gap:14px}
 .pf-body.wait{opacity:.55;pointer-events:none}
-.pf-card{background:var(--ne-surface-2);border-radius:var(--ne-radius-card);box-shadow:var(--ne-shadow-card);padding:18px;min-width:0}
+.pf-card{background:var(--ne-surface-2);border-radius:var(--ne-radius-card);box-shadow:var(--ne-shadow-card);padding:16px 14px;min-width:0}
 .pf-empty{padding:48px 18px;text-align:center;color:var(--ne-muted);font-size:14px}
 .pf-h{margin:0;font-size:14.5px;font-weight:700;color:var(--ne-text)}
 .pf-card>.pf-h{margin-bottom:14px}
@@ -72,6 +72,8 @@
 .pf-tiles span{font-size:12px;color:var(--ne-muted);white-space:nowrap}
 .pf-tiles b{font-size:20px;letter-spacing:-.01em;white-space:nowrap}
 .pf-tiles small{font-size:11.5px;color:var(--ne-muted);white-space:nowrap}
+.pf-strip>div{padding:8px 12px}
+.pf-strip b{font-size:18px}
 .pf-counts{grid-template-columns:repeat(8,minmax(0,1fr))}
 .pf-counts b{font-size:24px}
 .pf-counts i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:6px}
@@ -137,7 +139,7 @@
 .pf-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
 .pf-tools input{flex:0 1 240px}
 .pf-tools>.pf-small{margin-left:auto}
-.pf-orders td:first-child{min-width:90px}
+.pf-tools>.pf-sub{margin:0}
 .pf-orders td:nth-child(2),.pf-orders th:nth-child(2),.pf-orders td:nth-child(3),.pf-orders th:nth-child(3){text-align:left}
 .pf-st{display:inline-flex;align-items:center;gap:7px}
 .pf-st i{width:8px;height:8px;border-radius:50%;flex:none}
@@ -147,13 +149,23 @@
 .pf-res.loss{color:var(--ne-danger);background:color-mix(in srgb,var(--ne-danger) 11%,transparent)}
 .pf-res.gain.firm{color:#fff;background:#15803d}
 .pf-res.loss.firm{color:#fff;background:#b91c1c}
-.pf-key{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.pf-key{margin:0;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .pf-key .pf-res{padding:1px 7px;font-size:11px}
-.pf-state tr.day td{padding-top:12px;padding-bottom:10px;font-weight:700;background:color-mix(in srgb,var(--ne-accent) 9%,var(--ne-surface));border-top:2px solid var(--ne-border);border-bottom:1px solid var(--ne-border);vertical-align:top}
+.pf-state tr.day td{padding-top:9px;padding-bottom:9px;font-weight:700;background:color-mix(in srgb,var(--ne-accent) 9%,var(--ne-surface));border-top:2px solid var(--ne-border);border-bottom:1px solid var(--ne-border)}
 .pf-state tr.day td.pf-part{background:color-mix(in srgb,var(--ne-accent) 14%,var(--ne-surface))}
-.pf-state tr.day .pf-small{font-weight:500;white-space:normal}
-.pf-state tbody td:first-child{min-width:110px}
-.pf-state td,.pf-state th{padding-left:8px;padding-right:8px}
+.pf-state tr.day .pf-small{font-weight:500}
+/* the wide money tables: narrow cells and headings on two lines, so they fit without scrolling sideways */
+.pf-scroll table.pf-state{font-size:12.5px}
+.pf-state :is(td,th){padding:8px 5px}
+.pf-scroll .pf-state th{white-space:normal;font-size:11.5px;line-height:1.25;vertical-align:bottom}
+.pf-scroll .pf-state td:first-child{min-width:110px;padding-left:6px}
+.pf-scroll .pf-state th:first-child{padding-left:6px}
+.pf-state .pf-colbtn{white-space:normal;text-align:inherit}
+.pf-state .pf-res{padding:2px 7px}
+.pf-scroll .one-line td:first-child{white-space:nowrap}
+.pf-orders .pf-small{font-size:11.5px}
+.pf-orders .city{max-width:88px;overflow:hidden;text-overflow:ellipsis}
+.pf-orders .one{max-width:380px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pf-view{margin-bottom:0}
 .pf .only-s{display:none}
 /* money columns that open into their parts (money.jsx) */
@@ -209,6 +221,7 @@
   .pf .hide-s{display:none}
   .pf div.only-s{display:block}
   .pf span.only-s{display:inline}
+  .pf td.only-s{display:table-cell}
   .pf-money .barcol{display:none}
   .pf-detail{grid-template-columns:minmax(0,1fr);gap:8px;width:calc(100vw - 92px);max-width:100%;position:sticky;left:0}
   .pf-orders th,.pf-orders td{padding-left:6px;padding-right:6px}
@@ -221,12 +234,24 @@
 }
 
 /* page and the expense form */
-.pf-page{padding:20px 24px;color:var(--ne-text)}
+.pf-page{padding:14px 10px;color:var(--ne-text)}
 .pf-modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:1000000;padding:14px}
-.pf-modal form{background:var(--ne-surface-2);border-radius:16px;width:380px;max-width:100%;padding:18px;display:flex;flex-direction:column;gap:10px;box-shadow:0 12px 40px rgba(0,0,0,.4)}
+.pf-modal form{background:var(--ne-surface-2);border-radius:16px;width:560px;max-width:100%;max-height:calc(100vh - 28px);overflow-y:auto;padding:18px;display:flex;flex-direction:column;gap:10px;box-shadow:0 12px 40px rgba(0,0,0,.4)}
 .pf-modal h2{margin:0 0 4px;font-size:16px;color:var(--ne-text)}
 .pf-modal :is(input,select,textarea){padding:10px 12px;border-radius:10px;border:1px solid var(--ne-border);background:var(--ne-bg);color:var(--ne-text);font:inherit;font-size:14px;box-sizing:border-box;width:100%}
 .pf-modal p{margin:0;font-size:13px;color:var(--ne-danger)}
-.pf-modal form>div{display:flex;gap:8px}
 .pf-modal .pf-btn.primary{flex:1}
-@media(max-width:760px){.pf-page{padding:14px}}
+.pf-exp{gap:14px!important}
+.pf-exp label{display:flex;flex-direction:column;gap:5px;font-size:12.5px;color:var(--ne-muted)}
+.pf-exp fieldset{border:0;margin:0;padding:0;min-width:0;display:flex;flex-direction:column;gap:8px}
+.pf-exp legend{padding:0;margin-bottom:8px;font-size:13px;font-weight:700;color:var(--ne-text)}
+.pf-line{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}
+.pf-line>label{flex:1 1 180px}
+.pf-exp .pf-seg{align-self:flex-start;flex-wrap:wrap}
+.pf-per{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pf-per button{display:flex;flex-direction:column;gap:2px;text-align:left;padding:10px 12px!important;border-radius:12px!important;border:1px solid var(--ne-border)!important;background:var(--ne-surface-2)!important;color:var(--ne-text);cursor:pointer}
+.pf-per button[aria-pressed=true]{border-color:var(--ne-text)!important;box-shadow:inset 0 0 0 1px var(--ne-text)!important}
+.pf-per b{font-size:13.5px}
+.pf-per small{font-size:12px;line-height:1.35;color:var(--ne-muted)}
+.pf-preview{padding:10px 12px;border-radius:10px;background:var(--ne-surface);font-size:13.5px;color:var(--ne-text)}
+@media(max-width:760px){.pf-per{grid-template-columns:1fr}}
