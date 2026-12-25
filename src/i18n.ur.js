@@ -895,6 +895,8 @@ export default {
   'orders.yesterday': 'Yesterday',
   'orders.last7days': 'Last 7 Days',
   'orders.clear': 'Clear',
+  'orders.onlyThese': 'Notification wale: {n}',
+  'orders.showAll': 'Saare orders dikhao',
   'orders.dateRange': 'Tareekh',
   'orders.period30d': 'Last 30 Days',
   'orders.period90d': 'Last 90 Days',

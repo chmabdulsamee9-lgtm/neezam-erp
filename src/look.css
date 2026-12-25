@@ -652,6 +652,8 @@ html.ne-app button, html.ne-app a, html.ne-app label, html.ne-app summary, html.
 html.ne-app img{-webkit-user-drag:none; -webkit-touch-callout:none;}
 html.ne-app button:active:not(:disabled), html.ne-app a:active, html.ne-app [role="button"]:active{opacity:.65; transition:none;}
 html.ne-app *::-webkit-scrollbar{width:0; height:0;}
+/* the floating window (app 1.5): only the list, the app draws its own bar on top */
+html.ne-popup .ne-mtop, html.ne-popup .ne-mnav, html.ne-popup .ne-app-push{display:none !important;}
 
 /* phones: tabs (components/PhoneTabs.jsx) share the width, the rest open as a list; nothing slides sideways */
 .ne-ptabs{display:flex; gap:3px; padding:3px; margin-bottom:10px; border-radius:12px; background:var(--ne-border);}

@@ -68,6 +68,15 @@ test('totals: silent when they should be, only a portal page is opened', async (
   await w.push({ k: 'delivered', ch: 'quiet', title: 'x', body: 'y', path: 'https://evil.test' })
   assert.equal(w.shown[0].silent, true); assert.equal(w.calls.length, 0); assert.equal(w.shown[0].data.path, '/home')
 })
+test('a total opens only its own parcels, of its store', async () => {
+  const w = worker()
+  await w.push({ k: 'attempt_failed', ch: 'urgent', title: 'x', body: 'y', path: '/courier', s: STORE, ids: '6601,6602' }); await w.click('')
+  await w.push({ k: 'booked', ch: 'quiet', title: 'x', body: 'y', path: '/courier', s: STORE, ids: "1'&x=" }); await w.click('')
+  await w.push({ k: 'ads', ch: 'urgent', title: 'x', body: 'y', path: '/ads' }); await w.click('')
+  same(w.opened, [`/courier?store=${STORE}&only=6601,6602`, '/courier', '/ads'])
+  await w.push({ ...order, id: '6601' }); await w.click('')
+  assert.equal(w.opened.at(-1), `/orders?store=${STORE}&only=6601`)
+})
 test('a test order saves nothing', async () => {
   const w = worker()
   await w.push({ ...order, id: 'test', s: '', test: '1' })

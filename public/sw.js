@@ -203,7 +203,9 @@ async function firstTab(msg) {
 }
 const portalPath = (p) => (/^\/[a-z0-9/-]{1,90}$/.test(p || "") && !p.startsWith("//") ? p : "/home");
 
-const orderPath = (d) => (d.test ? "/orders" : `/orders${d.id.length === 36 ? `/${d.id}` : ""}?store=${d.store}`);
+// a total opens its list with only its own parcels
+const listPath = (m) => { const p = portalPath(m.path); return /^[0-9a-f-]{36}$/.test(m.s || "") && /^[\w,-]{1,2600}$/.test(m.ids || "") && (p === "/orders" || p === "/courier") ? `${p}?store=${m.s}&only=${m.ids}` : p; };
+const orderPath = (d) => (d.test ? "/orders" : `/orders${d.id.length === 36 ? `/${d.id}` : ""}?store=${d.store}${d.id.length === 36 ? "" : `&only=${d.id}`}`);
 function showOrder(d, step, note) {
   const c = d.card, actions = step === "decide" ? DECIDE : step === "done" ? [] : c && c.wa ? [{ action: "whatsapp", title: "WhatsApp" }, OPEN] : [OPEN];
   return self.registration.showNotification(d.title, {
@@ -222,7 +224,7 @@ self.addEventListener("push", (event) => {
     else if (isOrder) card = await askServer("/notify/app/order", { store: m.s, id: m.id }).then((o) => (o.error ? null : { lines: o.lines, image: o.image, wa: o.wa, wa_text: o.wa_text }), () => null);
     const silent = m.ch === "quiet" || !!(await firstTab({ neSound: m.ch }));
     if (isOrder) return showOrder({ id: String(m.id), store: m.s, title: m.title, body: m.body, test, silent, card }, "new");
-    return self.registration.showNotification(m.title, { body: m.body, icon: ICON, badge: ICON, silent, tag: m.k === "pending" || m.k === "report" ? m.k : `${m.k}:${Date.now()}`, renotify: true, data: { path: portalPath(m.path) } });
+    return self.registration.showNotification(m.title, { body: m.body, icon: ICON, badge: ICON, silent, tag: m.k === "pending" || m.k === "report" ? `${m.k}:${m.s || ""}` : `${m.k}:${Date.now()}`, renotify: true, data: { path: listPath(m) } });
   })());
 });
 
@@ -244,5 +246,5 @@ self.addEventListener("notificationclick", (event) => {
     const opened = d.test ? null : self.clients.openWindow(`https://wa.me/${d.card.wa}?text=${encodeURIComponent(d.card.wa_text || "")}`);
     event.waitUntil(Promise.all([opened, showOrder(d, "decide", "Customer ne kya kaha?")]));
   } else if (act === "Approved" || act === "Not Answering") event.waitUntil(decideOrder(d, act));
-  else event.waitUntil(openPortal(d.id ? orderPath(d) : portalPath(d.path)));
+  else event.waitUntil(openPortal(d.id ? orderPath(d) : d.path || "/home"));
 });

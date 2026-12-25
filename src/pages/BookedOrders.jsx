@@ -567,7 +567,7 @@ function CourierFeedbackHistory({ orderId }) {
   );
 }
 
-export default function BookedOrders({ storeId, ordersStore, fetcher, liveVersion }) {
+export default function BookedOrders({ storeId, ordersStore, fetcher, liveVersion, only, onShowAll }) {
   const [lang] = useLanguage();
   const t = useTranslation(lang);
   const [loading, setLoading] = useState(true);
@@ -704,8 +704,14 @@ export default function BookedOrders({ storeId, ordersStore, fetcher, liveVersio
     tab: activeTab === "Ready for Booking" ? "All" : activeTab,
     sub: activeTab === "Ready for Booking" ? "" : (activeSubTab || ""),
     search: debouncedSearch, courier: courierFilter,
-    from: dateFromIso, to: dateToIso, page: pg, perPage: pp,
+    from: dateFromIso, to: dateToIso, page: pg, perPage: pp, ...(only ? { ids: only } : {}),
   });
+  // opened from a notification: only its parcels, from a clean list
+  const onlyKey = only ? only.join(",") : "";
+  useEffect(() => {
+    if (!onlyKey) return;
+    setActiveTab("All"); setActiveSubTab(null); setSearch(""); setCourierFilter("All"); setDateFrom(""); setDateTo(""); setPage(1);
+  }, [onlyKey]);
 
   const applyBooked = (json) => {
     // Quota-hidden orders staff/owner view se chhup jaayen — defensive client-side filter,
@@ -839,7 +845,7 @@ export default function BookedOrders({ storeId, ordersStore, fetcher, liveVersio
       if (!cancelled) setLoading(false);
     })();
     return () => { cancelled = true; };
-  }, [storeId, activeTab, activeSubTab, debouncedSearch, courierFilter, dateFromIso, dateToIso, page, perPage, liveVersion, refreshTick]);
+  }, [storeId, activeTab, activeSubTab, debouncedSearch, courierFilter, dateFromIso, dateToIso, page, perPage, liveVersion, refreshTick, onlyKey]);
 
   // Realtime: order_statuses par live changes — orders[] items ka top-level identifying
   // field `.id` hai (`.order_id` nahi, mergeStatusesWithCache ka convention), aur order_statuses
@@ -1847,7 +1853,7 @@ export default function BookedOrders({ storeId, ordersStore, fetcher, liveVersio
       <div className="ne-searchfilter" data-filter-panel>
         <div className="ne-searchfilter-field">
           <Icon name="search" size={13} />
-          <input type="text" placeholder={t("booked.searchPlaceholder")} value={search} onChange={(e) => { setSearch(e.target.value); setPage(1); }} />
+          <input type="text" placeholder={t("booked.searchPlaceholder")} value={search} onChange={(e) => { onShowAll?.(); setSearch(e.target.value); setPage(1); }} />
           {search && <button type="button" className="ne-searchfilter-clear" onClick={() => { setSearch(""); setPage(1); }} aria-label={t("booked.clear")}><Icon name="close" size={10} /></button>}
         </div>
         <button type="button" className={`ne-searchfilter-btn${bookedFilterOpen ? " open" : ""}`} onClick={() => setBookedFilterOpen((v) => !v)} aria-expanded={bookedFilterOpen}>
@@ -1886,8 +1892,9 @@ export default function BookedOrders({ storeId, ordersStore, fetcher, liveVersio
           </div>
         )}
       </div>
-      {(courierFilter !== "All" || dateFrom || dateTo) && (
+      {(only || courierFilter !== "All" || dateFrom || dateTo) && (
         <div className="ne-filterchips">
+          {only && <span className="ne-filterchip">{t("orders.onlyThese").replace("{n}", only.length)}<button type="button" onClick={() => { onShowAll(); setPage(1); }} aria-label={t("orders.showAll")}><Icon name="close" size={9} /></button></span>}
           {(dateFrom || dateTo) && <span className="ne-filterchip">{dateFrom || "…"} → {dateTo || "…"}<button type="button" onClick={() => { setDateFrom(""); setDateTo(""); setPage(1); }}><Icon name="close" size={9} /></button></span>}
           {pickedCouriers.map((c) => <span key={c} className="ne-filterchip">{c}<button type="button" onClick={() => { toggleCourier(c); setPage(1); }}><Icon name="close" size={9} /></button></span>)}
         </div>

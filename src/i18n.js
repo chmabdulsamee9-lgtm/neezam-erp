@@ -917,6 +917,8 @@ export const translations = {
     'orders.yesterday': 'Yesterday',
     'orders.last7days': 'Last 7 Days',
     'orders.clear': 'Clear',
+    'orders.onlyThese': 'From the notification: {n}',
+    'orders.showAll': 'Show all orders',
     'orders.dateRange': 'Date',
     'orders.period30d': 'Last 30 Days',
     'orders.period90d': 'Last 90 Days',
