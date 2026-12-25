@@ -216,6 +216,7 @@ const UiEditor = lazyPage(() => import('./pages/UiEditor'), 'master-dashboard/ui
 import NeeziJobPill from './components/NeeziJobPill'
 import { nexApi } from './lib/nexApi'
 import { svcApi } from './lib/svcApi'
+import { storeStart, storesStats } from './lib/storeStart'
 import { MasterTabs, StatTile, ToolsGrid, AccountsTab } from './components/master/MasterParts'
 import { useMasterAccounts, useIsNarrow, mCard, mMuted, mBtn, mInput } from './components/master/masterUi'
 const AgnesMonitor = lazyPage(() => import('./pages/AgnesMonitor'), 'master-dashboard/agnes-monitor')
@@ -314,6 +315,10 @@ export async function logDevMonitoring(fields) {
     console.log('Dev monitoring log error:', err.message)
   }
 }
+
+/** order counts of these stores ({ store id: counts }), in one call; the old one-by-one call is the backup */
+const loadStoresStats = (ids) => storesStats((name, args) => supabase.rpc(name, args), ids, (part, why) =>
+  logDevMonitoring({ source: 'frontend', action: 'stores_stats_backup', status: 'error', error_message: why || 'missing' }))
 
 export async function monitoredFetch(url, options = {}) {
   if (!isDevEnv()) return fetch(url, options)
@@ -1202,25 +1207,12 @@ function App() {
   const [showReleasePopup, setShowReleasePopup] = useState(false)
   const [whatsNewOpen, setWhatsNewOpen] = useState(() => !hasSeenWhatsNew())
 
-  useEffect(() => {
-    if (!session) return
-    const dismissedKey = 'ne_release_notes_dismissed'
-    const alreadyDismissedThisSession = sessionStorage.getItem(dismissedKey)
-    if (alreadyDismissedThisSession) return
-
-    ;(async () => {
-      try {
-        const res = await fetch(`${CF_URL}/release-notes`)
-        const data = await res.json()
-        if (data.notes && data.notes.length > 0) {
-          setReleaseNotes(data.notes)
-          setShowReleasePopup(true)
-        }
-      } catch (err) {
-        // best-effort, silently fail
-      }
-    })()
-  }, [session])
+  // the notes come with the store's first answer (storeStart below); not again once closed in this tab
+  const showReleaseNotes = useCallback((notes) => {
+    if (!notes.length) return
+    setReleaseNotes(notes)
+    setShowReleasePopup(true)
+  }, [])
 
   const handleCloseReleasePopup = () => {
     sessionStorage.setItem('ne_release_notes_dismissed', 'true')
@@ -1466,8 +1458,7 @@ function App() {
   // badal sakta hai, is live session ko bhi uska pata turant chalna chahiye bina reload ke.
   useEffect(() => {
     if (!ordersStore?.eneezam_id) return
-    // every 10 minutes, and not in a tab nobody looks at (every request counts against Cloudflare's daily limit)
-    const iv = setInterval(() => { if (!document.hidden) refreshStoreSubscription(ordersStore.eneezam_id) }, 600000)
+    const iv = setInterval(() => refreshStoreSubscription(ordersStore.eneezam_id), 90000)
     return () => clearInterval(iv)
   }, [ordersStore?.eneezam_id])
 
@@ -1610,23 +1601,32 @@ function App() {
   }, [activeMenu])
   useEffect(() => { selectedStoreIdRef.current = selectedStoreId }, [selectedStoreId])
 
+  // One request when a store opens (and again when the login is renewed): which services are on, which couriers are
+  // connected (on any error both statement pages stay visible) and the release notes. Old requests are the backup.
+  const noStore = profileLoaded && !selectedStoreId
   useEffect(() => {
-    if (!selectedStoreId || !session) return undefined
+    if (!session || (!selectedStoreId && !noStore)) return undefined
     let alive = true
-    svcApi('access', { store_id: selectedStoreId }).then((d) => { if (alive && typeof d.ads === 'boolean') onAdsService(selectedStoreId, d.ads) })
-    return () => { alive = false }
-  }, [selectedStoreId, session, onAdsService])
-
-  // the selected store's couriers (worker /nex/state, store owner and eNeezam only); on any error both pages stay visible
-  useEffect(() => {
-    if (!selectedStoreId || !session) return undefined
-    let alive = true
-    nexApi('state', { store_id: selectedStoreId }).then((d) => {
-      if (!alive || !d?.couriers) return
-      setCourierConn({ storeId: selectedStoreId, dex: !!d.couriers.dex?.connected, nex: d.couriers.nex?.kyc === 'approved' })
+    const wantNotes = !sessionStorage.getItem('ne_release_notes_dismissed')
+    const oldNotes = () => fetch(`${CF_URL}/release-notes`).then((r) => r.json())
+    const onNotes = (notes) => { if (alive) showReleaseNotes(notes) }
+    if (!selectedStoreId) {
+      if (wantNotes) oldNotes().then((d) => onNotes(d.notes || [])).catch(() => {})
+      return () => { alive = false }
+    }
+    storeStart({
+      storeId: selectedStoreId, wantNotes,
+      ask: (body) => nexApi('get-store-start', body, ''),
+      old: { access: () => svcApi('access', { store_id: selectedStoreId }), couriers: () => nexApi('state', { store_id: selectedStoreId }), notes: oldNotes },
+      on: {
+        access: (d) => { if (alive) onAdsService(selectedStoreId, d.ads) },
+        couriers: (d) => { if (alive) setCourierConn({ storeId: selectedStoreId, dex: d.dex, nex: d.nex }) },
+        notes: onNotes,
+      },
+      report: (part, why) => logDevMonitoring({ source: 'frontend', store_id: selectedStoreId, action: 'store_start_backup', status: 'error', error_message: `${part}: ${why || 'missing'}` }),
     })
     return () => { alive = false }
-  }, [selectedStoreId, session])
+  }, [selectedStoreId, session, onAdsService, noStore, showReleaseNotes])
   useEffect(() => { if (activeMenu === 'orders') setNotifCount(0) }, [activeMenu])
 
   // TASK 17: naya order aane par simple beep (Web Audio API — koi asset file ki zaroorat nahi)
@@ -1815,12 +1815,7 @@ function App() {
   useEffect(() => {
     if (isAdminMasterView && userStoresList.length > 0) {
       (async () => {
-        const statsMap = {}
-        await Promise.all(userStoresList.map(async (us) => {
-          const { data: statsRows } = await supabase.rpc('get_store_stats', { p_store_id: us.store_id })
-          statsMap[us.store_id] = statsRows && statsRows[0] ? statsRows[0] : {}
-        }))
-        setAdminStoreStats(statsMap)
+        setAdminStoreStats(await loadStoresStats(userStoresList.map((us) => us.store_id)))
       })()
     }
   }, [isAdminMasterView, userStoresList])
@@ -1883,9 +1878,9 @@ function App() {
       }
       setProfileLoaded(true)
 
-      const storesWithStats = await Promise.all((stores || []).map(async (s) => {
-        const { data: statsRows } = await supabase.rpc('get_store_stats', { p_store_id: s.id })
-        const stats = statsRows && statsRows[0] ? statsRows[0] : {}
+      const statsMap = await loadStoresStats(storeIds)
+      const storesWithStats = (stores || []).map((s) => {
+        const stats = statsMap[s.id] || {}
         return {
           ...s,
           admin: adminByStore[s.id] || null,
@@ -1894,7 +1889,7 @@ function App() {
           yesterday_count: stats.yesterday_count ?? 0,
           approved_count: stats.approved_count ?? 0,
         }
-      }))
+      })
       const approvedStoresOnly = storesWithStats.filter(s => s.admin?.approved !== false)
       setAllStores(approvedStoresOnly)
       // Har pending admin ki apni store + us store ki pending subscription (plan+addons) bhi

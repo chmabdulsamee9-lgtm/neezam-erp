@@ -125,15 +125,16 @@ export function Timeline({ c, scroller, light = false }) {
             <p>{c.flowSub}</p>
             <div className="sk-tl-neezi"><Neezi size={120} pose={active >= c.flow.length - 1 ? "cheer" : "point"} /></div>
           </div>
-          <ol className="sk-tl">
+          <div className="sk-tl">
             <span className="sk-tl-line"><i /></span>
+            <ol style={{ display: "contents" }}>
             {c.flow.map((s, i) => (
               <li key={s.t} className={i <= active ? "on" : ""}>
                 <span className="sk-tl-n">{i + 1}</span>
                 <div><h3>{s.t}</h3><p>{s.d}</p></div>
               </li>
             ))}
-          </ol>
+          </ol></div>
         </div>
       </div>
     </section>

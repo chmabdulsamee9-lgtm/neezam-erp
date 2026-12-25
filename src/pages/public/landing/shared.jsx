@@ -282,20 +282,20 @@ export function LPFooter({ c, logoDark = false }) {
           <p className="lp-foot-contact">{LEGAL.hours[c === CONTENT.en ? "en" : "ur"]}</p>
           <p className="lp-foot-contact">{LEGAL.address}</p>
         </div>
-        <div><h4>{c.footer.product}</h4>
+        <div><h3>{c.footer.product}</h3>
           {PAGE_ORDER.slice(0, 8).map((s) => <FootLink key={s} to={PAGE_PATH[s]}>{PAGES[c === CONTENT.en ? "en" : "ur"][s].nav}</FootLink>)}
           <FootLink to="/pricing">{c.nav.pricing}</FootLink>
         </div>
-        <div><h4>{c === CONTENT.en ? "Compare" : "Muqabla"}</h4>
+        <div><h3>{c === CONTENT.en ? "Compare" : "Muqabla"}</h3>
           {COMPARE_ORDER.map((s) => <FootLink key={s} to={PAGE_PATH[s]}>{PAGES[c === CONTENT.en ? "en" : "ur"][s].nav}</FootLink>)}
         </div>
-        <div><h4>{c.footer.company}</h4>
+        <div><h3>{c.footer.company}</h3>
           <FootLink to="/about">{c.footer.about}</FootLink>
           <FootLink to="/contact">{c.nav.contact}</FootLink>
           <FootLink to="/tracking">{c.nav.tracking}</FootLink>
           <a href="/blog">Blog</a>
         </div>
-        <div><h4>{c.footer.legal}</h4>
+        <div><h3>{c.footer.legal}</h3>
           <FootLink to="/terms">{c.footer.terms}</FootLink>
           <FootLink to="/privacy">{c.footer.privacy}</FootLink>
           <FootLink to="/refund-policy">{c === CONTENT.en ? "Refund & Return Policy" : "Refund aur Return Policy"}</FootLink>

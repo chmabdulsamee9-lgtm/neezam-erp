@@ -11,6 +11,7 @@ import { installFetchRetry } from './lib/fetchResilience'
 import { installInstantData } from './lib/instantData'
 import { IN_APP, keepAppFresh } from './lib/appShell'
 import { consumeEnterLink } from './supabase'
+import { languageReady } from './i18n'
 
 // before anything fetches: a read request dropped by a flaky HTTP/3 connection is tried again
 installFetchRetry()
@@ -23,7 +24,7 @@ if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && !['local
 }
 
 // Master Dashboard › Enter (a partner / supplier / reseller account): sign in with its one-time token before the app starts
-consumeEnterLink().finally(() => createRoot(document.getElementById('root')).render(
+Promise.allSettled([consumeEnterLink(), languageReady()]).then(() => createRoot(document.getElementById('root')).render(
   <StrictMode>
     <BrowserRouter>
       <AppCrashBoundary>
