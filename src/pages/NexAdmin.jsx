@@ -39,7 +39,7 @@ export default function NexAdmin({ onExit }) {
     setBusy(true); setMsg("");
     const d = await nexApi(path, body);
     setBusy(false);
-    setMsg(d.error || okText);
+    setMsg(d.error || (typeof okText === "function" ? okText(d) : okText));
     if (!d.error) load();
     return !d.error;
   };
@@ -48,6 +48,9 @@ export default function NexAdmin({ onExit }) {
     const d = await nexApi("admin/kyc-file", { store_id: storeId, side });
     if (d.error) { w?.close(); setMsg(d.error); } else if (w) w.location.href = d.url;
   };
+
+  // what really went out after a reject
+  const toldText = ({ told }) => (!told ? "Reject ho gayi." : `Reject ho gayi. ${told.email ? "Email chali gayi" : "Email NAHI gayi"}, ${told.bell ? "portal ki ghanti par bhi aa gayi" : "portal ki ghanti par NAHI aayi"}${told.push ? `, aur ${told.push} device par notification bhi.` : ". Merchant ke kisi phone ya computer par notifications on nahi."}`);
 
   const st = data?.settings;
   const list = (data?.kyc || []).filter((k) => !onlyOpen || k.status === "submitted");
@@ -120,21 +123,21 @@ export default function NexAdmin({ onExit }) {
                   <span>Bank: <b>{k.bank_name}</b>{k.account_title ? ` (${k.account_title})` : ""}</span><span>Account: <b>{k.account_number}</b></span><span>IBAN: <b>{k.iban}</b></span>
                   <span style={muted}>Terms {k.terms_version} accept: {day(k.terms_accepted_at)}</span>
                 </div>
-                {k.review_note && <span style={{ ...muted, color: "var(--ne-danger)" }}>Note: {k.review_note}</span>}
+                {k.review_note && <span style={{ ...muted, color: k.status === "submitted" ? "var(--ne-warning)" : "var(--ne-danger)" }}>{k.status === "submitted" ? "Theek ho kar dobara aayi. Pichli wajah" : "Wajah"}: {k.review_note}</span>}
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                   <button style={btn(false)} onClick={() => view(k.store_id, "front")}><Icon name="eye" size={13} /> CNIC saamne</button>
                   <button style={btn(false)} onClick={() => view(k.store_id, "back")}><Icon name="eye" size={13} /> CNIC peeche</button>
                   <button style={btn(false)} onClick={() => setShowRates({ storeId: k.store_id, name: k.brand_name || k.stores?.store_name || "" })}><Icon name="card" size={13} /> NeX rate card</button>
                   {k.status !== "approved" && <button style={btn(true)} disabled={busy} onClick={() => window.confirm(`${k.brand_name} ki KYC approve karein? Is ke baad woh NeX se booking kar sakenge.`) && run("admin/kyc-review", { store_id: k.store_id, action: "approve" }, "Approve ho gayi.")}>Approve</button>}
-                  {k.status !== "rejected" && rejecting.id !== k.store_id && <button style={btn(false, true)} disabled={busy} onClick={() => setRejecting({ id: k.store_id, note: "" })}>Reject</button>}
+                  {rejecting.id !== k.store_id && <button style={btn(false, true)} disabled={busy} onClick={() => setRejecting({ id: k.store_id, note: k.status === "rejected" ? k.review_note || "" : "" })}>{k.status === "rejected" ? "Wajah badlein / email dobara" : "Reject"}</button>}
                 </div>
                 {rejecting.id === k.store_id && (
                   <div style={{ display: "grid", gap: 8, border: "1px solid var(--ne-danger)", borderRadius: 10, padding: 12 }}>
-                    <label style={{ fontSize: 12.5, color: "var(--ne-muted)" }}>Reject ki wajah (merchant ko Courier Connect mein dikhegi, woh form theek karke dobara bhejega)
+                    <label style={{ fontSize: 12.5, color: "var(--ne-muted)" }}>Reject ki wajah (merchant ko email, notification aur Courier Connect mein yehi dikhegi, woh form theek karke dobara bhejega)
                       <textarea style={{ ...input, marginTop: 4 }} rows={3} maxLength={300} autoFocus value={rejecting.note} onChange={(e) => setRejecting({ ...rejecting, note: e.target.value })} placeholder="Jaise: IBAN account number se match nahi karta, CNIC ki tasveer saaf nahi" />
                     </label>
                     <div style={{ display: "flex", gap: 8 }}>
-                      <button style={btn(false, true)} disabled={busy || !rejecting.note.trim()} onClick={() => run("admin/kyc-review", { store_id: k.store_id, action: "reject", note: rejecting.note.trim() }, "Wajah ke saath wapas bhej di.").then((ok) => ok && setRejecting({ id: "", note: "" }))}>Reject karein</button>
+                      <button style={btn(false, true)} disabled={busy || !rejecting.note.trim()} onClick={() => run("admin/kyc-review", { store_id: k.store_id, action: "reject", note: rejecting.note.trim() }, toldText).then((ok) => ok && setRejecting({ id: "", note: "" }))}>Reject karein</button>
                       <button style={btn(false)} onClick={() => setRejecting({ id: "", note: "" })}>Rehne dein</button>
                     </div>
                   </div>

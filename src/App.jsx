@@ -2821,7 +2821,7 @@ function App() {
                 <Icon name="store" size={13} />
                 {(sidebarOpen || mobileDrawerOpen) && <span>{currentStoreInfo?.store_name || t('master.myBrands')}</span>}
               </div>
-              {(sidebarOpen || mobileDrawerOpen) && <NotificationBell cfUrl={CF_URL} session={session} storeId={selectedStoreId} t={t} />}
+              {(sidebarOpen || mobileDrawerOpen) && <NotificationBell cfUrl={CF_URL} session={session} storeId={selectedStoreId} t={t} onGo={(p) => navigate(`/${p}`)} />}
               {brandPopupOpen && !isMobile && (
                 <BrandSwitcherPopup
                   currentStoreInfo={currentStoreInfo}
@@ -2954,7 +2954,7 @@ function App() {
             <MobileTopBar title={pageTitleLookup.find(m => m.id === navMenu)?.label || t('nav.home')}
               storeName={currentStoreInfo?.store_name || t('master.myBrands')} storeLabel={t('master.myBrands')}
               storeRef={mobileBrandRef} onStore={() => setBrandPopupOpen((v) => !v)}
-              bell={<NotificationBell cfUrl={CF_URL} session={session} storeId={selectedStoreId} t={t} />} />
+              bell={<NotificationBell cfUrl={CF_URL} session={session} storeId={selectedStoreId} t={t} onGo={(p) => navigate(`/${p}`)} />} />
           )}
           {isMobile && brandPopupOpen && (
             <BrandSwitcherPopup

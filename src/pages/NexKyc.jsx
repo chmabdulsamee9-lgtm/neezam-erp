@@ -50,6 +50,12 @@ export default function NexKyc({ storeId, state, onClose, onDone }) {
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
 
+  const viewOld = async (side) => {
+    const w = window.open("", "_blank");
+    const d = await nexApi("kyc-file", { store_id: storeId, side });
+    if (d.error) { w?.close(); setError(d.error); } else if (w) w.location.href = d.url;
+  };
+
   const submit = async (e) => {
     e.preventDefault();
     setBad(""); setError("");
@@ -83,7 +89,7 @@ export default function NexKyc({ storeId, state, onClose, onDone }) {
   const photo = (side, label) => (
     <label style={{ fontSize: 12.5, color: "var(--ne-muted)" }}>{label}
       <input style={input} type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setFiles({ ...files, [side]: e.target.files?.[0] || null })} />
-      {prev?.[`has_${side}`] && !files[side] && <span style={{ fontSize: 11.5 }}>Pehle wali tasveer lagi hai. Badalni ho to nayi chunein.</span>}
+      {prev?.[`has_${side}`] && !files[side] && <span style={{ fontSize: 11.5 }}>Pehle wali tasveer lagi hai. Badalni ho to nayi chunein. <button type="button" onClick={(e) => { e.preventDefault(); viewOld(side); }} style={{ background: "none", border: "none", padding: 0, color: "var(--ne-accent)", fontWeight: 700, fontSize: 11.5, cursor: "pointer" }}>Purani dekhein</button></span>}
       {bad === `cnic_${side}` && <span role="alert" style={{ color: "var(--ne-danger)", fontSize: 12 }}>{BAD[`cnic_${side}`]}</span>}
     </label>
   );
@@ -93,12 +99,12 @@ export default function NexKyc({ storeId, state, onClose, onDone }) {
       <form onSubmit={submit} style={{ background: "var(--ne-surface-2)", border: "1px solid var(--ne-border)", borderRadius: 16, width: 640, maxWidth: "100%", padding: 20, display: "grid", gap: 14, color: "var(--ne-text)", boxSizing: "border-box" }}>
         <style>{".nk-g{display:grid;grid-template-columns:1fr 1fr;gap:10px}@media(max-width:620px){.nk-g{grid-template-columns:1fr}}"}</style>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}><img src={NEX_LOGO} alt="NeX" width={86} height={32} style={{ boxSizing: "content-box", borderRadius: 9, background: "#fff", padding: "4px 6px", border: "1px solid var(--ne-border)" }} /><div><b style={{ fontSize: 16 }}>{prev ? "KYC theek karein" : "NeX shuru karein"}</b><div style={{ fontSize: 12, color: "var(--ne-muted)" }}>{prev ? "Neeche di gayi wajah ke mutabiq theek karke dobara bhejein." : "Ek dafa ki KYC. eNeezam check karke NeX on kar dega."}</div></div></div>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}><img src={NEX_LOGO} alt="NeX" width={86} height={32} style={{ boxSizing: "content-box", borderRadius: 9, background: "#fff", padding: "4px 6px", border: "1px solid var(--ne-border)" }} /><div><b style={{ fontSize: 16 }}>{prev ? "KYC theek karein" : "NeX shuru karein"}</b><div style={{ fontSize: 12, color: "var(--ne-muted)" }}>{prev ? "Wajah ke mutabiq jo theek karna hai badlein, phir dobara bhejein." : "Ek dafa ki KYC. eNeezam check karke NeX on kar dega."}</div></div></div>
           <button type="button" aria-label="Band karein" onClick={onClose} style={{ background: "transparent", border: "none", color: "var(--ne-muted)", fontSize: 20, cursor: "pointer" }}>×</button>
         </div>
         {prev?.status === "rejected" && prev.review_note && (
           <div role="alert" style={{ border: "1px solid var(--ne-danger)", background: "var(--ne-danger-soft, transparent)", borderRadius: 10, padding: "10px 12px", fontSize: 13 }}>
-            <b style={{ color: "var(--ne-danger)" }}>eNeezam ne KYC wapas bheji:</b> {prev.review_note}
+            <b style={{ color: "var(--ne-danger)" }}>KYC reject ho gayi. Wajah:</b> {prev.review_note}
           </div>
         )}
 

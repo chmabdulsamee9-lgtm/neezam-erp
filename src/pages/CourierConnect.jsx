@@ -474,7 +474,7 @@ export default function CourierConnect({ storeId }) {
             status: nex.couriers.nex.ready ? ["ok", "Connected: booking mein NeX dikhega"]
               : !nex.kyc ? ["wait", "On karein aur ek dafa KYC bharein"]
               : nex.kyc.status === "submitted" ? ["wait", "KYC check ho rahi hai. Approve hote hi NeX chal jayega"]
-              : nex.kyc.status === "rejected" ? ["bad", `KYC wapas aayi: ${nex.kyc.review_note || "dobara bharein"}`]
+              : nex.kyc.status === "rejected" ? ["bad", `KYC reject ho gayi. Wajah: ${nex.kyc.review_note || "dobara bharein"}`]
               : !nex.couriers.nex.service ? ["wait", "KYC approve. NeX service jald shuru ho rahi hai"]
               : !nex.couriers.nex.enabled ? ["off", "KYC approve hai magar NeX band hai"] : ["wait", "..."],
           },
@@ -492,10 +492,16 @@ export default function CourierConnect({ storeId }) {
           <>
             <style>{".cc-tiles{display:grid;grid-template-columns:repeat(2,minmax(0,200px));gap:16px}.cc-tile:hover .cc-box{border-color:var(--ne-accent)}@media(max-width:420px){.cc-tiles{grid-template-columns:1fr 1fr;gap:10px}}"}</style>
             {nexError && <p style={{ color: "var(--ne-danger)", fontSize: 12, margin: "0 0 10px" }}>{nexError}</p>}
+            {nex.kyc?.status === "rejected" && (
+              <div role="alert" style={{ border: "1px solid var(--ne-danger)", borderRadius: 12, padding: "12px 14px", margin: "0 0 14px", display: "flex", gap: 12, alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", fontSize: 13.5 }}>
+                <span style={{ flex: "1 1 260px", overflowWrap: "anywhere" }}><b style={{ color: "var(--ne-danger)" }}>NeX KYC reject ho gayi.</b> Wajah: <b>{nex.kyc.review_note || "Details dobara check karein"}</b></span>
+                <button type="button" onClick={() => setKycOpen(true)} style={{ padding: "9px 14px", borderRadius: 9, border: "none", background: "var(--ne-grad)", color: "#fff", fontWeight: 700, fontSize: 13, cursor: "pointer" }}>Theek karke dobara bhejein</button>
+              </div>
+            )}
             <div className="cc-tiles">
               {cards.map((c) => (
                 <div key={c.id} className="cc-tile" style={{ display: "grid", gap: 8, justifyItems: "center" }}>
-                  <button className="cc-box" onClick={() => setOpenCard(c.id)} aria-label={`${c.name} ki tafseel`}
+                  <button className="cc-box" onClick={() => (c.id === "nex" && nex.kyc?.status === "rejected" ? setKycOpen(true) : setOpenCard(c.id))} aria-label={`${c.name} ki tafseel`}
                     style={{ width: "100%", aspectRatio: "1 / 1", borderRadius: 18, background: "var(--ne-surface-2)", border: `2px solid ${c.on && c.connected ? "var(--ne-success)" : "var(--ne-border)"}`, cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 10, padding: 14, boxSizing: "border-box", color: "var(--ne-text)", font: "inherit" }}>
                     <div style={{ width: "58%", aspectRatio: "1 / 1", borderRadius: 16, background: "#fff", border: "1px solid var(--ne-border)", display: "flex", alignItems: "center", justifyContent: "center", overflow: "hidden" }}>
                       <img src={c.logo} alt="" style={{ maxWidth: "86%", maxHeight: "86%", objectFit: "contain" }} />
@@ -544,7 +550,7 @@ export default function CourierConnect({ storeId }) {
                       <p style={{ margin: 0, color: "var(--ne-muted)", lineHeight: 1.6 }}>NeX eNeezam ki apni courier service hai. Booking eNeezam ke courier partners (Daraz Express (DEX), TCS, Leopards, PostEx aur FastEx) se hoti hai, COD eNeezam ko aati hai aur courier ke cycle par charges kaat kar aap ke bank mein bhej di jati hai.</p>
                       {nex.kyc ? (
                         <div style={{ background: "var(--ne-surface)", border: "1px solid var(--ne-border)", borderRadius: 10, padding: "12px 14px", display: "grid", gap: 6 }}>
-                          <span>KYC: <b style={{ color: nex.kyc.status === "approved" ? "var(--ne-success)" : nex.kyc.status === "rejected" ? "var(--ne-danger)" : "var(--ne-warning)" }}>{nex.kyc.status === "approved" ? "Approved" : nex.kyc.status === "rejected" ? "Wapas aayi" : "Check ho rahi hai"}</b> · {new Date(nex.kyc.updated_at || nex.kyc.created_at).toLocaleDateString("en-PK")}</span>
+                          <span>KYC: <b style={{ color: nex.kyc.status === "approved" ? "var(--ne-success)" : nex.kyc.status === "rejected" ? "var(--ne-danger)" : "var(--ne-warning)" }}>{nex.kyc.status === "approved" ? "Approved" : nex.kyc.status === "rejected" ? "Reject ho gayi" : "Check ho rahi hai"}</b> · {new Date(nex.kyc.updated_at || nex.kyc.created_at).toLocaleDateString("en-PK")}</span>
                           {!kycFull ? <span style={{ color: "var(--ne-muted)" }}>{t("courier.loading")}</span> : (
                             <div style={{ display: "grid", gridTemplateColumns: "minmax(110px,auto) 1fr", gap: "4px 12px" }}>
                               {[["Contact person", kycFull.contact_name], ["Mobile", kycFull.mobile], ["Email", kycFull.email], ["Brand", kycFull.brand_name], ["Category", kycFull.category], ["Address", [kycFull.address, kycFull.city].filter(Boolean).join(", ")], ["Bank", kycFull.bank_name], ["Account title", kycFull.account_title], ["Account number", kycFull.account_number], ["IBAN", kycFull.iban]].map(([a, b]) => (

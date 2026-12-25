@@ -4,9 +4,7 @@ import FloatingPanel from './FloatingPanel'
 
 // Admin UI overhaul, Part D2. Diagnose confirmed no merchant-facing notification/alert
 // backend exists anywhere — this is new storage+display+read-tracking plumbing only.
-// Nothing in the app currently creates a row in merchant_notifications; wiring real
-// events (new order, low stock, etc.) to actually insert notifications is future work,
-// not part of this task.
+// Rows are made by the worker (new order, WhatsApp, Meta bill, rejected NeX KYC).
 function timeAgo(iso, t) {
   const diffMs = Date.now() - new Date(iso).getTime()
   const mins = Math.floor(diffMs / 60000)
@@ -18,7 +16,10 @@ function timeAgo(iso, t) {
   return `${days}${t('notif.daysAgoSuffix')}`
 }
 
-export default function NotificationBell({ cfUrl, session, storeId, t }) {
+// where a click on a notification leads
+const GOES_TO = { nex_kyc: 'courier-connect' }
+
+export default function NotificationBell({ cfUrl, session, storeId, t, onGo }) {
   const [open, setOpen] = useState(false)
   const [notifications, setNotifications] = useState([])
   const [unreadCount, setUnreadCount] = useState(0)
@@ -78,7 +79,8 @@ export default function NotificationBell({ cfUrl, session, storeId, t }) {
             {loading && <div className="ne-notif-empty">{t('notif.loading')}</div>}
             {!loading && notifications.length === 0 && <div className="ne-notif-empty">{t('notif.empty')}</div>}
             {notifications.map((n) => (
-              <div key={n.id} className={`ne-notif-item${n.read_at ? '' : ' unread'}`}>
+              <div key={n.id} className={`ne-notif-item${n.read_at ? '' : ' unread'}`}
+                {...(onGo && GOES_TO[n.category] ? { role: 'button', tabIndex: 0, style: { cursor: 'pointer' }, onClick: () => { setOpen(false); onGo(GOES_TO[n.category]) }, onKeyDown: (e) => { if (e.key === 'Enter') { setOpen(false); onGo(GOES_TO[n.category]) } } } : {})}>
                 <div className="ne-notif-item-title">{n.title}</div>
                 {n.body && <div className="ne-notif-item-body">{n.body}</div>}
                 <div className="ne-notif-item-time">{timeAgo(n.created_at, t)}</div>
