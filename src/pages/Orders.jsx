@@ -640,7 +640,7 @@ function AddressMatchBlock({ order, storeId, cfUrl, t, onUpdateAgentData, onAddr
   );
 }
 
-export default function Orders({ ordersStore, setOrdersStore, cfUrl, fetcher, liveVersion, bumpLive }) {
+export default function Orders({ ordersStore, setOrdersStore, cfUrl, fetcher, liveVersion, bumpLive, only, onShowAll }) {
   const [lang] = useLanguage();
   const t = useTranslation(lang);
   // Server-side pagination: `orders` ab sirf CURRENT PAGE ke rows hain (poora store nahi)
@@ -1928,6 +1928,14 @@ export default function Orders({ ordersStore, setOrdersStore, cfUrl, fetcher, li
   }, [search]);
 
   const storeIdForApi = ordersStore?.id;
+  // opened from a notification: only its orders, from a clean list; a single one lies open
+  const onlyKey = only ? only.join(",") : "";
+  useEffect(() => {
+    if (!onlyKey) return;
+    setActiveTab("All"); setSearch(""); setStatusFilters([]); setSourceFilter("All"); setCityFilter("All"); setSkuFilter("All"); setDateFrom(""); setDateTo(""); setActiveDateBtn(null); setPage(1);
+  }, [onlyKey]);
+  const onlyOne = only?.length === 1 && orders.length === 1 && String(orders[0].id) === only[0] ? orders[0].id : null;
+  useEffect(() => { if (onlyOne != null) setExpandedIds(new Set([onlyOne])); }, [onlyOne]);
   const dateFromIso = dateFrom ? new Date(dateFrom + "T00:00:00").toISOString() : null;
   const dateToIso = dateTo ? new Date(dateTo + "T23:59:59").toISOString() : null;
 
@@ -1960,7 +1968,7 @@ export default function Orders({ ordersStore, setOrdersStore, cfUrl, fetcher, li
     const reqBody = {
       storeId: storeIdForApi, tab: activeTab, search: debouncedSearch, source: sourceFilter,
       statuses: statusFilters, city: cityFilter, sku: skuFilter,
-      from: dateFromIso, to: dateToIso, page, perPage,
+      from: dateFromIso, to: dateToIso, page, perPage, ...(only ? { ids: only } : {}),
     };
     const cacheKey = `orders|${JSON.stringify(reqBody)}`;
     const seq = ++reqSeqRef.current;
@@ -1986,7 +1994,7 @@ export default function Orders({ ordersStore, setOrdersStore, cfUrl, fetcher, li
 
   useEffect(() => {
     fetchOrdersPage();
-  }, [storeIdForApi, activeTab, debouncedSearch, sourceFilter, statusFilters, cityFilter, skuFilter, dateFromIso, dateToIso, page, perPage, liveVersion]);
+  }, [storeIdForApi, activeTab, debouncedSearch, sourceFilter, statusFilters, cityFilter, skuFilter, dateFromIso, dateToIso, page, perPage, liveVersion, onlyKey]);
 
   // City/SKU dropdown options: pehla page aane ke BAAD (date range badle to dobara); persistent cache ke sath
   useEffect(() => {
@@ -2302,7 +2310,7 @@ export default function Orders({ ordersStore, setOrdersStore, cfUrl, fetcher, li
       <div className="ne-searchfilter" data-filter-panel>
         <div className="ne-searchfilter-field">
           <Icon name="search" size={13} />
-          <input type="text" placeholder={t("orders.searchPlaceholder")} value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} />
+          <input type="text" placeholder={t("orders.searchPlaceholder")} value={search} onChange={e => { onShowAll?.(); setSearch(e.target.value); setPage(1); }} />
           {search && <button type="button" className="ne-searchfilter-clear" onClick={() => { setSearch(""); setPage(1); }} aria-label={t("orders.clear")}><Icon name="close" size={10} /></button>}
         </div>
         <button type="button" className={`ne-searchfilter-btn${filterSheetOpen ? " open" : ""}`} onClick={() => setFilterSheetOpen((v) => !v)} aria-expanded={filterSheetOpen}>
@@ -2326,8 +2334,9 @@ export default function Orders({ ordersStore, setOrdersStore, cfUrl, fetcher, li
           </div>
         )}
       </div>
-      {(activeFilterCount > 0 || dateFrom || dateTo) && (
+      {(only || activeFilterCount > 0 || dateFrom || dateTo) && (
         <div className="ne-filterchips">
+          {only && <span className="ne-filterchip">{t("orders.onlyThese").replace("{n}", only.length)}<button type="button" onClick={() => { onShowAll(); setPage(1); }} aria-label={t("orders.showAll")}><Icon name="close" size={9} /></button></span>}
           {(dateFrom || dateTo) && <span className="ne-filterchip">{dateFrom || "…"} → {dateTo || "…"}<button type="button" onClick={() => { setDateFrom(""); setDateTo(""); setActiveDateBtn(null); setPage(1); }}><Icon name="close" size={9} /></button></span>}
           {statusFilters.map((s) => <span key={s} className="ne-filterchip">{s}<button type="button" onClick={() => { setStatusFilters((p) => p.filter((x) => x !== s)); setPage(1); }}><Icon name="close" size={9} /></button></span>)}
           {sourceFilter !== "All" && <span className="ne-filterchip">{sourceFilter}<button type="button" onClick={() => { setSourceFilter("All"); setPage(1); }}><Icon name="close" size={9} /></button></span>}
