@@ -2357,9 +2357,9 @@ export default function BookedOrders({ storeId, ordersStore, fetcher, liveVersio
                     .remarks-list collapse/expand hoti hai jab header-button click ho.
                     Background/shadow Orders.jsx ke card-style se exact match (dono modes mein). */}
                 <div style={{ background: "var(--ne-surface-2)", border: "1px solid var(--ne-border)", borderRadius: 12, padding: "14px 16px", boxShadow: "var(--ne-shadow-card, 0 2px 8px rgba(0,0,0,.18))" }}>
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                  <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
                     <button onClick={() => toggleRemarks(o.id)}
-                      style={{ background: "none", border: "none", color: "var(--ne-text)", fontSize: 13, fontWeight: 700, cursor: "pointer", display: "flex", alignItems: "center", gap: 8, padding: 0 }}>
+                      style={{ background: "none", border: "none", color: "var(--ne-text)", fontSize: 13, fontWeight: 700, cursor: "pointer", display: "flex", alignItems: "center", gap: 8, padding: 0, whiteSpace: "nowrap" }}>
                       <Icon name="comment" size={14} /> {t("booked.remarks")} <span style={{ fontSize: 10.5, background: "var(--ne-accent)", color: "#fff", padding: "1px 8px", borderRadius: 10 }}>{remarksLog.length}</span>
                     </button>
                     <button onClick={() => copyOneOrderRemarks(o)}
@@ -2385,9 +2385,9 @@ export default function BookedOrders({ storeId, ordersStore, fetcher, liveVersio
                           value={remarkDrafts[o.id] || ""}
                           onChange={(e) => setRemarkDrafts((prev) => ({ ...prev, [o.id]: e.target.value }))}
                           onKeyDown={(e) => { if (e.key === "Enter") submitRemark(o); }}
-                          style={{ flex: 1, background: "var(--ne-surface)", border: "1px solid var(--ne-border)", borderRadius: 8, padding: "9px 12px", color: "var(--ne-text)", fontSize: 12, outline: "none" }} />
+                          style={{ flex: 1, minWidth: 0, background: "var(--ne-surface)", border: "1px solid var(--ne-border)", borderRadius: 8, padding: "9px 12px", color: "var(--ne-text)", fontSize: 12, outline: "none" }} />
                         <button onClick={() => submitRemark(o)} disabled={remarkSubmitting === o.id || !(remarkDrafts[o.id] || "").trim()}
-                          style={{ background: "var(--ne-grad)", border: "none", color: "#fff", padding: "9px 18px", borderRadius: 8, fontSize: 12, fontWeight: 700, cursor: remarkSubmitting === o.id ? "default" : "pointer", whiteSpace: "nowrap" }}>
+                          style={{ background: "var(--ne-grad)", border: "none", color: "#fff", padding: "9px 18px", flexShrink: 0, borderRadius: 8, fontSize: 12, fontWeight: 700, cursor: remarkSubmitting === o.id ? "default" : "pointer", whiteSpace: "nowrap" }}>
                           {remarkSubmitting === o.id ? "..." : t("booked.add")}
                         </button>
                       </div>
