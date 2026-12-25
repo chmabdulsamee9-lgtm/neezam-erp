@@ -654,6 +654,8 @@ html.ne-app button:active:not(:disabled), html.ne-app a:active, html.ne-app [rol
 html.ne-app *::-webkit-scrollbar{width:0; height:0;}
 /* the floating window (app 1.5): only the list, the app draws its own bar on top */
 html.ne-popup .ne-mtop, html.ne-popup .ne-mnav, html.ne-popup .ne-app-push{display:none !important;}
+/* ... and while it shows the orders of one notification, the first of them at once: tabs, dates and bulk work come back with the chip's x */
+html.ne-popup .ne-content:has(.ne-onlychip) :is(.ne-page-actions, .ne-ptabs, .ne-mselectall, .ne-bulkbar, .ne-filterchips ~ .ne-even2), html.ne-popup .ne-orders-root:has(.ne-onlychip) > div > div > .ne-scrollrow{display:none !important;}
 
 /* phones: tabs (components/PhoneTabs.jsx) share the width, the rest open as a list; nothing slides sideways */
 .ne-ptabs{display:flex; gap:3px; padding:3px; margin-bottom:10px; border-radius:12px; background:var(--ne-border);}
