@@ -2336,7 +2336,7 @@ export default function Orders({ ordersStore, setOrdersStore, cfUrl, fetcher, li
       </div>
       {(only || activeFilterCount > 0 || dateFrom || dateTo) && (
         <div className="ne-filterchips">
-          {only && <span className="ne-filterchip">{t("orders.onlyThese").replace("{n}", only.length)}<button type="button" onClick={() => { onShowAll(); setPage(1); }} aria-label={t("orders.showAll")}><Icon name="close" size={9} /></button></span>}
+          {only && <span className="ne-filterchip ne-onlychip">{t("orders.onlyThese").replace("{n}", only.length)}<button type="button" onClick={() => { onShowAll(); setPage(1); }} aria-label={t("orders.showAll")}><Icon name="close" size={9} /></button></span>}
           {(dateFrom || dateTo) && <span className="ne-filterchip">{dateFrom || "…"} → {dateTo || "…"}<button type="button" onClick={() => { setDateFrom(""); setDateTo(""); setActiveDateBtn(null); setPage(1); }}><Icon name="close" size={9} /></button></span>}
           {statusFilters.map((s) => <span key={s} className="ne-filterchip">{s}<button type="button" onClick={() => { setStatusFilters((p) => p.filter((x) => x !== s)); setPage(1); }}><Icon name="close" size={9} /></button></span>)}
           {sourceFilter !== "All" && <span className="ne-filterchip">{sourceFilter}<button type="button" onClick={() => { setSourceFilter("All"); setPage(1); }}><Icon name="close" size={9} /></button></span>}

@@ -1894,7 +1894,7 @@ export default function BookedOrders({ storeId, ordersStore, fetcher, liveVersio
       </div>
       {(only || courierFilter !== "All" || dateFrom || dateTo) && (
         <div className="ne-filterchips">
-          {only && <span className="ne-filterchip">{t("orders.onlyThese").replace("{n}", only.length)}<button type="button" onClick={() => { onShowAll(); setPage(1); }} aria-label={t("orders.showAll")}><Icon name="close" size={9} /></button></span>}
+          {only && <span className="ne-filterchip ne-onlychip">{t("orders.onlyThese").replace("{n}", only.length)}<button type="button" onClick={() => { onShowAll(); setPage(1); }} aria-label={t("orders.showAll")}><Icon name="close" size={9} /></button></span>}
           {(dateFrom || dateTo) && <span className="ne-filterchip">{dateFrom || "…"} → {dateTo || "…"}<button type="button" onClick={() => { setDateFrom(""); setDateTo(""); setPage(1); }}><Icon name="close" size={9} /></button></span>}
           {pickedCouriers.map((c) => <span key={c} className="ne-filterchip">{c}<button type="button" onClick={() => { toggleCourier(c); setPage(1); }}><Icon name="close" size={9} /></button></span>)}
         </div>
