@@ -11,7 +11,8 @@ import { Navigate, useNavigate, useLocation } from 'react-router-dom'
 import './theme.css'
 import './look.css'
 import { billingApi } from './lib/billingApi'
-import { IN_APP, stopPush } from './lib/appShell'
+import { IN_APP, IN_POPUP, stopPush } from './lib/appShell'
+import { onlyIn, onlyFor } from './lib/onlyOrders'
 import { answerWorker, keepWebPush, turnOffWebPush } from './lib/webPush'
 import AppPushCard from './components/AppPushCard'
 import { isPartnerSite } from './lib/partnerApi'
@@ -284,7 +285,7 @@ const isValidPhone = (p) => /^\d{11}$/.test(String(p || "").trim())
 // reload par khud-ba-khud null ho jati thi aur creator/multi-store admin hamesha Master
 // Dashboard pe wapas phenk diye jate the chahe woh kisi specific store ke andar page pe hon
 const STORE_STORAGE_KEY = 'ne_selected_store_id'
-const persistStoreId = (id) => { try { localStorage.setItem(STORE_STORAGE_KEY, id) } catch {} }
+const persistStoreId = (id) => { if (IN_POPUP) return; try { localStorage.setItem(STORE_STORAGE_KEY, id) } catch {} }
 const getPersistedStoreId = () => { try { return localStorage.getItem(STORE_STORAGE_KEY) } catch { return null } }
 // a notification or the app's widget opens a page of one store: /orders?store=<id>
 const storeInUrl = () => { const id = new URLSearchParams(window.location.search).get('store') || ''; return /^[0-9a-f-]{36}$/.test(id) ? id : null }
@@ -2034,9 +2035,13 @@ function App() {
 
   // opened from a notification: first the order's store, then the plain address
   const storeParam = new URLSearchParams(location.search).get('store')
+  const [only, setOnly] = useState(() => onlyIn(window.location.pathname, window.location.search))
+  useEffect(() => { if (only && activeMenu !== only.page) setOnly(null) }, [only, activeMenu])
+  const showAllOrders = useCallback(() => setOnly(null), [])
   useEffect(() => {
     if (!storeParam || !profileLoaded || !profile) return
     if (storeInUrl() && (profile.role === 'creator' || userStoresList.some(us => us.store_id === storeParam))) handleSwitchStore(storeParam)
+    setOnly(onlyIn(location.pathname, location.search))
     navigate(location.pathname, { replace: true })
   }, [storeParam, profileLoaded, profile])
   const userIdNow = session?.user?.id
@@ -3002,6 +3007,7 @@ function App() {
                 fetcher={monitoredFetch}
                 liveVersion={liveVersion}
                 bumpLive={bumpLive}
+                only={onlyFor(only, 'orders', ordersStore?.id)} onShowAll={showAllOrders}
               />
             )}
             {orderDetailId && hasAccess('orders') && !storePending && selectedStoreId && !storeParam && (
@@ -3051,7 +3057,7 @@ function App() {
               </div>
             )}
             {activeMenu === 'courier' && hasAccess('courier') && !storePending && (
-              <BookedOrders storeId={selectedStoreId} ordersStore={ordersStore} fetcher={monitoredFetch} liveVersion={liveVersion} />
+              <BookedOrders storeId={selectedStoreId} ordersStore={ordersStore} fetcher={monitoredFetch} liveVersion={liveVersion} only={onlyFor(only, 'courier', selectedStoreId)} onShowAll={showAllOrders} />
             )}
             {activeMenu === 'courier-connect' && hasAccess('courier-connect') && (
               <CourierConnect storeId={selectedStoreId} />

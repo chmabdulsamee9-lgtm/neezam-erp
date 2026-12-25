@@ -7,6 +7,10 @@ import { nexApi } from './nexApi'
 export const isAppAgent = (ua) => /\beNeezamApp\/\d/.test(String(ua || ''))
 export const IN_APP = typeof navigator !== 'undefined' && isAppAgent(navigator.userAgent)
 if (IN_APP && typeof document !== 'undefined') document.documentElement.classList.add('ne-app') // look.css
+/** the small floating window over a call or WhatsApp (app 1.5): one list, without the bars, and it does not change the store the app itself is on */
+export const isPopupAgent = (ua) => /\beNeezamPopup\/\d/.test(String(ua || ''))
+export const IN_POPUP = IN_APP && isPopupAgent(navigator.userAgent)
+if (IN_POPUP && typeof document !== 'undefined') document.documentElement.classList.add('ne-popup') // look.css
 
 const TOKEN_KEY = 'ne_push_token', REG_KEY = 'ne_push_reg'
 const remembered = () => { try { return localStorage.getItem(TOKEN_KEY) || '' } catch { return '' } }
